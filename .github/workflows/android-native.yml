@@ -3,7 +3,7 @@ name: Build Native Android APK # validate current Android source
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "fix/diagnostics-and-backend-logging"]
     paths:
       - "native-android/**"
       - ".github/workflows/android-native.yml"
@@ -34,6 +34,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Publish APK on GitHub Releases
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-debug-${{ github.run_number }}
