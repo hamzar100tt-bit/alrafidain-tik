@@ -170,7 +170,7 @@ private fun AlrafidainApp() {
 
     val labels = listOf("الرئيسية", "اكتشف", "لايف", "الرسائل", "حسابي")
     val icons = listOf(Icons.Default.Home, Icons.Default.Explore, Icons.Default.Videocam, Icons.Default.ChatBubble, Icons.Default.Person)
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(Color.White)) {
         if (showNotifications) {
             NotificationsScreen(repository, onBack = { showNotifications = false })
         } else when (selected) {
@@ -186,16 +186,24 @@ private fun AlrafidainApp() {
         if (selected == 0) {
             IconButton(
                 onClick = { selected = 6 },
-                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 10.dp, top = 6.dp)
-                    .size(46.dp).background(Color.Black.copy(alpha = .28f), CircleShape)
+                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 12.dp, top = 8.dp)
+                    .size(42.dp).background(Color.White.copy(alpha = .96f), CircleShape)
             ) {
-                Icon(Icons.Default.Add, contentDescription = "إضافة فيديو أو صورة", tint = Color.White, modifier = Modifier.size(34.dp))
+                Icon(Icons.Default.Add, contentDescription = "إضافة فيديو أو صورة", tint = Brand, modifier = Modifier.size(29.dp))
             }
             IconButton(
                 onClick = { if (signedIn) showNotifications = true else showAuth = true },
-                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 10.dp, top = 6.dp)
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 12.dp, top = 8.dp)
+                    .size(42.dp).background(Color.White.copy(alpha = .96f), CircleShape)
             ) {
-                Icon(Icons.Default.Notifications, contentDescription = "الإشعارات", tint = Color.White, modifier = Modifier.size(27.dp))
+                Icon(Icons.Default.Notifications, contentDescription = "الإشعارات", tint = Ink, modifier = Modifier.size(25.dp))
+            }
+        }
+        if (selected == 0) {
+            Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 9.dp)
+                .background(Color.White.copy(alpha = .96f), RoundedCornerShape(22.dp))
+                .padding(horizontal = 16.dp, vertical = 7.dp)) {
+                Text("الرافدين تيك", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
         if (selected == 3) {
@@ -229,7 +237,7 @@ private fun AlrafidainApp() {
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .fillMaxWidth(),
-                containerColor = if (selected == 5) Color.White else Color.Transparent,
+                containerColor = Color.White,
                 tonalElevation = 0.dp,
                 windowInsets = WindowInsets(0)
             ) {
@@ -242,9 +250,9 @@ private fun AlrafidainApp() {
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Brand,
                             selectedTextColor = Brand,
-                            indicatorColor = if (selected == 5) Color(0xFFFFE7ED) else Color.White.copy(alpha = 0.16f),
-                            unselectedIconColor = if (selected == 5) Muted else Color.White.copy(alpha = 0.82f),
-                            unselectedTextColor = if (selected == 5) Muted else Color.White.copy(alpha = 0.82f)
+                            indicatorColor = Color(0xFFFFE7ED),
+                            unselectedIconColor = Muted,
+                            unselectedTextColor = Muted
                         )
                     )
                 }
