@@ -2735,7 +2735,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 }
                 Button(onClick = { walletOpen = true },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF198A68))) {
-                    Icon(Icons.Default.Diamond, null)
+                    Icon(Icons.Default.CardGiftcard, null)
                     Spacer(Modifier.width(5.dp))
                     Text("بيع الماسات")
                 }
