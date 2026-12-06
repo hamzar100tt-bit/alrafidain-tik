@@ -90,8 +90,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val savedCrash = java.io.File(filesDir, "last_crash.txt")
-        if (savedCrash.exists()) {
-            setContent { CrashReportScreen(savedCrash.readText()) }
+        val pendingCameraReport = CameraCrashDiagnostics.pendingReport(this)
+        if (savedCrash.exists() || pendingCameraReport != null) {
+            val report = if (savedCrash.exists()) savedCrash.readText() else pendingCameraReport.orEmpty()
+            setContent {
+                CrashReportScreen(report) {
+                    CameraCrashDiagnostics.clear(this@MainActivity)
+                    recreate()
+                }
+            }
             return
         }
         window.statusBarColor = android.graphics.Color.TRANSPARENT
@@ -1327,8 +1334,10 @@ private fun VideoLiveRoomScreen(
                 when (permissionPurpose) {
                     "startup" -> {
                         if (cameraGranted) {
+                            CameraCrashDiagnostics.begin(context, "startup_camera_enable")
                             cameraEnabled = liveRoom.localParticipant.setCameraEnabled(true)
                             localVideoTrack = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                            CameraCrashDiagnostics.complete(context, "startup_camera_enable")
                         }
                         if (audioGranted) {
                             micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(true)
@@ -1340,8 +1349,10 @@ private fun VideoLiveRoomScreen(
                     "camera" -> {
                         if (cameraGranted) {
                             val next = !cameraEnabled
+                            if (next) CameraCrashDiagnostics.begin(context, "manual_camera_enable")
                             cameraEnabled = liveRoom.localParticipant.setCameraEnabled(next)
                             localVideoTrack = if (cameraEnabled) liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack else null
+                            if (next) CameraCrashDiagnostics.complete(context, "manual_camera_enable")
                         }
                         else connectionError = "اسمح للتطبيق باستخدام الكاميرا."
                     }
@@ -1351,6 +1362,7 @@ private fun VideoLiveRoomScreen(
                     }
                 }
             } catch (e: Exception) {
+                CameraCrashDiagnostics.recordFailure(context, permissionPurpose, e)
                 connectionError = e.message ?: "تعذر تغيير إعدادات الكاميرا أو المايك"
             }
         }
