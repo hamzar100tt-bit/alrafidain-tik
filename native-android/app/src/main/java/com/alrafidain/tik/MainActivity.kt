@@ -1814,11 +1814,26 @@ private fun VideoLiveRoomScreen(
             }
         }
         if (!connected) {
-            Row(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp))
-                .background(Color(0xAA000000)).padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(color = Brand, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                Text("  ${connectionState}", color = Color.White, fontSize = 12.sp)
+            if (connectionError != null) {
+                Column(
+                    Modifier.align(Alignment.Center).padding(horizontal = 24.dp)
+                        .fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xE6201724)).padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Default.WifiOff, null, tint = Color(0xFFFF8798), modifier = Modifier.size(30.dp))
+                    Text("تعذر الاتصال بالبث", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(connectionError.orEmpty(), color = Color.White.copy(alpha = .86f), fontSize = 12.sp, textAlign = TextAlign.Center)
+                    TextButton(onClick = onBack) { Text("رجوع إلى قائمة البثوث", color = Color.White) }
+                }
+            } else {
+                Row(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xAA000000)).padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(color = Brand, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text("  ${connectionState}", color = Color.White, fontSize = 12.sp)
+                }
             }
         }
     }
