@@ -30,6 +30,12 @@ import java.util.Locale
 private const val CRASH_FILE = "last_crash.txt"
 private const val CAMERA_STAGE_FILE = "camera_stage.txt"
 
+private fun diagnosticCode(prefix: String = "AR"): String {
+    val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+    val suffix = (System.nanoTime() % 100000).toString().padStart(5, '0')
+    return "$prefix-$stamp-$suffix"
+}
+
 object CameraCrashDiagnostics {
     private fun file(context: Context, name: String) = File(context.filesDir, name)
 
@@ -50,7 +56,7 @@ object CameraCrashDiagnostics {
         val writer = StringWriter()
         error.printStackTrace(PrintWriter(writer))
         file(context, CRASH_FILE).writeText(
-            "فشل تشغيل الكاميرا في المرحلة: $stage\nالوقت: ${now()}\n\n$writer"
+            "كود الخطأ: ${diagnosticCode()}\nنوع الخطأ: ${error.javaClass.name}\nالمرحلة: $stage\nالوقت: ${now()}\nالرسالة: ${error.message ?: "بدون رسالة"}\n\n$writer"
         )
         file(context, CAMERA_STAGE_FILE).delete()
     }
@@ -81,7 +87,7 @@ class AlrafidainApplication : Application() {
                 val writer = StringWriter()
                 error.printStackTrace(PrintWriter(writer))
                 File(filesDir, CRASH_FILE).writeText(
-                    "Thread: ${thread.name}\nApp: $packageName\nTime: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}\n\n${writer}"
+                    "كود الخطأ: ${diagnosticCode()}\nنوع الخطأ: ${error.javaClass.name}\nالرسالة: ${error.message ?: "بدون رسالة"}\nThread: ${thread.name}\nApp: $packageName\nTime: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}\n\n${writer}"
                 )
             }
             previous?.uncaughtException(thread, error)
