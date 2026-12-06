@@ -2828,7 +2828,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                             }
                             Row(Modifier.align(Alignment.BottomEnd).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                Text("0", color = Color.White, fontSize = 11.sp)
+                                RealVideoViewCount(repository, post.id)
                             }
                         }
                     }
@@ -2878,6 +2878,17 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
             PublicCommentProfileScreen(repository, personId, onBack = { selectedPerson = null })
         }
     }
+}
+
+@Composable
+private fun RealVideoViewCount(repository: SupabaseRepository, videoId: String) {
+    var count by remember(videoId) { mutableIntStateOf(0) }
+    LaunchedEffect(videoId) {
+        count = withContext(Dispatchers.IO) {
+            runCatching { repository.videoViewCount(videoId) }.getOrDefault(0)
+        }
+    }
+    Text(count.toString(), color = Color.White, fontSize = 11.sp)
 }
 
 @Composable
