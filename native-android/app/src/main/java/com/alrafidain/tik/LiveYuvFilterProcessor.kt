@@ -10,6 +10,7 @@ import kotlin.math.roundToInt
  * Lightweight real-time YUV filter for frames sent through a LiveKit local video track.
  * This runs in the publishing pipeline (not as a Compose preview overlay).
  *
+ * Color looks only in this lightweight processor; no face geometry or hair segmentation.
  * Face reshaping and selective hair masks are intentionally not simulated here; those
  * require landmark/segmentation models and are a separate processing stage.
  */
