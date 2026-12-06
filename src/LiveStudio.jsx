@@ -63,13 +63,12 @@ export default function LiveStudio({ user, onClose }) {
   };
 
   useEffect(() => {
-    if (mode === "host" && status === "idle") openCameraPreview();
-    if (mode !== "host" || status !== "idle") {
+    if (mode === "host" && status === "idle" && !previewStreamRef.current) openCameraPreview();
+    if (mode !== "host") {
       previewStreamRef.current?.getTracks().forEach(track => track.stop());
       previewStreamRef.current = null;
       setPreviewReady(false);
     }
-    return () => {};
   }, [mode, status]);
 
   const connectRoom = async (event) => {
@@ -166,9 +165,9 @@ export default function LiveStudio({ user, onClose }) {
     setCameraOn(next);
   };
   const toggleMic = async () => {
-    const publication = [...(roomRef.current?.localParticipant.trackPublications.values() || [])].find(item => item.kind === "audio");
-    if (publication?.track) await publication.track.mute?.().catch(() => {});
-    setMicOn(!micOn);
+    const next = !micOn;
+    await roomRef.current?.localParticipant.setMicrophoneEnabled(next);
+    setMicOn(next);
   };
 
   return <div className="modal-backdrop live-backdrop" onClick={onClose}>
