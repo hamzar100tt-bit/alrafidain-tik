@@ -278,6 +278,25 @@ class SupabaseRepository(private val context: Context) {
             .addHeader("Authorization", "Bearer $token")
     }
 
+
+    fun isAdmin(): Boolean {
+        val request = authedRequest("$base/rest/v1/rpc/is_admin").post("{}".toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return false
+            return response.body?.string()?.trim()?.toBooleanStrictOrNull() == true
+        }
+    }
+
+    fun loadAdminDashboard(): JSONObject {
+        val request = authedRequest("$base/rest/v1/rpc/admin_dashboard_stats")
+            .post("{}".toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحميل لوحة الإدارة (${response.code})")
+            return JSONObject(body)
+        }
+    }
+
     fun currentUserId(): String? = prefs.getString("user_id", null)
 
     fun loadProfile(): JSONObject {
