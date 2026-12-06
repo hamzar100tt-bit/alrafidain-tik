@@ -344,7 +344,7 @@ class SupabaseRepository(private val context: Context) {
         val relations = fetchAuthedRows("$table?user_id=eq.$userId&select=video_id&order=created_at.desc&limit=100")
         if (relations.length() == 0) return emptyList()
         val ids = (0 until relations.length()).map { relations.getJSONObject(it).optString("video_id") }
-        val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
+        val fields = "id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
         val rows = fetchAuthedRows("videos?id=in.(${ids.joinToString(",")})&select=$fields&limit=100")
         val byId = (0 until rows.length()).associateBy { rows.getJSONObject(it).optString("id") }
         return ids.mapNotNull { id -> byId[id]?.let { parseVideoRows(JSONArray().put(it))[0] } }
@@ -352,7 +352,7 @@ class SupabaseRepository(private val context: Context) {
 
     fun loadMyProfileStats(): TikProfileStats {
         val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
-        val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
+        val fields = "id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
         val videoRows = fetchAuthedRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=100")
         val posts = parseVideoRows(videoRows)
         val following = fetchAuthedRows("follows?follower_id=eq.$userId&select=followed_id").length()
@@ -596,7 +596,7 @@ class SupabaseRepository(private val context: Context) {
     }
 
     fun loadPublicProfileStats(userId: String): TikProfileStats {
-        val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
+        val fields = "id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
         val posts = parseVideoRows(publicRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=100"))
         val following = runCatching { fetchAuthedRows("follows?follower_id=eq.$userId&select=followed_id").length() }.getOrDefault(0)
         val followers = runCatching { fetchAuthedRows("follows?followed_id=eq.$userId&select=follower_id").length() }.getOrDefault(0)
@@ -608,7 +608,7 @@ class SupabaseRepository(private val context: Context) {
     }
 
     fun loadPublicUserVideos(userId: String): List<TikVideo> {
-        val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
+        val fields = "id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
         return parseVideoRows(publicRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=60"))
     }
     fun searchProfiles(term: String): List<DiscoverProfile> {
@@ -624,7 +624,7 @@ class SupabaseRepository(private val context: Context) {
 
     fun searchVideos(term: String): List<TikVideo> {
         val q = java.net.URLEncoder.encode("%$term%", "UTF-8")
-        val rows = publicRows("videos?select=id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)&caption=ilike.$q&order=created_at.desc&limit=30")
+        val rows = publicRows("videos?select=id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)&caption=ilike.$q&order=created_at.desc&limit=30")
         return parseVideoRows(rows)
     }
 
