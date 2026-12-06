@@ -17,7 +17,7 @@ export default function LiveStudio({ user, onClose }) {
   const [mode, setMode] = useState("host");
   const [status, setStatus] = useState("idle");
   const [message, setMessage] = useState("");
-  const [cameraOn, setCameraOn] = useState(true);
+  const [cameraOn, setCameraOn] = useState(false);
   const [micOn, setMicOn] = useState(true);
   const [selectedBackground, setSelectedBackground] = useState("midnight");
   const [liveRooms, setLiveRooms] = useState([]);
@@ -83,10 +83,22 @@ export default function LiveStudio({ user, onClose }) {
       await room.connect(serverUrl, liveToken);
 
       if (mode === "host") {
-        const tracks = await createLocalTracks({ audio: true, video: true });
-        for (const track of tracks) await room.localParticipant.publishTrack(track);
-        const cameraTrack = tracks.find(track => track.kind === "video");
-        if (cameraTrack && videoRef.current) cameraTrack.attach(videoRef.current);
+        // Publish audio independently so a camera permission/device failure
+        // does not cancel the entire live session.
+        const audioTracks = await createLocalTracks({ audio: true, video: false });
+        for (const track of audioTracks) await room.localParticipant.publishTrack(track);
+
+        try {
+          const videoTracks = await createLocalTracks({ audio: false, video: true });
+          for (const track of videoTracks) await room.localParticipant.publishTrack(track);
+          const cameraTrack = videoTracks.find(track => track.kind === "video");
+          if (cameraTrack && videoRef.current) cameraTrack.attach(videoRef.current);
+          setCameraOn(Boolean(cameraTrack));
+        } catch (cameraError) {
+          setCameraOn(false);
+          setMessage("اشتغل البث الصوتي، لكن الكاميرا ما اشتغلت. تفاصيل الخطأ: " +
+            (cameraError?.message || String(cameraError)));
+        }
       }
       setStatus("live");
     } catch (error) {
