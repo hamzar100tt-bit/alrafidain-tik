@@ -12,13 +12,23 @@ function requireSupabase() {
 async function attachProfiles(rows) {
   const items = rows || [];
   if (!items.length) return [];
-  const ids = [...new Set(items.map(row => row.user_id).filter(Boolean))];
-  if (!ids.length) return items.map(row => ({ ...row, profiles: null }));
-  const { data: profiles, error } = await supabase
-    .from("profiles").select("id, username, display_name, avatar_url").in("id", ids);
-  if (error) throw error;
+  const paths = [...new Set(items.map(row => row.storage_path).filter(Boolean))];
+  if (!paths.length) throw new Error("مسار ملف الوسائط غير متوفر.");
+  const [{ data: profiles, error: profileError }, { data: signed, error: signedError }] = await Promise.all([
+    supabase.from("profiles").select("id, username, display_name, avatar_url")
+      .in("id", [...new Set(items.map(row => row.user_id).filter(Boolean))]),
+    supabase.storage.from("videos").createSignedUrls(paths, 86400)
+  ]);
+  if (profileError) throw profileError;
+  if (signedError) throw signedError;
   const byId = new Map((profiles || []).map(profile => [profile.id, profile]));
-  return items.map(row => ({ ...row, profiles: byId.get(row.user_id) || null }));
+  const signedByPath = new Map((signed || []).filter(item => item.signedUrl)
+    .map(item => [item.path, item.signedUrl]));
+  return items.map(row => {
+    const signedUrl = signedByPath.get(row.storage_path);
+    if (!signedUrl) throw new Error("تعذر إنشاء رابط آمن لعرض الوسائط.");
+    return { ...row, video_url: signedUrl, profiles: byId.get(row.user_id) || null };
+  });
 }
 
 export async function signUp({ email, password, username }) {
@@ -54,9 +64,8 @@ export async function publishVideo({ file, caption, userId }) {
     contentType: file.type || expectedType, upsert: false
   });
   if (uploadError) throw uploadError;
-  const { data: urlData } = supabase.storage.from("videos").getPublicUrl(path);
   const { data, error } = await supabase.from("videos").insert({
-    user_id: userId, caption, storage_path: path, video_url: urlData.publicUrl
+    user_id: userId, caption, storage_path: path, video_url: null
   }).select().single();
   if (error) {
     await supabase.storage.from("videos").remove([path]);
@@ -67,7 +76,7 @@ export async function publishVideo({ file, caption, userId }) {
 export async function getFeed() {
   requireSupabase();
   const { data, error } = await supabase.from("videos")
-    .select("id, user_id, caption, video_url, created_at")
+    .select("id, user_id, caption, video_url, storage_path, visibility, created_at")
     .order("created_at", { ascending: false }).limit(30);
   if (error) throw error;
   return attachProfiles(data);
@@ -118,7 +127,7 @@ export async function getFollowingFeed(userId) {
   const ids = (relations || []).map(item => item.followed_id);
   if (!ids.length) return [];
   const { data, error } = await supabase.from("videos")
-    .select("id, caption, video_url, created_at, user_id").in("user_id", ids)
+    .select("id, caption, video_url, storage_path, visibility, created_at, user_id").in("user_id", ids)
     .order("created_at", { ascending: false }).limit(50);
   if (error) throw error;
   return attachProfiles(data);
@@ -126,7 +135,7 @@ export async function getFollowingFeed(userId) {
 export async function getMyVideos(userId) {
   requireSupabase();
   const { data, error } = await supabase.from("videos")
-    .select("id, user_id, caption, video_url, created_at").eq("user_id", userId)
+    .select("id, user_id, caption, video_url, storage_path, visibility, created_at").eq("user_id", userId)
     .order("created_at", { ascending: false }).limit(50);
   if (error) throw error;
   return attachProfiles(data);
