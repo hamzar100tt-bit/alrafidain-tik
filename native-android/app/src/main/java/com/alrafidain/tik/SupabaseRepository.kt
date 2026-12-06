@@ -41,7 +41,11 @@ class SupabaseRepository(private val context: Context) {
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
-            if (!response.isSuccessful) throw IOException(json.optString("error").ifBlank { "تعذر الاتصال بخدمة البث (${response.code})" })
+            if (!response.isSuccessful) {
+                val message = json.optString("error").ifBlank { "تعذر الاتصال بخدمة البث (${response.code})" }
+                val requestId = json.optString("requestId")
+                throw IOException(if (requestId.isBlank()) message else "$message (رمز التتبع: $requestId)")
+            }
             val url = json.optString("serverUrl")
             val token = json.optString("participantToken")
             if (url.isBlank() || token.isBlank()) throw IOException("بيانات الاتصال بالبث غير مكتملة")
