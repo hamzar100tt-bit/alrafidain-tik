@@ -2953,6 +2953,11 @@ private fun ProfileStat(value: Int, label: String, modifier: Modifier = Modifier
 @Composable
 private fun AdminDashboardScreen(repository: SupabaseRepository, onBack: () -> Unit) {
     var topupsOpen by remember { mutableStateOf(false) }
+    var grantCoinsOpen by remember { mutableStateOf(false) }
+    if (grantCoinsOpen) {
+        AdminCoinGrantScreen(repository, onBack = { grantCoinsOpen = false })
+        return
+    }
     if (topupsOpen) {
         AdminCoinTopupsScreen(repository, onBack = { topupsOpen = false })
         return
@@ -2982,6 +2987,9 @@ private fun AdminDashboardScreen(repository: SupabaseRepository, onBack: () -> U
         Button(onClick = { topupsOpen = true }, modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF198A68))) {
             Text("مراجعة طلبات شحن العملات")
+        }
+        OutlinedButton(onClick = { grantCoinsOpen = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("البحث عن حساب وإضافة عملات")
         }
         if (loading) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Brand) }
