@@ -2583,6 +2583,10 @@ private fun ProfileScreen(repository: SupabaseRepository, onSignOut: () -> Unit)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit, onSignOut: () -> Unit) {
+    if (adminPanelOpen) {
+        AdminDashboardScreen(repository, onBack = { adminPanelOpen = false })
+        return
+    }
     val scope = rememberCoroutineScope()
     var profile by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var stats by remember { mutableStateOf<TikProfileStats?>(null) }
@@ -2597,6 +2601,8 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var people by remember { mutableStateOf<List<SupabaseRepository.DiscoverProfile>>(emptyList()) }
     var peopleLoading by remember { mutableStateOf(false) }
     var selectedPerson by remember { mutableStateOf<String?>(null) }
+    var adminAllowed by remember { mutableStateOf(false) }
+    var adminPanelOpen by remember { mutableStateOf(false) }
 
     fun load() {
         scope.launch {
@@ -2608,6 +2614,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 }
                 profile = result.first
                 stats = result.second
+                adminAllowed = repository.isAdmin()
             } catch (e: Exception) {
                 error = e.message ?: "تعذر تحميل الملف الشخصي"
             } finally {
@@ -2712,6 +2719,22 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 color = if (bio.isBlank()) Color(0xFF8F8794) else Color.White,
                 textAlign = TextAlign.Start
             )
+
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("مستوى الدعم  ${profile?.optInt("account_level", 1) ?: 1}", color = Color(0xFFFFD36A), fontWeight = FontWeight.Bold)
+                    Text("نقاط الدعم: ${profile?.optLong("support_points", 0L) ?: 0L}", color = Muted, fontSize = 12.sp)
+                }
+                if (adminAllowed) {
+                    Button(onClick = { adminPanelOpen = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8D35D6))) {
+                        Icon(Icons.Default.AdminPanelSettings, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("لوحة الإدارة")
+                    }
+                }
+            }
 
             Row(
                 Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -2893,6 +2916,76 @@ private fun ProfileStat(value: Int, label: String, modifier: Modifier = Modifier
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value.toString(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
         Text(label, fontSize = 11.sp, color = Muted, maxLines = 1)
+    }
+}
+
+
+@Composable
+private fun AdminDashboardScreen(repository: SupabaseRepository, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var data by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun refresh() {
+        scope.launch {
+            loading = true
+            error = null
+            try { data = withContext(Dispatchers.IO) { repository.loadAdminDashboard() } }
+            catch (e: Exception) { error = e.message ?: "تعذر تحميل الإحصائيات" }
+            finally { loading = false }
+        }
+    }
+    LaunchedEffect(Unit) { refresh() }
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B0712)).statusBarsPadding().padding(16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White) }
+            Text("لوحة إدارة الرافدين تيك", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { refresh() }) { Icon(Icons.Default.Refresh, "تحديث", tint = Color.White) }
+        }
+        Text("لوحة خاصة بحساب المالك المعتمد", color = Color(0xFFBBAACB), modifier = Modifier.padding(8.dp))
+        if (loading) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Brand) }
+        } else if (error != null) {
+            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(error!!, color = Color.White)
+                TextButton(onClick = { refresh() }) { Text("إعادة المحاولة") }
+            }
+        } else {
+            val metrics = listOf(
+                "الحسابات" to (data?.optLong("users") ?: 0L),
+                "الفيديوهات" to (data?.optLong("videos") ?: 0L),
+                "المشاهدات المسجلة" to (data?.optLong("views") ?: 0L),
+                "البثوث المباشرة" to (data?.optLong("live_rooms") ?: 0L),
+                "الهدايا المرسلة" to (data?.optLong("gifts") ?: 0L)
+            )
+            LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(metrics.size) { index ->
+                    val metric = metrics[index]
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF21172B)).padding(16.dp)) {
+                        Text(metric.first, color = Color(0xFFCAB8D9), fontSize = 13.sp)
+                        Text(metric.second.toString(), color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+                item {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF21172B)).padding(14.dp)) {
+                        Text("أعلى الداعمين", color = Color(0xFFFFD36A), fontWeight = FontWeight.Bold)
+                        val supporters = data?.optJSONArray("top_supporters")
+                        if (supporters == null || supporters.length() == 0) Text("لا توجد بيانات دعم بعد", color = Muted)
+                        else for (i in 0 until supporters.length()) {
+                            val user = supporters.optJSONObject(i) ?: continue
+                            Text("${i + 1}. ${user.optString("display_name").ifBlank { user.optString("username") }}",
+                                color = Color.White, fontSize = 12.sp)
+                            Text("مستوى ${user.optInt("account_level", 1)} • ${user.optLong("support_points")} نقطة",
+                                color = Muted, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
