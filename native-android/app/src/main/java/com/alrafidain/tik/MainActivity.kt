@@ -11,6 +11,11 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import coil.compose.AsyncImage
 import androidx.activity.ComponentActivity
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
@@ -360,70 +365,28 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
         return
     }
     if (showCreateVideoRoom) {
-        Column(
-            Modifier.fillMaxSize().background(Color(0xFF09070D)).statusBarsPadding()
-                .navigationBarsPadding().padding(18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { if (!creatingVideoRoom) showCreateVideoRoom = false }) {
-                    Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White)
+        LiveBroadcastSetupScreen(
+            title = videoRoomTitle,
+            onTitleChange = { videoRoomTitle = it },
+            busy = creatingVideoRoom,
+            error = videoRoomError,
+            onCancel = { if (!creatingVideoRoom) showCreateVideoRoom = false },
+            onStart = {
+                creatingVideoRoom = true
+                videoRoomError = null
+                liveScope.launch {
+                    try {
+                        val roomKey = withContext(Dispatchers.IO) { repository.createLiveRoom(videoRoomTitle.trim(), "video") }
+                        showCreateVideoRoom = false
+                        onRoomExpanded(true)
+                        openedVideoRoom = roomKey
+                        openedVideoRoomIsHost = true
+                    } catch (e: Exception) {
+                        videoRoomError = e.message ?: "تعذر إنشاء بث الفيديو"
+                    } finally { creatingVideoRoom = false }
                 }
-                Spacer(Modifier.weight(1f))
-                Text("إنشاء بث فيديو مباشر", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-                Spacer(Modifier.weight(1f))
-                Icon(Icons.Default.Videocam, null, tint = Brand, modifier = Modifier.size(28.dp))
             }
-            Spacer(Modifier.height(28.dp))
-            Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(22.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF5B1837), Color(0xFF182A50)))),
-                contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Videocam, null, tint = Color.White, modifier = Modifier.size(76.dp))
-            }
-            Spacer(Modifier.height(22.dp))
-            Text("عنوان البث", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(
-                value = videoRoomTitle, onValueChange = { videoRoomTitle = it },
-                modifier = Modifier.fillMaxWidth(), singleLine = true,
-                placeholder = { Text("اكتب اسم البث") },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                    focusedBorderColor = Brand, unfocusedBorderColor = Color.Gray,
-                    cursorColor = Color.White
-                )
-            )
-            Spacer(Modifier.height(12.dp))
-            Text("سيتم فتح غرفة الفيديو مباشرة بعد إنشائها. اسمح للكاميرا والمايك عند الطلب.",
-                color = Color.LightGray, fontSize = 13.sp)
-            if (videoRoomError != null) Text(videoRoomError!!, color = Color(0xFFFF879A), modifier = Modifier.padding(top = 12.dp))
-            Spacer(Modifier.weight(1f))
-            Button(
-                enabled = !creatingVideoRoom && videoRoomTitle.isNotBlank(),
-                onClick = {
-                    creatingVideoRoom = true
-                    videoRoomError = null
-                    liveScope.launch {
-                        try {
-                            val roomKey = withContext(Dispatchers.IO) { repository.createLiveRoom(videoRoomTitle, "video") }
-                            showCreateVideoRoom = false
-                            onRoomExpanded(true)
-                            openedVideoRoom = roomKey
-                            openedVideoRoomIsHost = true
-                        } catch (e: Exception) {
-                            videoRoomError = e.message ?: "تعذر إنشاء بث الفيديو"
-                        } finally { creatingVideoRoom = false }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().height(58.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Brand, contentColor = Color.White),
-                shape = RoundedCornerShape(28.dp)
-            ) {
-                Text(if (creatingVideoRoom) "جارٍ إنشاء البث..." else "ابدأ بث الفيديو الآن", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            }
-            TextButton(onClick = { if (!creatingVideoRoom) showCreateVideoRoom = false }) {
-                Text("إلغاء", color = Color.LightGray)
-            }
-        }
+        )
         return
     }
     if (showCreateAudioRoom) {
@@ -3062,5 +3025,107 @@ private fun NativePlaceholder(title: String, description: String, icon: androidx
         Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
         Spacer(Modifier.height(8.dp))
         Text(description, fontSize = 14.sp, color = Muted, textAlign = TextAlign.Center)
+    }
+}
+
+
+@Composable
+private fun LiveBroadcastSetupScreen(
+    title: String,
+    onTitleChange: (String) -> Unit,
+    busy: Boolean,
+    error: String?,
+    onCancel: () -> Unit,
+    onStart: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var cameraGranted by remember { mutableStateOf(
+        ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    ) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
+    var selectedFilter by remember { mutableIntStateOf(0) }
+    val filters = listOf("طبيعي", "دافئ", "وردي", "بارد", "سينمائي")
+    val filterTints = listOf(Color.Transparent, Color(0x22FFB36B), Color(0x22FF6F9D), Color(0x223A9BFF), Color(0x330B1028))
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        cameraGranted = granted
+        if (!granted) cameraError = "لازم تسمح للكاميرا حتى تشوف المعاينة قبل البث"
+    }
+    LaunchedEffect(Unit) {
+        if (!cameraGranted) permission.launch(android.Manifest.permission.CAMERA)
+    }
+    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onCancel, enabled = !busy) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White) }
+            Text("استعداد للبث", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f))
+            Text("LIVE", color = Color.White, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Brand).padding(horizontal = 10.dp, vertical = 5.dp), fontWeight = FontWeight.Bold)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF171717))) {
+            if (cameraGranted) {
+                AndroidView(
+                    factory = { ctx ->
+                        PreviewView(ctx).apply {
+                            scaleType = PreviewView.ScaleType.FILL_CENTER
+                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                            val providerFuture = ProcessCameraProvider.getInstance(ctx)
+                            providerFuture.addListener({
+                                try {
+                                    val provider = providerFuture.get()
+                                    val preview = Preview.Builder().build().also { it.setSurfaceProvider(surfaceProvider) }
+                                    provider.unbindAll()
+                                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview)
+                                } catch (e: Exception) {
+                                    cameraError = e.message ?: "تعذر تشغيل معاينة الكاميرا"
+                                }
+                            }, ContextCompat.getMainExecutor(ctx))
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(Modifier.fillMaxSize().background(filterTints[selectedFilter]))
+            } else {
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.CameraAlt, null, tint = Color.White, modifier = Modifier.size(56.dp))
+                    Text("بانتظار إذن الكاميرا", color = Color.White)
+                    TextButton(onClick = { permission.launch(android.Manifest.permission.CAMERA) }) { Text("السماح بالكاميرا", color = Color.White) }
+                }
+            }
+            Text("معاينة قبل بدء البث", color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
+                .clip(RoundedCornerShape(9.dp)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 12.sp)
+        }
+        Text("الفلاتر", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 7.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            filters.forEachIndexed { index, filter ->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                    .background(if (selectedFilter == index) Brand else Color(0xFF242424))
+                    .clickable { selectedFilter = index }.padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(24.dp).clip(CircleShape).background(filterTints[index].let { if (it == Color.Transparent) Color(0xFF777777) else it }))
+                    Text(filter, color = Color.White, fontSize = 10.sp, maxLines = 1)
+                }
+            }
+        }
+        Text("اسم البث", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 5.dp))
+        OutlinedTextField(
+            value = title, onValueChange = onTitleChange, singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+            placeholder = { Text("اكتب عنوان البث") },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                focusedBorderColor = Brand, unfocusedBorderColor = Color.DarkGray, cursorColor = Color.White
+            )
+        )
+        (error ?: cameraError)?.let { Text(it, color = Color(0xFFFF879A), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) }
+        Button(
+            onClick = onStart,
+            enabled = !busy && cameraGranted && title.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp).height(54.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Brand),
+            shape = RoundedCornerShape(28.dp)
+        ) {
+            if (busy) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(21.dp), strokeWidth = 2.dp)
+            else Text("ابدأ البث الآن", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
