@@ -17,7 +17,7 @@ async function attachProfiles(rows) {
   const [{ data: profiles, error: profileError }, { data: signed, error: signedError }] = await Promise.all([
     supabase.from("profiles").select("id, username, display_name, avatar_url")
       .in("id", [...new Set(items.map(row => row.user_id).filter(Boolean))]),
-    supabase.storage.from("videos").createSignedUrls(paths, 86400)
+    supabase.storage.from("videos").createSignedUrls(paths, 3600)
   ]);
   if (profileError) throw profileError;
   if (signedError) throw signedError;
