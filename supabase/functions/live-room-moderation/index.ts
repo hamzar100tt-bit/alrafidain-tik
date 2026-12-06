@@ -67,13 +67,27 @@ Deno.serve(async (req: Request) => {
           if (track.sid) await livekit.mutePublishedTrack(room, target, track.sid, action === "mute");
         }
       }
-    } catch { /* saved mute state is enforced on the next token */ }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`[live-room-moderation] ${requestId} LiveKit mute operation failed: ${message}`);
+      // The saved mute state is still enforced when the participant requests a new token.
+    }
     return respond({ success: true });
   }
   const { error: banError } = await db.from("live_room_bans").upsert({ room_id: roomRow.id, user_id: target });
   if (banError) return respond({ error: "تعذر طرد المستخدم" }, 500);
-  await db.from("live_room_speakers").delete().eq("room_id", roomRow.id).eq("user_id", target);
-  try { await livekit.removeParticipant(room, target); } catch { /* user may already have left */ }
+  const { error: speakerCleanupError } = await db.from("live_room_speakers").delete()
+    .eq("room_id", roomRow.id).eq("user_id", target);
+  if (speakerCleanupError) {
+    console.error(`[live-room-moderation] ${requestId} speaker cleanup failed: ${speakerCleanupError.message}`);
+  }
+  try {
+    await livekit.removeParticipant(room, target);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[live-room-moderation] ${requestId} LiveKit kick failed: ${message}`);
+    return respond({ error: "تم تسجيل الحظر، لكن تعذر فصل المستخدم فوراً." }, 502);
+  }
   return respond({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
