@@ -457,6 +457,9 @@ class SupabaseRepository(private val context: Context) {
         return !already
     }
 
+    fun videoViewCount(videoId: String): Int =
+        publicRows("video_views?video_id=eq.$videoId&select=id&limit=10000").length()
+
     fun recordVideoView(videoId: String): Int {
         val viewerKey = currentUserId() ?: prefs.getString("anonymous_viewer_key", null)
             ?: UUID.randomUUID().toString().also { prefs.edit().putString("anonymous_viewer_key", it).apply() }
