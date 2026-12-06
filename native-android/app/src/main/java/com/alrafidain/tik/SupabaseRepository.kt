@@ -371,6 +371,41 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    fun loadAdminAccountBan(userId: String): JSONObject? {
+        val payload = JSONObject().put("p_user_id", userId)
+        val request = authedRequest("$base/rest/v1/rpc/admin_get_account_ban")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحميل حالة الحظر")
+            val rows = JSONArray(body)
+            return if (rows.length() == 0) null else rows.getJSONObject(0)
+        }
+    }
+
+    fun adminSetAccountBan(userId: String, duration: String, reason: String) {
+        val payload = JSONObject().put("p_user_id", userId).put("p_duration", duration).put("p_reason", reason)
+        val request = authedRequest("$base/rest/v1/rpc/admin_set_account_ban")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر حظر الحساب: $body")
+        }
+    }
+
+    fun adminLiftAccountBan(userId: String) {
+        val payload = JSONObject().put("p_user_id", userId)
+        val request = authedRequest("$base/rest/v1/rpc/admin_lift_account_ban")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر فك الحظر: $body")
+        }
+    }
+
     fun adminGrantCoins(userId: String, coins: Long, note: String = "شحن يدوي من الإدارة") {
         if (coins < 1) throw IOException("الكمية غير صحيحة")
         val payload = JSONObject().put("p_user_id", userId).put("p_coins", coins).put("p_note", note)
