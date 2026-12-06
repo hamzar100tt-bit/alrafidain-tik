@@ -1287,6 +1287,9 @@ private fun VideoLiveRoomScreen(
     var permissionPurpose by remember(roomName) { mutableStateOf("startup") }
     var showChat by remember(roomName) { mutableStateOf(true) }
     var videoExpanded by remember(roomName) { mutableStateOf(false) }
+    var following by remember(roomName) { mutableStateOf(false) }
+    var likeCount by remember(roomName) { mutableIntStateOf(12400) }
+    var showHeart by remember(roomName) { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -1413,10 +1416,16 @@ private fun VideoLiveRoomScreen(
             }
             Column(Modifier.weight(1f).padding(start = 8.dp)) {
                 Text(roomName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(if (connected) "● LIVE" else connectionState, color = if (connected) Color(0xFFFF4777) else Color.White, fontSize = 10.sp, maxLines = 1)
+                Text("♥ ${String.format(java.util.Locale.US, "%,.1fK", likeCount / 1000f)}", color = Color(0xFFFFD7E0), fontSize = 10.sp, maxLines = 1)
             }
-            Text("LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(7.dp)).background(Brand).padding(horizontal = 9.dp, vertical = 5.dp))
+            TextButton(onClick = { following = !following }, modifier = Modifier.padding(end = 2.dp)) {
+                Text(if (following) "تتابع" else "متابعة", color = Color.White, fontSize = 11.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(if (following) Color(0x66555555) else Brand).padding(horizontal = 10.dp, vertical = 5.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x66000000)).padding(horizontal = 8.dp, vertical = 5.dp)) {
+                Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                Text("  1,420", color = Color.White, fontSize = 11.sp)
+            }
             IconButton(onClick = { showMenu = true }) {
                 Icon(Icons.Default.MoreVert, "المزيد", tint = Color.White)
             }
@@ -1434,6 +1443,16 @@ private fun VideoLiveRoomScreen(
             }
         }
 
+        Row(
+            Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 94.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text("🔥 تصنيف يومي #5", color = Color.White, fontSize = 10.sp,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0x77000000)).padding(horizontal = 9.dp, vertical = 5.dp))
+            Text("اكتشف", color = Color.White, fontSize = 10.sp,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0x77000000)).padding(horizontal = 9.dp, vertical = 5.dp))
+        }
+
         Column(
             Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, top = 45.dp, bottom = 105.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1441,7 +1460,7 @@ private fun VideoLiveRoomScreen(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(onClick = onRequireLogin, modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)) {
-                    Icon(Icons.Default.CardGiftcard, "الهدايا", tint = Color(0xFFFF4777), modifier = Modifier.size(27.dp))
+                    Icon(Icons.Default.CardGiftcard, "الهدايا", tint = Color(0xFFFFB800), modifier = Modifier.size(27.dp))
                 }
                 Text("هدايا", color = Color.White, fontSize = 10.sp)
             }
@@ -1480,11 +1499,23 @@ private fun VideoLiveRoomScreen(
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(onClick = { likeCount++; showHeart = true }, modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)) {
+                    Icon(Icons.Default.Favorite, "إعجاب", tint = Color(0xFFFF3157), modifier = Modifier.size(27.dp))
+                }
+                Text("إعجاب", color = Color.White, fontSize = 10.sp)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(onClick = { showChat = !showChat }, modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)) {
                     Icon(Icons.Default.Chat, "التعليقات", tint = Color.White)
                 }
                 Text("تعليقات", color = Color.White, fontSize = 10.sp)
             }
+        }
+
+        if (showHeart) {
+            Text("♥", color = Color(0xFFFF3157), fontSize = 42.sp,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 30.dp, bottom = 150.dp))
+            LaunchedEffect(showHeart) { kotlinx.coroutines.delay(700); showHeart = false }
         }
 
         Column(
