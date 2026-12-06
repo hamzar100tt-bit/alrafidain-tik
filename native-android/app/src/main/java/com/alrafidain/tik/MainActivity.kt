@@ -2961,6 +2961,11 @@ private fun ProfileStat(value: Int, label: String, modifier: Modifier = Modifier
 private fun AdminDashboardScreen(repository: SupabaseRepository, onBack: () -> Unit) {
     var topupsOpen by remember { mutableStateOf(false) }
     var grantCoinsOpen by remember { mutableStateOf(false) }
+    var diamondCashoutsOpen by remember { mutableStateOf(false) }
+    if (diamondCashoutsOpen) {
+        DiamondWalletScreen(repository, onBack = { diamondCashoutsOpen = false })
+        return
+    }
     if (grantCoinsOpen) {
         AdminCoinGrantScreen(repository, onBack = { grantCoinsOpen = false })
         return
@@ -2997,6 +3002,9 @@ private fun AdminDashboardScreen(repository: SupabaseRepository, onBack: () -> U
         }
         OutlinedButton(onClick = { grantCoinsOpen = true }, modifier = Modifier.fillMaxWidth()) {
             Text("البحث عن حساب وإضافة عملات")
+        }
+        OutlinedButton(onClick = { diamondCashoutsOpen = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("طلبات سحب الماسات")
         }
         if (loading) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Brand) }
