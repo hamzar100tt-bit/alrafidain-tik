@@ -13,12 +13,21 @@ function json(body: Record<string, unknown>, status = 200) {
 }
 
 Deno.serve(async (request: Request) => {
+  const requestId = crypto.randomUUID();
+  const reply = (body: Record<string, unknown>, status = 200) => {
+    if (status >= 500) {
+      console.error(`[livekit-token] ${requestId} server error: ${String(body.error ?? "unknown")}`);
+    }
+    return reply({ ...body, requestId }, status);
+  };
+  console.info(`[livekit-token] ${requestId} ${request.method}`);
+  try {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
 
   const authorization = request.headers.get("Authorization") || "";
   const jwt = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-  if (!jwt) return json({ error: "سجّل الدخول أولاً." }, 401);
+  if (!jwt) return reply({ error: "سجّل الدخول أولاً." }, 401);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
@@ -26,7 +35,7 @@ Deno.serve(async (request: Request) => {
   const livekitApiKey = Deno.env.get("LIVEKIT_API_KEY");
   const livekitApiSecret = Deno.env.get("LIVEKIT_API_SECRET");
   if (!supabaseUrl || !supabaseAnonKey || !livekitUrl || !livekitApiKey || !livekitApiSecret) {
-    return json({ error: "خدمة البث غير مهيأة على الخادم." }, 503);
+    return reply({ error: "خدمة البث غير مهيأة على الخادم." }, 503);
   }
 
   const supabase = createClient(supabaseUrl, supabaseAnonKey, {
@@ -34,19 +43,19 @@ Deno.serve(async (request: Request) => {
     auth: { persistSession: false, autoRefreshToken: false }
   });
   const { data: authData, error: authError } = await supabase.auth.getUser(jwt);
-  if (authError || !authData.user) return json({ error: "جلسة الدخول غير صالحة." }, 401);
+  if (authError || !authData.user) return reply({ error: "جلسة الدخول غير صالحة." }, 401);
 
   let body: { room?: unknown; role?: unknown; action?: unknown };
   try {
     body = await request.json();
   } catch {
-    return json({ error: "طلب غير صالح." }, 400);
+    return reply({ error: "طلب غير صالح." }, 400);
   }
   const room = typeof body.room === "string" ? body.room.trim() : "";
   const wantsHost = body.role === "host";
   const action = body.action === "end" ? "end" : "token";
   if (room.length < 3 || room.length > 60 || !/^[\p{L}\p{N} _.-]+$/u.test(room)) {
-    return json({ error: "اسم الغرفة لازم يكون 3 إلى 60 حرفاً أو رقماً." }, 400);
+    return reply({ error: "اسم الغرفة لازم يكون 3 إلى 60 حرفاً أو رقماً." }, 400);
   }
 
   let { data: roomRow, error: roomError } = await supabase
@@ -54,16 +63,16 @@ Deno.serve(async (request: Request) => {
     .select("id, owner_id, is_live")
     .eq("room_key", room)
     .maybeSingle();
-  if (roomError) return json({ error: "تعذر التحقق من الغرفة." }, 500);
+  if (roomError) return reply({ error: "تعذر التحقق من الغرفة." }, 500);
 
   if (action === "end") {
-    if (!roomRow) return json({ error: "الغرفة غير موجودة." }, 404);
-    if (roomRow.owner_id !== authData.user.id) return json({ error: "فقط صاحب البث يقدر ينهيه." }, 403);
+    if (!roomRow) return reply({ error: "الغرفة غير موجودة." }, 404);
+    if (roomRow.owner_id !== authData.user.id) return reply({ error: "فقط صاحب البث يقدر ينهيه." }, 403);
     const { error: endError } = await supabase.from("live_rooms")
       .update({ is_live: false, ended_at: new Date().toISOString() })
       .eq("id", roomRow.id);
-    if (endError) return json({ error: "تعذر إنهاء البث على الخادم." }, 500);
-    return json({ ended: true, room });
+    if (endError) return reply({ error: "تعذر إنهاء البث على الخادم." }, 500);
+    return reply({ ended: true, room });
   }
 
   if (!roomRow && wantsHost) {
@@ -73,7 +82,7 @@ Deno.serve(async (request: Request) => {
       .select("id, owner_id, is_live")
       .single();
     if (createError || !created) {
-      return json({ error: createError?.code === "23505" ? "اسم الغرفة مستخدم، جرّب اسماً آخر." : "تعذر إنشاء غرفة البث." }, 409);
+      return reply({ error: createError?.code === "23505" ? "اسم الغرفة مستخدم، جرّب اسماً آخر." : "تعذر إنشاء غرفة البث." }, 409);
     }
     roomRow = created;
   } else if (roomRow && wantsHost && roomRow.owner_id === authData.user.id && !roomRow.is_live) {
@@ -83,11 +92,11 @@ Deno.serve(async (request: Request) => {
       .eq("id", roomRow.id)
       .select("id, owner_id, is_live")
       .single();
-    if (reopenError || !reopened) return json({ error: "تعذر إعادة تشغيل الغرفة." }, 500);
+    if (reopenError || !reopened) return reply({ error: "تعذر إعادة تشغيل الغرفة." }, 500);
     roomRow = reopened;
   }
 
-  if (!roomRow || !roomRow.is_live) return json({ error: "الغرفة غير موجودة أو انتهى البث." }, 404);
+  if (!roomRow || !roomRow.is_live) return reply({ error: "الغرفة غير موجودة أو انتهى البث." }, 404);
 
   let role = "viewer";
   if (roomRow.owner_id === authData.user.id) {
@@ -99,7 +108,7 @@ Deno.serve(async (request: Request) => {
       .eq("room_id", roomRow.id)
       .eq("user_id", authData.user.id)
       .maybeSingle();
-    if (speakerError) return json({ error: "تعذر التحقق من صلاحية المايك." }, 500);
+    if (speakerError) return reply({ error: "تعذر التحقق من صلاحية المايك." }, 500);
     if (speaker) role = "speaker";
   }
 
@@ -123,8 +132,13 @@ Deno.serve(async (request: Request) => {
   });
 
   try {
-    return json({ serverUrl: livekitUrl.trim(), participantToken: await token.toJwt(), room, role });
+    return reply({ serverUrl: livekitUrl.trim(), participantToken: await token.toJwt(), room, role });
   } catch {
-    return json({ error: "تعذر إنشاء تصريح البث." }, 500);
+    return reply({ error: "تعذر إنشاء تصريح البث." }, 500);
+  }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[livekit-token] ${requestId} unexpected error: ${message}`);
+    return reply({ error: "حدث خطأ غير متوقع في خدمة البث.", code: "LIVEKIT_TOKEN_INTERNAL" }, 500);
   }
 });
