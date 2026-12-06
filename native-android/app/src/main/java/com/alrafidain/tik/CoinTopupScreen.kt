@@ -3,18 +3,17 @@ package com.alrafidain.tik
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
@@ -26,14 +25,14 @@ import kotlinx.coroutines.withContext
 fun CoinTopupScreen(repository: SupabaseRepository, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var coins by remember { mutableStateOf("1000") }
-    var amount by remember { mutableStateOf("") }
-    var reference by remember { mutableStateOf("") }
+    var selectedCoins by remember { mutableLongStateOf(1000L) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var requests by remember { mutableStateOf<org.json.JSONArray?>(null) }
     val bg = Color(0xFF0B0712)
     val accent = Color(0xFF27B889)
+    val packages = listOf(100L, 200L, 500L, 1000L, 2000L, 5000L, 10000L)
+    val amount = selectedCoins * 20L
 
     fun refresh() {
         scope.launch {
@@ -48,37 +47,68 @@ fun CoinTopupScreen(repository: SupabaseRepository, onBack: () -> Unit) {
             TextButton(onClick = onBack) { Text("رجوع", color = Color.White) }
             Text("شحن المحفظة", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF21172B)), shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("طريقة الشحن اليدوي", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("حوّل المبلغ إلى جهة الشحن المعتمدة، ثم أرسل وصل التحويل على واتساب. لا تُضاف العملات إلا بعد مراجعة الإدارة.", color = Color(0xFFD1C5DA), modifier = Modifier.padding(top = 8.dp))
-                Button(onClick = {
-                    val uri = Uri.parse("https://wa.me/9647723765476?text=" + Uri.encode("مرحباً، أريد شحن محفظتي في الرافدين تيك."))
-                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), colors = ButtonDefaults.buttonColors(containerColor = accent)) {
-                    Text("إرسال وصل التحويل عبر واتساب", color = Color.White)
+        Text("اختر باقة الماسات", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 16.dp, bottom = 10.dp))
+        packages.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { pack ->
+                    val chosen = selectedCoins == pack
+                    Card(
+                        modifier = Modifier.weight(1f).padding(bottom = 10.dp).clickable { selectedCoins = pack },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = if (chosen) Color(0xFF174B3D) else Color(0xFF21172B)),
+                        border = if (chosen) androidx.compose.foundation.BorderStroke(2.dp, accent) else null
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("%,d".format(pack), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("ماسة", color = Color(0xFFD1C5DA), fontSize = 13.sp)
+                            Text("%,d د.ع".format(pack * 20L), color = Color(0xFFFFD36A), fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
-                Text("ملاحظة: لا ترسل رمز OTP أو الرقم السري أو CVV لأي شخص.", color = Color(0xFFFFD36A), fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Text("إرسال طلب شحن", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        OutlinedTextField(value = coins, onValueChange = { coins = it.filter(Char::isDigit).take(9) }, label = { Text("عدد العملات") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit).take(12) }, label = { Text("المبلغ بالدينار العراقي") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-        OutlinedTextField(value = reference, onValueChange = { reference = it.take(120) }, label = { Text("رقم مرجع التحويل (اختياري)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-        Button(enabled = !busy && coins.toLongOrNull()?.let { it > 0 } == true && amount.toLongOrNull()?.let { it > 0 } == true,
-            onClick = {
-                busy = true; message = null
-                scope.launch {
-                    try {
-                        withContext(Dispatchers.IO) { repository.createCoinTopupRequest(coins.toLong(), amount.toLong(), "mastercard", reference) }
-                        message = "تم إرسال طلب الشحن. الرصيد ينتظر موافقة الإدارة."
-                        refresh()
-                    } catch (e: Exception) { message = e.message ?: "تعذر إرسال الطلب" }
-                    finally { busy = false }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF21172B)),
+            shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Text("ملخص طلبك", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("%,d ماسة".format(selectedCoins), color = accent, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(top = 8.dp))
+                Text("السعر: %,d دينار عراقي".format(amount), color = Color.White, fontSize = 17.sp)
+                Text("السعر ثابت: كل 100 ماسة = 2,000 دينار", color = Color(0xFFD1C5DA), fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 6.dp))
+                Button(
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        message = null
+                        scope.launch {
+                            try {
+                                val requestId = withContext(Dispatchers.IO) {
+                                    repository.createCoinTopupRequest(selectedCoins, amount, "manual", "")
+                                }
+                                val text = "مرحباً، أريد شحن محفظتي في تطبيق الرافدين تيك.%0Aرقم الطلب: $requestId%0Aعدد الماسات: $selectedCoins%0Aالمبلغ: $amount دينار عراقي.%0Aسأرفق وصل التحويل هنا، يرجى مراجعة الطلب."
+                                val uri = Uri.parse("https://wa.me/9647723756476?text=$text")
+                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                message = "تم إنشاء الطلب. أرسل الوصل داخل واتساب حتى تراجعه الإدارة."
+                                refresh()
+                            } catch (e: Exception) {
+                                message = e.message ?: "تعذر إنشاء طلب الشحن"
+                            } finally { busy = false }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    shape = RoundedCornerShape(28.dp)
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                    else Text("إرسال الطلب وفتح واتساب", color = Color.White, fontSize = 16.sp)
                 }
-            }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), colors = ButtonDefaults.buttonColors(containerColor = accent)) {
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White) else Text("إرسال الطلب")
+                Text("أرفق صورة الوصل في واتساب بعد فتح المحادثة. لا ترسل OTP أو الرقم السري أو CVV. لا تُضاف الماسات إلا بعد تدقيق الوصل وموافقة الإدارة.",
+                    color = Color(0xFFFFD36A), fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+            }
         }
         message?.let { Text(it, color = Color(0xFFFFD36A), modifier = Modifier.padding(top = 10.dp)) }
         Spacer(Modifier.height(20.dp))
@@ -89,8 +119,11 @@ fun CoinTopupScreen(repository: SupabaseRepository, onBack: () -> Unit) {
             val item = rows.optJSONObject(i) ?: continue
             Card(Modifier.fillMaxWidth().padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF21172B))) {
                 Column(Modifier.padding(12.dp)) {
-                    Text("${item.optLong("coins")} عملة • ${item.optLong("amount_iqd")} د.ع", color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("الحالة: " + when(item.optString("status")) { "pending" -> "قيد المراجعة"; "approved" -> "تمت الموافقة"; "rejected" -> "مرفوض"; else -> item.optString("status") }, color = Color(0xFFFFD36A))
+                    Text("%,d ماسة • %,d د.ع".format(item.optLong("coins"), item.optLong("amount_iqd")),
+                        color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("الحالة: " + when(item.optString("status")) {
+                        "pending" -> "قيد المراجعة"; "approved" -> "تمت الموافقة"; "rejected" -> "مرفوض"; else -> item.optString("status")
+                    }, color = Color(0xFFFFD36A))
                     Text(item.optString("created_at"), color = Color(0xFFBBAACB), fontSize = 11.sp)
                 }
             }
