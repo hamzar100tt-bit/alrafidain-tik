@@ -58,7 +58,7 @@ class LiveYuvFilterProcessor : ChainVideoProcessor() {
         }
     }
 
-    private enum class Plane { LUMA, CHROMA }
+    private enum class Plane { LUMA, U, V }
 
     private fun transformPlane(
         source: ByteBuffer,
@@ -85,10 +85,17 @@ class LiveYuvFilterProcessor : ChainVideoProcessor() {
                         Look.SOFT -> ((value - 16) * 0.94f + 16f + 5f).roundToInt()
                         Look.NATURAL -> value
                     }
-                    Plane.CHROMA -> when (selectedLook) {
-                        Look.WARM -> if (source === source) value + 0 else value
-                        Look.COOL -> value
-                        Look.PINK -> value
+                    Plane.U -> when (selectedLook) {
+                        Look.WARM -> value - 4
+                        Look.COOL -> value + 6
+                        Look.PINK -> value - 6
+                        Look.CINEMA -> ((value - 128) * 1.08f + 128f).roundToInt()
+                        Look.BRIGHT, Look.SOFT, Look.NATURAL -> value
+                    }
+                    Plane.V -> when (selectedLook) {
+                        Look.WARM -> value + 8
+                        Look.COOL -> value - 3
+                        Look.PINK -> value + 5
                         Look.CINEMA -> ((value - 128) * 1.08f + 128f).roundToInt()
                         Look.BRIGHT, Look.SOFT, Look.NATURAL -> value
                     }
