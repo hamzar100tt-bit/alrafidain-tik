@@ -3154,6 +3154,14 @@ private fun LiveBroadcastSetupScreen(
         ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
     ) }
     var cameraError by remember { mutableStateOf<String?>(null) }
+    var activeCameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            // Release CameraX before LiveKit opens its own camera capture session.
+            runCatching { activeCameraProvider?.unbindAll() }
+            activeCameraProvider = null
+        }
+    }
     var selectedFilter by remember { mutableIntStateOf(0) }
     val filters = listOf("طبيعي", "دافئ", "وردي", "بارد", "سينمائي")
     val filterTints = listOf(Color.Transparent, Color(0x22FFB36B), Color(0x22FF6F9D), Color(0x223A9BFF), Color(0x330B1028))
@@ -3182,6 +3190,7 @@ private fun LiveBroadcastSetupScreen(
                             providerFuture.addListener({
                                 try {
                                     val provider = providerFuture.get()
+                                    activeCameraProvider = provider
                                     val preview = Preview.Builder().build().also { it.setSurfaceProvider(surfaceProvider) }
                                     provider.unbindAll()
                                     provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview)
