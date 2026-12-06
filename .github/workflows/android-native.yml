@@ -7,6 +7,12 @@ on:
     paths:
       - "native-android/**"
       - ".github/workflows/android-native.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "native-android/**"
+      - "supabase/functions/**"
+      - ".github/workflows/android-native.yml"
 
 permissions:
   contents: write
