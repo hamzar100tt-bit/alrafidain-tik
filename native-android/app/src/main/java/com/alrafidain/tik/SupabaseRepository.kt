@@ -241,19 +241,7 @@ class SupabaseRepository(private val context: Context) {
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw IOException("تعذر تحميل الفيديوهات (${response.code})")
-            val array = JSONArray(body)
-            return (0 until array.length()).map { index ->
-                val item = array.getJSONObject(index)
-                val stored = item.optString("video_url")
-                val path = item.optString("storage_path")
-                val encodedPath = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8") }
-                val url = if (stored.isNotBlank()) stored else "$base/storage/v1/object/public/videos/$encodedPath"
-                TikVideo(item.optString("id"), item.optString("caption"), url, item.optString("user_id"),
-                    item.optJSONObject("profiles")?.optString("display_name")?.takeIf { it.isNotBlank() }
-                        ?: item.optJSONObject("profiles")?.optString("username").orEmpty(),
-                    item.optJSONObject("profiles")?.optString("avatar_url")?.takeIf { it.isNotBlank() },
-                    item.optString("media_type", "video"), item.optString("visibility", "public"))
-            }
+            return parseVideoRows(JSONArray(body))
         }
     }
 
@@ -289,13 +277,49 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    private fun createSignedMediaUrls(paths: List<String>): Map<String, String> {
+        val uniquePaths = paths.distinct().filter { it.isNotBlank() }
+        if (uniquePaths.isEmpty()) return emptyMap()
+        val token = accessToken ?: key
+        val payload = JSONObject().put("expiresIn", 86400).put("paths", JSONArray(uniquePaths))
+        val request = Request.Builder()
+            .url("$base/storage/v1/object/sign/videos")
+            .addHeader("apikey", key)
+            .addHeader("Authorization", "Bearer $token")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IOException("تعذر تجهيز روابط عرض الوسائط (${response.code})")
+            }
+            val rows = JSONArray(body)
+            val result = linkedMapOf<String, String>()
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                val path = row.optString("path")
+                val signed = row.optString("signedURL").ifBlank { row.optString("signedUrl") }
+                if (path.isBlank() || signed.isBlank()) continue
+                val absolute = when {
+                    signed.startsWith("https://") || signed.startsWith("http://") -> signed
+                    signed.startsWith("/storage/v1/") -> base + signed
+                    signed.startsWith("/") -> "$base/storage/v1$signed"
+                    else -> "$base/storage/v1/$signed"
+                }
+                result[path] = absolute
+            }
+            return result
+        }
+    }
+
     private fun parseVideoRows(rows: JSONArray): List<TikVideo> {
+        val paths = (0 until rows.length()).map { rows.getJSONObject(it).optString("storage_path") }
+        val signedUrls = createSignedMediaUrls(paths)
         return (0 until rows.length()).map { index ->
             val item = rows.getJSONObject(index)
-            val stored = item.optString("video_url")
             val path = item.optString("storage_path")
-            val encodedPath = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8") }
-            val url = if (stored.isNotBlank()) stored else "$base/storage/v1/object/public/videos/$encodedPath"
+            val url = signedUrls[path] ?: throw IOException("تعذر إنشاء رابط آمن للوسائط")
             val creator = item.optJSONObject("profiles")
             TikVideo(
                 item.optString("id"),
@@ -305,7 +329,8 @@ class SupabaseRepository(private val context: Context) {
                 creator?.optString("display_name")?.takeIf { it.isNotBlank() }
                     ?: creator?.optString("username").orEmpty(),
                 creator?.optString("avatar_url")?.takeIf { it.isNotBlank() },
-                item.optString("media_type", "video")
+                item.optString("media_type", "video"),
+                item.optString("visibility", "public")
             )
         }
     }
@@ -728,9 +753,8 @@ class SupabaseRepository(private val context: Context) {
         client.newCall(upload).execute().use { response ->
             if (!response.isSuccessful) throw IOException("فشل رفع الصورة (${response.code})")
         }
-        val publicUrl = "$base/storage/v1/object/public/videos/$path"
         val row = JSONObject().put("user_id", userId).put("caption", caption)
-            .put("storage_path", path).put("video_url", publicUrl).put("media_type", "image")
+            .put("storage_path", path).put("video_url", JSONObject.NULL).put("media_type", "image")
         val insert = Request.Builder().url("$base/rest/v1/videos")
             .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
             .addHeader("Content-Type", "application/json").addHeader("Prefer", "return=minimal")
@@ -758,9 +782,8 @@ class SupabaseRepository(private val context: Context) {
         client.newCall(upload).execute().use { response ->
             if (!response.isSuccessful) throw IOException("فشل رفع الفيديو إلى التخزين (${response.code})")
         }
-        val publicUrl = "$base/storage/v1/object/public/videos/$path"
         val row = JSONObject().put("user_id", userId).put("caption", caption)
-            .put("storage_path", path).put("video_url", publicUrl).put("media_type", "video")
+            .put("storage_path", path).put("video_url", JSONObject.NULL).put("media_type", "video")
         val insert = Request.Builder().url("$base/rest/v1/videos")
             .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
             .addHeader("Content-Type", "application/json").addHeader("Prefer", "return=minimal")
