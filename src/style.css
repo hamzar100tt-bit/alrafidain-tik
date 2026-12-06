@@ -511,3 +511,33 @@ html,body,.app-shell{background:var(--app-bg)!important;color:var(--text-main)!i
 }
 /* Keep the actual video canvas black/video-backed; only app chrome turns white. */
 .video-card{background:#111!important}
+
+
+/* Final mobile navigation: keep all primary actions available over sheets. */
+@media(max-width:700px){
+  .app-bottom-nav{z-index:60!important}
+  .messages-backdrop,.search-backdrop{
+    display:flex!important;align-items:flex-end!important;justify-content:center!important;
+    padding:0 0 calc(62px + env(safe-area-inset-bottom))!important;
+    background:rgba(0,0,0,.18)!important;
+    pointer-events:auto;
+  }
+  .messages-modal,.search-sheet{
+    width:100%!important;max-height:72dvh!important;
+    border-radius:18px 18px 0 0!important;
+    margin:0!important;
+  }
+  .search-sheet{padding:24px 18px 18px!important}
+  .search-sheet input{height:48px}
+  .live-modal{max-height:calc(100dvh - 18px)!important;overflow-y:auto!important}
+  .live-camera-setup video{display:block}
+  .live-camera-placeholder{
+    position:absolute;inset:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:10px;
+    color:#fff;background:#08080b;font-size:13px
+  }
+  .live-camera-retry{
+    width:100%;padding:11px;border:1px solid #ddd;border-radius:10px;
+    background:#f4f4f6;color:#222;font-weight:800
+  }
+}
