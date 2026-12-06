@@ -275,6 +275,7 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
     var showCreateAudioRoom by remember { mutableStateOf(false) }
     var showCreateVideoRoom by remember { mutableStateOf(false) }
     var videoRoomTitle by remember { mutableStateOf("بث الرافدين المباشر") }
+    var videoCoverUri by remember { mutableStateOf<Uri?>(null) }
     var creatingVideoRoom by remember { mutableStateOf(false) }
     var videoRoomError by remember { mutableStateOf<String?>(null) }
     var audioRoomTitle by remember { mutableStateOf("غرفة الرافدين الصوتية") }
@@ -378,14 +379,17 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
             onTitleChange = { videoRoomTitle = it },
             busy = creatingVideoRoom,
             error = videoRoomError,
+            coverUri = videoCoverUri,
+            onCoverSelected = { videoCoverUri = it },
             onCancel = { if (!creatingVideoRoom) showCreateVideoRoom = false },
             onStart = {
                 creatingVideoRoom = true
                 videoRoomError = null
                 liveScope.launch {
                     try {
-                        val roomKey = withContext(Dispatchers.IO) { repository.createLiveRoom(videoRoomTitle.trim(), "video") }
+                        val roomKey = withContext(Dispatchers.IO) { repository.createLiveRoom(videoRoomTitle.trim(), "video", videoCoverUri) }
                         showCreateVideoRoom = false
+                        videoCoverUri = null
                         onRoomExpanded(true)
                         openedVideoRoom = roomKey
                         openedVideoRoomIsHost = true
@@ -567,7 +571,11 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
                         .clickable { if (room.roomType == "video") { openedVideoRoom = room.roomKey; openedVideoRoomIsHost = false } else openedAudioRoom = room.roomKey }) {
                         Box(Modifier.fillMaxWidth().height(130.dp)
                             .background(listOf(Color(0xFF573C67), Color(0xFF17456A), Color(0xFF70483E))[i % 3], RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                            Icon(if (room.roomType == "video") Icons.Default.Videocam else Icons.Default.Groups, null, tint = Color.White, modifier = Modifier.size(54.dp))
+                            if (!room.coverUrl.isNullOrBlank()) {
+                                AsyncImage(model = room.coverUrl, contentDescription = "غلاف البث", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            } else {
+                                Icon(if (room.roomType == "video") Icons.Default.Videocam else Icons.Default.Groups, null, tint = Color.White, modifier = Modifier.size(54.dp))
+                            }
                             Text("LIVE", color = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(7.dp).clip(RoundedCornerShape(8.dp)).background(Brand).padding(6.dp), fontSize = 11.sp)
                         }
                         Text(room.title, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
@@ -3211,6 +3219,8 @@ private fun LiveBroadcastSetupScreen(
     onTitleChange: (String) -> Unit,
     busy: Boolean,
     error: String?,
+    coverUri: Uri?,
+    onCoverSelected: (Uri?) -> Unit,
     onCancel: () -> Unit,
     onStart: () -> Unit
 ) {
@@ -3229,6 +3239,7 @@ private fun LiveBroadcastSetupScreen(
         }
     }
     var selectedFilter by remember { mutableIntStateOf(0) }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> onCoverSelected(uri) }
     val filters = listOf("طبيعي", "دافئ", "وردي", "بارد", "سينمائي")
     val filterTints = listOf(Color.Transparent, Color(0x22FFB36B), Color(0x22FF6F9D), Color(0x223A9BFF), Color(0x330B1028))
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -3289,6 +3300,19 @@ private fun LiveBroadcastSetupScreen(
                     Box(Modifier.size(24.dp).clip(CircleShape).background(filterTints[index].let { if (it == Color.Transparent) Color(0xFF777777) else it }))
                     Text(filter, color = Color.White, fontSize = 10.sp, maxLines = 1)
                 }
+            }
+        }
+        Text("غلاف البث", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 5.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF242424)), contentAlignment = Alignment.Center) {
+                if (coverUri != null) AsyncImage(model = coverUri, contentDescription = "معاينة غلاف البث", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else Icon(Icons.Default.Image, null, tint = Color.White, modifier = Modifier.size(30.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (coverUri == null) "اختَر صورة تظهر للناس قبل دخول البث" else "تم اختيار صورة الغلاف", color = Color.White, fontSize = 12.sp)
+                TextButton(onClick = { coverPicker.launch("image/*") }, enabled = !busy) { Text(if (coverUri == null) "إضافة صورة من الجهاز" else "تغيير الصورة", color = Brand) }
+                if (coverUri != null) TextButton(onClick = { onCoverSelected(null) }, enabled = !busy) { Text("إزالة الصورة", color = Color.LightGray) }
             }
         }
         Text("اسم البث", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 5.dp))
