@@ -3161,7 +3161,7 @@ private fun LiveBroadcastSetupScreen(
     LaunchedEffect(Unit) {
         if (!cameraGranted) permission.launch(android.Manifest.permission.CAMERA)
     }
-    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().padding(bottom = 82.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onCancel, enabled = !busy) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White) }
             Text("استعداد للبث", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
