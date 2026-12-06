@@ -1300,6 +1300,8 @@ private fun VideoLiveRoomScreen(
     var credentials by remember(roomName) { mutableStateOf<LiveKitCredentials?>(null) }
     var remoteVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
     var localVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
+    var liveFilterProcessor by remember(roomName) { mutableStateOf<LiveYuvFilterProcessor?>(null) }
+    var selectedLiveLook by remember(roomName) { mutableStateOf(LiveYuvFilterProcessor.Look.NATURAL) }
     var showEndBroadcastDialog by remember(roomName) { mutableStateOf(false) }
     var liveElapsedSeconds by remember(roomName) { mutableLongStateOf(0L) }
     var permissionPurpose by remember(roomName) { mutableStateOf("startup") }
@@ -1321,6 +1323,11 @@ private fun VideoLiveRoomScreen(
                             CameraCrashDiagnostics.begin(context, "startup_camera_enable")
                             cameraEnabled = liveRoom.localParticipant.setCameraEnabled(true)
                             localVideoTrack = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                            (localVideoTrack as? LocalVideoTrack)?.let { track ->
+                                val processor = LiveYuvFilterProcessor().also { it.look = selectedLiveLook }
+                                track.restartTrack(options = track.options, videoProcessor = processor)
+                                liveFilterProcessor = processor
+                            }
                             CameraCrashDiagnostics.complete(context, "startup_camera_enable")
                         }
                         if (audioGranted) {
@@ -1336,7 +1343,16 @@ private fun VideoLiveRoomScreen(
                             if (next) CameraCrashDiagnostics.begin(context, "manual_camera_enable")
                             cameraEnabled = liveRoom.localParticipant.setCameraEnabled(next)
                             localVideoTrack = if (cameraEnabled) liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack else null
-                            if (next) CameraCrashDiagnostics.complete(context, "manual_camera_enable")
+                            if (next) {
+                                (localVideoTrack as? LocalVideoTrack)?.let { track ->
+                                    val processor = LiveYuvFilterProcessor().also { it.look = selectedLiveLook }
+                                    track.restartTrack(options = track.options, videoProcessor = processor)
+                                    liveFilterProcessor = processor
+                                }
+                                CameraCrashDiagnostics.complete(context, "manual_camera_enable")
+                            } else {
+                                liveFilterProcessor = null
+                            }
                         }
                         else connectionError = "اسمح للتطبيق باستخدام الكاميرا."
                     }
@@ -1484,6 +1500,43 @@ private fun VideoLiveRoomScreen(
                 Icon(Icons.Default.MoreVert, "المزيد", tint = Color.White)
             }
             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                if (isHost) {
+                    DropdownMenuItem(text = { Text("فلتر: طبيعي") }, onClick = {
+                        selectedLiveLook = LiveYuvFilterProcessor.Look.NATURAL
+                        liveFilterProcessor?.look = selectedLiveLook
+                        showMenu = false
+                    })
+                    DropdownMenuItem(text = { Text("فلتر: دافئ") }, onClick = {
+                        selectedLiveLook = LiveYuvFilterProcessor.Look.WARM
+                        liveFilterProcessor?.look = selectedLiveLook
+                        showMenu = false
+                    })
+                    DropdownMenuItem(text = { Text("فلتر: بارد") }, onClick = {
+                        selectedLiveLook = LiveYuvFilterProcessor.Look.COOL
+                        liveFilterProcessor?.look = selectedLiveLook
+                        showMenu = false
+                    })
+                    DropdownMenuItem(text = { Text("فلتر: وردي") }, onClick = {
+                        selectedLiveLook = LiveYuvFilterProcessor.Look.PINK
+                        liveFilterProcessor?.look = selectedLiveLook
+                        showMenu = false
+                    })
+                    DropdownMenuItem(text = { Text("فلتر: سينمائي") }, onClick = {
+                        selectedLiveLook = LiveYuvFilterProcessor.Look.CINEMA
+                        liveFilterProcessor?.look = selectedLiveLook
+                        showMenu = false
+                    })
+                    DropdownMenuItem(text = { Text("فلتر: إضاءة") }, onClick = {
+                        selectedLiveLook = LiveYuvFilterProcessor.Look.BRIGHT
+                        liveFilterProcessor?.look = selectedLiveLook
+                        showMenu = false
+                    })
+                    DropdownMenuItem(text = { Text("فلتر: ناعم") }, onClick = {
+                        selectedLiveLook = LiveYuvFilterProcessor.Look.SOFT
+                        liveFilterProcessor?.look = selectedLiveLook
+                        showMenu = false
+                    })
+                }
                 DropdownMenuItem(text = { Text("الإبلاغ عن البث") }, onClick = { showMenu = false; showReportDialog = true })
                 DropdownMenuItem(text = { Text("مشاركة البث") }, onClick = {
                     showMenu = false
