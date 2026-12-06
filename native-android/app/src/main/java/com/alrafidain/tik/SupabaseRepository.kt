@@ -297,11 +297,39 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    fun requestDiamondCashout(diamonds: Long): String {
+        if (diamonds !in 100L..10000L || diamonds % 100L != 0L) throw IOException("الكمية من 100 إلى 10000 وبمضاعفات 100")
+        val payload = JSONObject().put("p_diamonds", diamonds)
+        val request = authedRequest("$base/rest/v1/rpc/request_diamond_cashout")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException(runCatching { JSONObject(body).optString("message") }.getOrNull()?.ifBlank { null } ?: "تعذر إرسال طلب البيع")
+            return body.trim().trim('"')
+        }
+    }
+
+    fun loadDiamondCashouts(): JSONArray =
+        fetchAuthedRows("diamond_cashout_requests?select=id,user_id,diamonds,amount_iqd,status,agent_note,created_at,reviewed_at,paid_at&order=created_at.desc&limit=100")
+
+    fun reviewDiamondCashout(requestId: String, action: String, note: String = "") {
+        if (action !in setOf("approve", "reject", "paid")) throw IOException("إجراء غير صالح")
+        val payload = JSONObject().put("p_request_id", requestId).put("p_action", action).put("p_note", note)
+        val request = authedRequest("$base/rest/v1/rpc/review_diamond_cashout")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException(runCatching { JSONObject(body).optString("message") }.getOrNull()?.ifBlank { null } ?: "تعذر تحديث طلب البيع")
+        }
+    }
+
     fun currentUserId(): String? = prefs.getString("user_id", null)
 
     fun loadProfile(): JSONObject {
         val userId = currentUserId() ?: throw IOException("تعذر تحديد الحساب")
-        val request = authedRequest("$base/rest/v1/profiles?id=eq.$userId&select=username,display_name,bio,avatar_url,support_points,account_level")
+        val request = authedRequest("$base/rest/v1/profiles?id=eq.$userId&select=username,display_name,bio,avatar_url,support_points,account_level,coin_balance,earned_diamond_balance")
             .get().build()
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
