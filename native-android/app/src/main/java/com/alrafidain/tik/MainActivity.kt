@@ -1421,6 +1421,11 @@ private fun VideoLiveRoomScreen(
     var chatRefreshKey by remember(roomName) { mutableStateOf(0) }
     var showMenu by remember(roomName) { mutableStateOf(false) }
     var showViewersDialog by remember(roomName) { mutableStateOf(false) }
+    var showGiftsDialog by remember(roomName) { mutableStateOf(false) }
+    var giftReceiverId by remember(roomName) { mutableStateOf<String?>(null) }
+    var giftSending by remember(roomName) { mutableStateOf(false) }
+    var giftMessage by remember(roomName) { mutableStateOf<String?>(null) }
+    var giftOwnerName by remember(roomName) { mutableStateOf("صاحب البث") }
     var showReportDialog by remember(roomName) { mutableStateOf(false) }
     LaunchedEffect(roomName, connected, chatRefreshKey, showChat) {
         if (connected && showChat) {
@@ -1467,6 +1472,66 @@ private fun VideoLiveRoomScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showViewersDialog = false }) { Text("إغلاق") } }
+        )
+    }
+    LaunchedEffect(roomName, connected, isHost) {
+        if (connected && !isHost) {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    repository.loadLiveRooms().firstOrNull { it.roomKey == roomName }
+                }
+            }.onSuccess { room ->
+                giftReceiverId = room?.ownerId?.takeIf { it.isNotBlank() }
+                giftOwnerName = room?.ownerName?.ifBlank { "صاحب البث" } ?: "صاحب البث"
+            }.onFailure { giftMessage = it.message ?: "تعذر تحميل بيانات صاحب البث" }
+        }
+    }
+    fun sendLiveGiftFromDialog(giftKey: String, successText: String) {
+        val receiverId = giftReceiverId ?: return
+        giftSending = true
+        giftMessage = null
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { repository.sendLiveGift(roomName, receiverId, giftKey) }
+                giftMessage = successText
+            } catch (e: Exception) {
+                giftMessage = e.message ?: "تعذر إرسال الهدية"
+            } finally {
+                giftSending = false
+            }
+        }
+    }
+    if (showGiftsDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!giftSending) { showGiftsDialog = false; giftMessage = null } },
+            title = { Text("إرسال هدية إلى $giftOwnerName") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("اختار الهدية اللي تريد ترسلها:")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            enabled = !giftSending && giftReceiverId != null,
+                            onClick = { sendLiveGiftFromDialog("rose", "تم إرسال الوردة 🌹") }
+                        ) { Text("🌹 وردة") }
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            enabled = !giftSending && giftReceiverId != null,
+                            onClick = { sendLiveGiftFromDialog("gift_box", "تم إرسال صندوق الهدية 🎁") }
+                        ) { Text("🎁 صندوق") }
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !giftSending && giftReceiverId != null,
+                        onClick = { sendLiveGiftFromDialog("clap", "تم إرسال التصفيق 👏") }
+                    ) { Text("👏 تصفيق") }
+                    if (giftReceiverId == null) Text("جاري تحميل بيانات صاحب البث أو تعذر العثور عليه.", color = Brand)
+                    giftMessage?.let { Text(it, color = Brand) }
+                    if (giftSending) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Brand)
+                    Text("الهدايا تُسجّل داخل البث حالياً؛ لا يوجد خصم رصيد أو شحن عملات.", fontSize = 12.sp, color = Muted)
+                }
+            },
+            confirmButton = { TextButton(enabled = !giftSending, onClick = { showGiftsDialog = false; giftMessage = null }) { Text("إغلاق") } }
         )
     }
     if (showReportDialog) {
@@ -1588,7 +1653,7 @@ private fun VideoLiveRoomScreen(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(
-                    onClick = { if (isHost) showViewersDialog = true else onRequireLogin() },
+                    onClick = { if (isHost) showViewersDialog = true else showGiftsDialog = true },
                     modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)
                 ) {
                     Icon(
