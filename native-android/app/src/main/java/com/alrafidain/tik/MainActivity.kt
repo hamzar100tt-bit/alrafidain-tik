@@ -2952,6 +2952,11 @@ private fun ProfileStat(value: Int, label: String, modifier: Modifier = Modifier
 
 @Composable
 private fun AdminDashboardScreen(repository: SupabaseRepository, onBack: () -> Unit) {
+    var topupsOpen by remember { mutableStateOf(false) }
+    if (topupsOpen) {
+        AdminCoinTopupsScreen(repository, onBack = { topupsOpen = false })
+        return
+    }
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -2974,6 +2979,10 @@ private fun AdminDashboardScreen(repository: SupabaseRepository, onBack: () -> U
             IconButton(onClick = { refresh() }) { Icon(Icons.Default.Refresh, "تحديث", tint = Color.White) }
         }
         Text("لوحة خاصة بحساب المالك المعتمد", color = Color(0xFFBBAACB), modifier = Modifier.padding(8.dp))
+        Button(onClick = { topupsOpen = true }, modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF198A68))) {
+            Text("مراجعة طلبات شحن العملات")
+        }
         if (loading) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Brand) }
         } else if (error != null) {
