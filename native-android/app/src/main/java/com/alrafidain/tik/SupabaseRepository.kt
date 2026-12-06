@@ -357,6 +357,20 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    fun loadAdminAccountBalances(userId: String): JSONObject {
+        val payload = JSONObject().put("p_user_id", userId)
+        val request = authedRequest("$base/rest/v1/rpc/admin_get_account_balances")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحميل رصيد الحساب (${response.code})")
+            val rows = JSONArray(body)
+            if (rows.length() == 0) throw IOException("الحساب غير موجود")
+            return rows.getJSONObject(0)
+        }
+    }
+
     fun adminGrantCoins(userId: String, coins: Long, note: String = "شحن يدوي من الإدارة") {
         if (coins < 1) throw IOException("الكمية غير صحيحة")
         val payload = JSONObject().put("p_user_id", userId).put("p_coins", coins).put("p_note", note)
