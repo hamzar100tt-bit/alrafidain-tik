@@ -1,0 +1,81 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { RoomServiceClient } from "npm:livekit-server-sdk@2";
+
+const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Content-Type": "application/json" };
+const reply = (data: Record<string, unknown>, status = 200) => new Response(JSON.stringify(data), { status, headers });
+
+Deno.serve(async (req: Request) => {
+  const requestId = crypto.randomUUID();
+  const respond = (body: Record<string, unknown>, status = 200) => {
+    if (status >= 500) console.error(`[live-room-moderation] ${requestId} server error: ${String(body.error ?? "unknown")}`);
+    return new Response(JSON.stringify({ ...body, requestId }), { status, headers: headers });
+  };
+  console.info(`[live-room-moderation] ${requestId} ${request.method === undefined ? req.method : request.method}`);
+  try {
+
+  if (req.method === "OPTIONS") return new Response("ok", { headers });
+  if (req.method !== "POST") return respond({ error: "Method not allowed" }, 405);
+  const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/, "");
+  if (!jwt) return respond({ error: "سجّل الدخول أولاً" }, 401);
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
+  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const livekitUrl = Deno.env.get("LIVEKIT_URL")!;
+  const apiKey = Deno.env.get("LIVEKIT_API_KEY")!;
+  const apiSecret = Deno.env.get("LIVEKIT_API_SECRET")!;
+  if (!url || !anon || !service || !livekitUrl || !apiKey || !apiSecret) return respond({ error: "خدمة إدارة البث غير مهيأة" }, 503);
+  const auth = createClient(url, anon, { global: { headers: { Authorization: `Bearer ${jwt}` } }, auth: { persistSession: false } });
+  const { data: authData, error: authError } = await auth.auth.getUser(jwt);
+  if (authError || !authData.user) return respond({ error: "جلسة الدخول غير صالحة" }, 401);
+  let body: { room?: string; targetUserId?: string; action?: string };
+  try { body = await req.json(); } catch { return respond({ error: "طلب غير صالح" }, 400); }
+  const room = String(body.room || "");
+  const target = String(body.targetUserId || "");
+  const action = String(body.action || "");
+  if (!room || !target || !["promote_admin", "remove_admin", "mute", "unmute", "kick"].includes(action)) return respond({ error: "بيانات الإجراء غير مكتملة" }, 400);
+  const db = createClient(url, service, { auth: { persistSession: false } });
+  const { data: roomRow } = await db.from("live_rooms").select("id,owner_id").eq("room_key", room).eq("is_live", true).maybeSingle();
+  if (!roomRow) return respond({ error: "الغرفة غير موجودة أو انتهى البث" }, 404);
+  const actor = authData.user.id;
+  const isOwner = roomRow.owner_id === actor;
+  const { data: adminRow } = await db.from("live_room_admins").select("user_id").eq("room_id", roomRow.id).eq("user_id", actor).maybeSingle();
+  const isAdmin = !!adminRow;
+  if (action === "promote_admin" || action === "remove_admin") {
+    if (!isOwner) return respond({ error: "فقط صاحب البث يعيّن أو يلغي المشرف" }, 403);
+    if (target === actor) return respond({ error: "لا يمكن اختيار حسابك" }, 400);
+    const result = action === "promote_admin"
+      ? await db.from("live_room_admins").upsert({ room_id: roomRow.id, user_id: target })
+      : await db.from("live_room_admins").delete().eq("room_id", roomRow.id).eq("user_id", target);
+    if (result.error) return respond({ error: "تعذر تحديث صلاحية المشرف" }, 500);
+    return respond({ success: true });
+  }
+  if (!isOwner && !isAdmin) return respond({ error: "ما عندك صلاحية إدارة المشاركين" }, 403);
+  if (target === roomRow.owner_id) return respond({ error: "لا يمكن تنفيذ هذا الإجراء على صاحب البث" }, 400);
+  const livekit = new RoomServiceClient(livekitUrl, apiKey, apiSecret);
+  if (action === "mute" || action === "unmute") {
+    const result = action === "mute"
+      ? await db.from("live_room_mutes").upsert({ room_id: roomRow.id, user_id: target })
+      : await db.from("live_room_mutes").delete().eq("room_id", roomRow.id).eq("user_id", target);
+    if (result.error) return respond({ error: "تعذر تحديث حالة المايك" }, 500);
+    try {
+      const participants = await livekit.listParticipants(room);
+      const participant = participants.find((p) => p.identity === target);
+      if (participant) {
+        for (const track of participant.tracks || []) {
+          if (track.sid) await livekit.mutePublishedTrack(room, target, track.sid, action === "mute");
+        }
+      }
+    } catch { /* saved mute state is enforced on the next token */ }
+    return respond({ success: true });
+  }
+  const { error: banError } = await db.from("live_room_bans").upsert({ room_id: roomRow.id, user_id: target });
+  if (banError) return respond({ error: "تعذر طرد المستخدم" }, 500);
+  await db.from("live_room_speakers").delete().eq("room_id", roomRow.id).eq("user_id", target);
+  try { await livekit.removeParticipant(room, target); } catch { /* user may already have left */ }
+  return respond({ success: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[live-room-moderation] ${requestId} unexpected error: ${message}`);
+    return respond({ error: "حدث خطأ غير متوقع في خدمة البث.", code: "LIVE_ROOM_MODERATION_INTERNAL" }, 500);
+  }
+});
