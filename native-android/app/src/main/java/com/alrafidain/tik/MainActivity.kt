@@ -307,71 +307,11 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
         return
     }
     if (openedRoom != null) {
-        var muted by remember(openedRoom) { mutableStateOf(true) }
-        Column(Modifier.fillMaxSize().background(Color(0xFF111B2B)).statusBarsPadding()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                Box(Modifier.fillMaxSize().background(Color(0xFF17354B)))
-                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { openedRoom = null }) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White) }
-                        Text(openedRoom!!, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.weight(1f))
-                        Text("● 447", color = Color.White, fontSize = 13.sp)
-                        IconButton(onClick = { }) { Icon(Icons.Default.MoreVert, "المزيد", tint = Color.White) }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(78.dp).background(Color(0xFF704A83), CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(42.dp))
-                            }
-                            Text("المضيف", color = Color.White, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        items(4) { seat ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.size(54.dp).background(Color(0xFF344E69), CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(30.dp))
-                                }
-                                Text((seat + 1).toString(), color = Color.White, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        items(4) { seat ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.size(54.dp).background(Color(0xFF26384E), CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Mic, null, tint = Color.White, modifier = Modifier.size(25.dp))
-                                }
-                                Text((seat + 5).toString(), color = Color.White, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text("الدردشة", color = Color.White, fontWeight = FontWeight.Bold)
-                    listOf("أحمد انضم إلى الغرفة", "نور: مساء الخير للجميع ❤️", "علي: أجواء جميلة").forEach { line ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.AccountCircle, null, tint = Color(0xFFB9C8E0))
-                            Text(line, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                }
-            }
-            Row(Modifier.fillMaxWidth().background(Color(0xFF0C101A)).navigationBarsPadding().padding(10.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { }) { Icon(Icons.Default.VolumeUp, "الصوت", tint = Color.White) }
-                IconButton(onClick = { muted = !muted }) { Icon(if (muted) Icons.Default.MicOff else Icons.Default.Mic, "كتم", tint = if (muted) Brand else Color.White) }
-                IconButton(onClick = onRequireLogin) { Icon(Icons.Default.People, "الحضور", tint = Color.White) }
-                IconButton(onClick = onRequireLogin) { Icon(Icons.Default.CardGiftcard, "هدايا", tint = Brand) }
-                IconButton(onClick = { }) { Icon(Icons.Default.MoreHoriz, "المزيد", tint = Color.White) }
-            }
-        }
+        LegacyAudioRoomPreviewScreen(
+            roomName = openedRoom!!,
+            onBack = { openedRoom = null },
+            onRequireLogin = onRequireLogin
+        )
         return
     }
     if (showCreateVideoRoom) {
@@ -602,6 +542,79 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
         }
     }
 }
+@Composable
+private fun LegacyAudioRoomPreviewScreen(
+    roomName: String,
+    onBack: () -> Unit,
+    onRequireLogin: () -> Unit
+) {
+    var muted by remember(roomName) { mutableStateOf(true) }
+    Column(Modifier.fillMaxSize().background(Color(0xFF111B2B)).statusBarsPadding()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.fillMaxSize().background(Color(0xFF17354B)))
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White) }
+                    Text(roomName, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Text("● 447", color = Color.White, fontSize = 13.sp)
+                    IconButton(onClick = { }) { Icon(Icons.Default.MoreVert, "المزيد", tint = Color.White) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(78.dp).background(Color(0xFF704A83), CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(42.dp))
+                        }
+                        Text("المضيف", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    items(4) { seat ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(54.dp).background(Color(0xFF344E69), CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(30.dp))
+                            }
+                            Text((seat + 1).toString(), color = Color.White, fontSize = 12.sp)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    items(4) { seat ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(54.dp).background(Color(0xFF26384E), CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Mic, null, tint = Color.White, modifier = Modifier.size(25.dp))
+                            }
+                            Text((seat + 5).toString(), color = Color.White, fontSize = 12.sp)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("الدردشة", color = Color.White, fontWeight = FontWeight.Bold)
+                listOf("أحمد انضم إلى الغرفة", "نور: مساء الخير للجميع ❤️", "علي: أجواء جميلة").forEach { line ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AccountCircle, null, tint = Color(0xFFB9C8E0))
+                        Text(line, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+            }
+        }
+        Row(Modifier.fillMaxWidth().background(Color(0xFF0C101A)).navigationBarsPadding().padding(10.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { }) { Icon(Icons.Default.VolumeUp, "الصوت", tint = Color.White) }
+            IconButton(onClick = { muted = !muted }) { Icon(if (muted) Icons.Default.MicOff else Icons.Default.Mic, "كتم", tint = if (muted) Brand else Color.White) }
+            IconButton(onClick = onRequireLogin) { Icon(Icons.Default.People, "الحضور", tint = Color.White) }
+            IconButton(onClick = onRequireLogin) { Icon(Icons.Default.CardGiftcard, "هدايا", tint = Brand) }
+            IconButton(onClick = { }) { Icon(Icons.Default.MoreHoriz, "المزيد", tint = Color.White) }
+        }
+    }
+}
+
 @Composable
 private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String, backgroundStyle: Int, onBack: () -> Unit) {
     val context = LocalContext.current
