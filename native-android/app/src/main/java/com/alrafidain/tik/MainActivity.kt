@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
@@ -71,6 +72,8 @@ import io.livekit.android.events.RoomEvent
 import io.livekit.android.events.collect
 import io.livekit.android.room.participant.Participant
 import io.livekit.android.room.track.VideoTrack
+import io.livekit.android.room.track.LocalVideoTrack
+import io.livekit.android.room.track.CameraPosition
 import io.livekit.android.room.track.Track
 import io.livekit.android.util.flow
 import io.livekit.android.compose.ui.VideoTrackView
@@ -1284,6 +1287,8 @@ private fun VideoLiveRoomScreen(
     var credentials by remember(roomName) { mutableStateOf<LiveKitCredentials?>(null) }
     var remoteVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
     var localVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
+    var showEndBroadcastDialog by remember(roomName) { mutableStateOf(false) }
+    var liveElapsedSeconds by remember(roomName) { mutableLongStateOf(0L) }
     var permissionPurpose by remember(roomName) { mutableStateOf("startup") }
     var showChat by remember(roomName) { mutableStateOf(true) }
     var videoExpanded by remember(roomName) { mutableStateOf(false) }
@@ -1350,6 +1355,15 @@ private fun VideoLiveRoomScreen(
             }
         }
     }
+    LaunchedEffect(connected) {
+        if (connected) {
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            while (true) {
+                liveElapsedSeconds = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000L
+                delay(1000)
+            }
+        }
+    }
     LaunchedEffect(roomName) {
         try {
             connectionState = "جارٍ جلب تصريح الدخول..."
@@ -1386,6 +1400,25 @@ private fun VideoLiveRoomScreen(
             }
         }
     }
+    if (showEndBroadcastDialog) {
+        AlertDialog(
+            onDismissRequest = { showEndBroadcastDialog = false },
+            title = { Text("إنهاء البث؟") },
+            text = { Text("راح ينتهي البث وتطلع من الغرفة وترجع لقائمة البثوث.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showEndBroadcastDialog = false
+                    scope.launch {
+                        runCatching { liveRoom.localParticipant.setCameraEnabled(false) }
+                        runCatching { liveRoom.localParticipant.setMicrophoneEnabled(false) }
+                        runCatching { liveRoom.disconnect() }
+                        onBack()
+                    }
+                }) { Text("إنهاء البث", color = Brand) }
+            },
+            dismissButton = { TextButton(onClick = { showEndBroadcastDialog = false }) { Text("إلغاء") } }
+        )
+    }
     if (showReportDialog) {
         AlertDialog(
             onDismissRequest = { showReportDialog = false },
@@ -1399,7 +1432,8 @@ private fun VideoLiveRoomScreen(
         LiveKitRemoteVideo(
             liveRoom,
             if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack,
-            Modifier.fillMaxSize()
+            Modifier.fillMaxSize(),
+            mirror = isHost && cameraEnabled
         )
         Box(Modifier.fillMaxSize().background(
             Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent, Color(0xAA000000)))
@@ -1409,15 +1443,21 @@ private fun VideoLiveRoomScreen(
                 .padding(start = 10.dp, end = 8.dp, top = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
-                Icon(Icons.Default.Close, "إنهاء البث", tint = Color.White)
+            if (isHost) {
+                IconButton(onClick = { showEndBroadcastDialog = true }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Default.Close, "إنهاء البث", tint = Color(0xFFFF5268))
+                }
+            } else {
+                IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Default.ArrowBack, "مغادرة البث", tint = Color.White)
+                }
             }
             Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF484848)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.Person, null, tint = Color.White)
             }
             Column(Modifier.weight(1f).padding(start = 8.dp)) {
                 Text(roomName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text("♥ ${String.format(java.util.Locale.US, "%,.1fK", likeCount / 1000f)}", color = Color(0xFFFFD7E0), fontSize = 10.sp, maxLines = 1)
+                Text("♥ ${String.format(java.util.Locale.US, "%,.1fK", likeCount / 1000f)}  •  ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}", color = Color(0xFFFFD7E0), fontSize = 10.sp, maxLines = 1)
             }
             TextButton(onClick = { following = !following }, modifier = Modifier.padding(end = 2.dp)) {
                 Text(if (following) "تتابع" else "متابعة", color = Color.White, fontSize = 11.sp,
@@ -1487,6 +1527,28 @@ private fun VideoLiveRoomScreen(
                         modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)
                     ) { Icon(if (cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff, "الكاميرا", tint = Color.White) }
                     Text("كاميرا", color = Color.White, fontSize = 10.sp)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(
+                        enabled = cameraEnabled && localVideoTrack != null,
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    val track = localVideoTrack as? LocalVideoTrack
+                                    val nextPosition = when (track?.options?.position) {
+                                        CameraPosition.FRONT -> CameraPosition.BACK
+                                        CameraPosition.BACK -> CameraPosition.FRONT
+                                        else -> CameraPosition.FRONT
+                                    }
+                                    track?.switchCamera(position = nextPosition)
+                                } catch (e: Exception) {
+                                    connectionError = e.message ?: "تعذر تبديل الكاميرا"
+                                }
+                            }
+                        },
+                        modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)
+                    ) { Icon(Icons.Default.Cameraswitch, "تبديل الكاميرا", tint = Color.White) }
+                    Text("قلب الكاميرا", color = Color.White, fontSize = 10.sp)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(
@@ -1593,11 +1655,10 @@ private fun VideoLiveRoomScreen(
 }
 
 @Composable
-private fun LiveKitRemoteVideo(room: Room, track: VideoTrack?, modifier: Modifier = Modifier) {
+private fun LiveKitRemoteVideo(room: Room, track: VideoTrack?, modifier: Modifier = Modifier, mirror: Boolean = false) {
     if (track != null) {
-        // Pass the already-connected Room explicitly; VideoTrackView otherwise
-        // requires a RoomScope CompositionLocal and crashes outside that scope.
-        VideoTrackView(videoTrack = track, modifier = modifier, passedRoom = room)
+        // Pass the connected Room explicitly; un-mirror the local front-camera preview.
+        VideoTrackView(videoTrack = track, modifier = if (mirror) modifier.graphicsLayer { scaleX = -1f } else modifier, passedRoom = room)
     } else {
         Box(modifier, contentAlignment = Alignment.Center) {
             Icon(Icons.Default.Person, null, tint = Color.White.copy(alpha = .8f), modifier = Modifier.size(72.dp))
