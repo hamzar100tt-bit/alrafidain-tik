@@ -66,6 +66,7 @@ object CameraCrashDiagnostics {
             "كود الخطأ: ${diagnosticCode()}\nنوع الخطأ: ${error.javaClass.name}\nالمرحلة: $stage\nالوقت: ${now()}\nالرسالة: ${error.message ?: "بدون رسالة"}\n\n$writer"
         )
         file(context, CAMERA_STAGE_FILE).delete()
+        DiagnosticLog.record(context, "CAMERA:$stage", "فشل تشغيل الكاميرا", error)
     }
 
     fun pendingReport(context: Context): String? {
@@ -96,6 +97,7 @@ class AlrafidainApplication : Application() {
                 File(filesDir, CRASH_FILE).writeText(
                     "كود الخطأ: ${diagnosticCode()}\nنوع الخطأ: ${error.javaClass.name}\nالرسالة: ${error.message ?: "بدون رسالة"}\nThread: ${thread.name}\nApp: $packageName\nTime: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}\n\n${writer}"
                 )
+                DiagnosticLog.record(applicationContext, "FATAL:${thread.name}", "توقف التطبيق بشكل غير متوقع", error)
             }
             previous?.uncaughtException(thread, error)
         }
