@@ -236,8 +236,13 @@ private fun AlrafidainApp() {
             NavigationBar(
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .navigationBarsPadding()
+                    .padding(bottom = if (selected == 2) 8.dp else 0.dp)
                     .fillMaxWidth(),
-                containerColor = if (selected == 5) Color.White else Color.Transparent,
+                containerColor = when (selected) {
+                    1, 3, 4, 5 -> Color.White
+                    2 -> Color(0xFF09070D)
+                    else -> Color.Transparent
+                },
                 tonalElevation = 0.dp,
                 windowInsets = WindowInsets(0)
             ) {
@@ -250,9 +255,9 @@ private fun AlrafidainApp() {
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Brand,
                             selectedTextColor = Brand,
-                            indicatorColor = if (selected == 5) Color(0xFFFFE7ED) else Color.White.copy(alpha = 0.16f),
-                            unselectedIconColor = if (selected == 5) Muted else Color.White.copy(alpha = 0.82f),
-                            unselectedTextColor = if (selected == 5) Muted else Color.White.copy(alpha = 0.82f)
+                            indicatorColor = if (selected in listOf(1, 3, 4, 5)) Color(0xFFFFE7ED) else Color.White.copy(alpha = 0.16f),
+                            unselectedIconColor = if (selected in listOf(1, 3, 4, 5)) Muted else Color.White.copy(alpha = 0.82f),
+                            unselectedTextColor = if (selected in listOf(1, 3, 4, 5)) Muted else Color.White.copy(alpha = 0.82f)
                         )
                     )
                 }
@@ -517,7 +522,7 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
             }
         return
     }
-    Column(Modifier.fillMaxSize().background(Color(0xFF09070D)).statusBarsPadding().padding(bottom = 78.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF09070D)).statusBarsPadding().padding(bottom = 96.dp)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "رجوع إلى الرئيسية", tint = Color.White, modifier = Modifier.size(27.dp))
