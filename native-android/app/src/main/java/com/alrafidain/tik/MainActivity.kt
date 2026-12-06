@@ -66,6 +66,8 @@ import io.livekit.android.events.RoomEvent
 import io.livekit.android.events.collect
 import io.livekit.android.room.participant.Participant
 import io.livekit.android.room.track.VideoTrack
+import io.livekit.android.room.track.LocalVideoTrack
+import io.livekit.android.room.track.CameraPosition
 import io.livekit.android.room.track.Track
 import io.livekit.android.util.flow
 import io.livekit.android.compose.ui.VideoTrackView
@@ -662,6 +664,19 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
     var liked by remember { mutableStateOf(false) }
     var isFollowingHost by remember { mutableStateOf(false) }
     var followHostBusy by remember { mutableStateOf(false) }
+    var liveElapsedSeconds by remember(roomName) { mutableIntStateOf(0) }
+    var confirmEndLive by remember(roomName) { mutableStateOf(false) }
+    var endingLive by remember(roomName) { mutableStateOf(false) }
+
+    LaunchedEffect(connected, host?.ownerId) {
+        if (connected && host?.ownerId == repository.currentUserId()) {
+            liveElapsedSeconds = 0
+            while (true) {
+                delay(1000)
+                liveElapsedSeconds++
+            }
+        } else liveElapsedSeconds = 0
+    }
 
     fun refreshSeats() {
         val me = repository.currentUserId()
@@ -855,6 +870,22 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                     val avatar = host?.ownerAvatar
                     if (!avatar.isNullOrBlank()) AsyncImage(model = avatar, contentDescription = "صورة صاحب البث", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     else Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(23.dp))
+                }
+            }
+            if (host?.ownerId == repository.currentUserId()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    val minutes = liveElapsedSeconds / 60
+                    val seconds = liveElapsedSeconds % 60
+                    Text("مدة البث %02d:%02d".format(minutes, seconds), color = Color.White,
+                        fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Button(onClick = { confirmEndLive = true }, enabled = !endingLive,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD92D50)),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp)) {
+                        Icon(Icons.Default.CallEnd, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (endingLive) "جارٍ الإنهاء..." else "إنهاء البث", fontSize = 12.sp)
+                    }
                 }
             }
             // Room counters and participant avatars.
@@ -1060,6 +1091,30 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
             }
         }
     }
+    if (confirmEndLive) {
+        AlertDialog(
+            onDismissRequest = { if (!endingLive) confirmEndLive = false },
+            title = { Text("إنهاء البث؟") },
+            text = { Text("سيتم إنهاء الغرفة وإخراج جميع المشاركين من البث.") },
+            confirmButton = {
+                TextButton(enabled = !endingLive, onClick = {
+                    endingLive = true
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { repository.endLiveRoom(roomName) }
+                            room.disconnect()
+                            connected = false
+                            confirmEndLive = false
+                            onBack()
+                        } catch (e: Exception) {
+                            error = e.message ?: "تعذر إنهاء البث على الخادم"
+                        } finally { endingLive = false }
+                    }
+                }) { Text(if (endingLive) "جارٍ الإنهاء..." else "إنهاء البث", color = Color(0xFFD92D50)) }
+            },
+            dismissButton = { TextButton(enabled = !endingLive, onClick = { confirmEndLive = false }) { Text("إلغاء") } }
+        )
+    }
     if (viewersDialog) {
         AlertDialog(
             onDismissRequest = { viewersDialog = false },
@@ -1183,7 +1238,9 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
             text = {
                 Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
                     Text("اختر المستلم:")
-                    (viewerProfiles + seatProfiles).distinctBy { it.id }.filter { it.id != repository.currentUserId() }.forEach { person ->
+                    (viewerProfiles + seatProfiles).distinctBy { it.id }
+                        .filter { it.id != repository.currentUserId() && it.id != host?.ownerId }
+                        .forEach { person ->
                         Row(
                             Modifier.fillMaxWidth().clickable { selectedGiftReceiverId = person.id }
                                 .background(if (selectedGiftReceiverId == person.id) Color(0xFFEDE5FF) else Color.Transparent,
@@ -1199,7 +1256,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                             if (selectedGiftReceiverId == person.id) Icon(Icons.Default.CheckCircle, null, tint = Brand)
                         }
                     }
-                    if ((viewerProfiles + seatProfiles).none { it.id != repository.currentUserId() }) {
+                    if ((viewerProfiles + seatProfiles).none { it.id != repository.currentUserId() && it.id != host?.ownerId }) {
                         Text("لا يوجد مستلم ظاهر حالياً. انتظر دخول شخص إلى الغرفة.")
                     }
                     Spacer(Modifier.height(10.dp))
@@ -1321,6 +1378,7 @@ private fun VideoLiveRoomScreen(
     var credentials by remember(roomName) { mutableStateOf<LiveKitCredentials?>(null) }
     var remoteVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
     var localVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
+    var cameraFacingFront by remember(roomName) { mutableStateOf(true) }
     var permissionPurpose by remember(roomName) { mutableStateOf("startup") }
     var showChat by remember(roomName) { mutableStateOf(true) }
     var videoExpanded by remember(roomName) { mutableStateOf(false) }
@@ -1522,6 +1580,18 @@ private fun VideoLiveRoomScreen(
             horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onRequireLogin) { Icon(Icons.Default.CardGiftcard, "هدايا", tint = Color(0xFFFF3D70)) }
             IconButton(onClick = { if (!connected) connectionError = "انتظر اتصال الغرفة أولاً" else if (credentials?.role == "viewer") connectionError = "أنت مشاهد حالياً؛ المضيف يمنحك صلاحية الكاميرا" else { permissionPurpose = "camera"; permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA)) } }) { Icon(if (cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff, "الكاميرا", tint = Color.White) }
+             IconButton(enabled = connected && cameraEnabled && credentials?.role == "host", onClick = {
+                 try {
+                     val track = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
+                     if (track == null) connectionError = "الكاميرا غير جاهزة للتبديل بعد"
+                     else {
+                         val nextPosition = if (cameraFacingFront) CameraPosition.BACK else CameraPosition.FRONT
+                         track.switchCamera(position = nextPosition)
+                         cameraFacingFront = !cameraFacingFront
+                         connectionError = null
+                     }
+                 } catch (e: Exception) { connectionError = e.message ?: "تعذر تبديل الكاميرا" }
+             }) { Icon(Icons.Default.Cameraswitch, "تبديل الأمامية والخلفية", tint = if (cameraEnabled) Color.Cyan else Color.Gray) }
             IconButton(onClick = { if (!connected) connectionError = "انتظر اتصال الغرفة أولاً" else if (credentials?.role == "viewer") connectionError = "أنت مشاهد حالياً؛ المضيف يمنحك صلاحية المايك" else { permissionPurpose = "mic"; permissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO)) } }) { Icon(if (micEnabled) Icons.Default.Mic else Icons.Default.MicOff, "المايك", tint = if (micEnabled) Color.Cyan else Color.White) }
             TextButton(onClick = onRequireLogin) { Text("الانضمام ✋", color = Color.White) }
             IconButton(onClick = { showChat = !showChat }) { Icon(Icons.Default.Chat, "التعليقات", tint = Color.White) }
