@@ -24,7 +24,9 @@ data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, 
 
 class SupabaseRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("alrafidain_session", Context.MODE_PRIVATE)
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .addInterceptor(BackendDiagnosticInterceptor(context.applicationContext))
+        .build()
     private val base = BuildConfig.SUPABASE_URL
     private val key = BuildConfig.SUPABASE_KEY
     private var accessToken: String?
@@ -39,7 +41,11 @@ class SupabaseRepository(private val context: Context) {
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
-            if (!response.isSuccessful) throw IOException(json.optString("error").ifBlank { "تعذر الاتصال بخدمة البث (${response.code})" })
+            if (!response.isSuccessful) {
+                val message = json.optString("error").ifBlank { "تعذر الاتصال بخدمة البث (${response.code})" }
+                val requestId = json.optString("requestId")
+                throw IOException(if (requestId.isBlank()) message else "$message (رمز التتبع: $requestId)")
+            }
             val url = json.optString("serverUrl")
             val token = json.optString("participantToken")
             if (url.isBlank() || token.isBlank()) throw IOException("بيانات الاتصال بالبث غير مكتملة")
@@ -235,19 +241,7 @@ class SupabaseRepository(private val context: Context) {
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw IOException("تعذر تحميل الفيديوهات (${response.code})")
-            val array = JSONArray(body)
-            return (0 until array.length()).map { index ->
-                val item = array.getJSONObject(index)
-                val stored = item.optString("video_url")
-                val path = item.optString("storage_path")
-                val encodedPath = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8") }
-                val url = if (stored.isNotBlank()) stored else "$base/storage/v1/object/public/videos/$encodedPath"
-                TikVideo(item.optString("id"), item.optString("caption"), url, item.optString("user_id"),
-                    item.optJSONObject("profiles")?.optString("display_name")?.takeIf { it.isNotBlank() }
-                        ?: item.optJSONObject("profiles")?.optString("username").orEmpty(),
-                    item.optJSONObject("profiles")?.optString("avatar_url")?.takeIf { it.isNotBlank() },
-                    item.optString("media_type", "video"), item.optString("visibility", "public"))
-            }
+            return parseVideoRows(JSONArray(body))
         }
     }
 
@@ -283,13 +277,49 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    private fun createSignedMediaUrls(paths: List<String>): Map<String, String> {
+        val uniquePaths = paths.distinct().filter { it.isNotBlank() }
+        if (uniquePaths.isEmpty()) return emptyMap()
+        val token = accessToken ?: key
+        val payload = JSONObject().put("expiresIn", 3600).put("paths", JSONArray(uniquePaths))
+        val request = Request.Builder()
+            .url("$base/storage/v1/object/sign/videos")
+            .addHeader("apikey", key)
+            .addHeader("Authorization", "Bearer $token")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IOException("تعذر تجهيز روابط عرض الوسائط (${response.code})")
+            }
+            val rows = JSONArray(body)
+            val result = linkedMapOf<String, String>()
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                val path = row.optString("path")
+                val signed = row.optString("signedURL").ifBlank { row.optString("signedUrl") }
+                if (path.isBlank() || signed.isBlank()) continue
+                val absolute = when {
+                    signed.startsWith("https://") || signed.startsWith("http://") -> signed
+                    signed.startsWith("/storage/v1/") -> base + signed
+                    signed.startsWith("/") -> "$base/storage/v1$signed"
+                    else -> "$base/storage/v1/$signed"
+                }
+                result[path] = absolute
+            }
+            return result
+        }
+    }
+
     private fun parseVideoRows(rows: JSONArray): List<TikVideo> {
+        val paths = (0 until rows.length()).map { rows.getJSONObject(it).optString("storage_path") }
+        val signedUrls = createSignedMediaUrls(paths)
         return (0 until rows.length()).map { index ->
             val item = rows.getJSONObject(index)
-            val stored = item.optString("video_url")
             val path = item.optString("storage_path")
-            val encodedPath = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8") }
-            val url = if (stored.isNotBlank()) stored else "$base/storage/v1/object/public/videos/$encodedPath"
+            val url = signedUrls[path] ?: throw IOException("تعذر إنشاء رابط آمن للوسائط")
             val creator = item.optJSONObject("profiles")
             TikVideo(
                 item.optString("id"),
@@ -299,7 +329,8 @@ class SupabaseRepository(private val context: Context) {
                 creator?.optString("display_name")?.takeIf { it.isNotBlank() }
                     ?: creator?.optString("username").orEmpty(),
                 creator?.optString("avatar_url")?.takeIf { it.isNotBlank() },
-                item.optString("media_type", "video")
+                item.optString("media_type", "video"),
+                item.optString("visibility", "public")
             )
         }
     }
@@ -313,7 +344,7 @@ class SupabaseRepository(private val context: Context) {
         val relations = fetchAuthedRows("$table?user_id=eq.$userId&select=video_id&order=created_at.desc&limit=100")
         if (relations.length() == 0) return emptyList()
         val ids = (0 until relations.length()).map { relations.getJSONObject(it).optString("video_id") }
-        val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
+        val fields = "id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
         val rows = fetchAuthedRows("videos?id=in.(${ids.joinToString(",")})&select=$fields&limit=100")
         val byId = (0 until rows.length()).associateBy { rows.getJSONObject(it).optString("id") }
         return ids.mapNotNull { id -> byId[id]?.let { parseVideoRows(JSONArray().put(it))[0] } }
@@ -321,7 +352,7 @@ class SupabaseRepository(private val context: Context) {
 
     fun loadMyProfileStats(): TikProfileStats {
         val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
-        val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
+        val fields = "id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
         val videoRows = fetchAuthedRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=100")
         val posts = parseVideoRows(videoRows)
         val following = fetchAuthedRows("follows?follower_id=eq.$userId&select=followed_id").length()
@@ -565,7 +596,7 @@ class SupabaseRepository(private val context: Context) {
     }
 
     fun loadPublicProfileStats(userId: String): TikProfileStats {
-        val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
+        val fields = "id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
         val posts = parseVideoRows(publicRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=100"))
         val following = runCatching { fetchAuthedRows("follows?follower_id=eq.$userId&select=followed_id").length() }.getOrDefault(0)
         val followers = runCatching { fetchAuthedRows("follows?followed_id=eq.$userId&select=follower_id").length() }.getOrDefault(0)
@@ -577,7 +608,7 @@ class SupabaseRepository(private val context: Context) {
     }
 
     fun loadPublicUserVideos(userId: String): List<TikVideo> {
-        val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
+        val fields = "id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
         return parseVideoRows(publicRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=60"))
     }
     fun searchProfiles(term: String): List<DiscoverProfile> {
@@ -593,7 +624,7 @@ class SupabaseRepository(private val context: Context) {
 
     fun searchVideos(term: String): List<TikVideo> {
         val q = java.net.URLEncoder.encode("%$term%", "UTF-8")
-        val rows = publicRows("videos?select=id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)&caption=ilike.$q&order=created_at.desc&limit=30")
+        val rows = publicRows("videos?select=id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)&caption=ilike.$q&order=created_at.desc&limit=30")
         return parseVideoRows(rows)
     }
 
@@ -722,9 +753,8 @@ class SupabaseRepository(private val context: Context) {
         client.newCall(upload).execute().use { response ->
             if (!response.isSuccessful) throw IOException("فشل رفع الصورة (${response.code})")
         }
-        val publicUrl = "$base/storage/v1/object/public/videos/$path"
         val row = JSONObject().put("user_id", userId).put("caption", caption)
-            .put("storage_path", path).put("video_url", publicUrl).put("media_type", "image")
+            .put("storage_path", path).put("video_url", JSONObject.NULL).put("media_type", "image")
         val insert = Request.Builder().url("$base/rest/v1/videos")
             .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
             .addHeader("Content-Type", "application/json").addHeader("Prefer", "return=minimal")
@@ -752,9 +782,8 @@ class SupabaseRepository(private val context: Context) {
         client.newCall(upload).execute().use { response ->
             if (!response.isSuccessful) throw IOException("فشل رفع الفيديو إلى التخزين (${response.code})")
         }
-        val publicUrl = "$base/storage/v1/object/public/videos/$path"
         val row = JSONObject().put("user_id", userId).put("caption", caption)
-            .put("storage_path", path).put("video_url", publicUrl).put("media_type", "video")
+            .put("storage_path", path).put("video_url", JSONObject.NULL).put("media_type", "video")
         val insert = Request.Builder().url("$base/rest/v1/videos")
             .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
             .addHeader("Content-Type", "application/json").addHeader("Prefer", "return=minimal")

@@ -9,14 +9,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -59,6 +66,7 @@ object CameraCrashDiagnostics {
             "كود الخطأ: ${diagnosticCode()}\nنوع الخطأ: ${error.javaClass.name}\nالمرحلة: $stage\nالوقت: ${now()}\nالرسالة: ${error.message ?: "بدون رسالة"}\n\n$writer"
         )
         file(context, CAMERA_STAGE_FILE).delete()
+        DiagnosticLog.record(context, "CAMERA:$stage", "فشل تشغيل الكاميرا", error)
     }
 
     fun pendingReport(context: Context): String? {
@@ -89,6 +97,7 @@ class AlrafidainApplication : Application() {
                 File(filesDir, CRASH_FILE).writeText(
                     "كود الخطأ: ${diagnosticCode()}\nنوع الخطأ: ${error.javaClass.name}\nالرسالة: ${error.message ?: "بدون رسالة"}\nThread: ${thread.name}\nApp: $packageName\nTime: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}\n\n${writer}"
                 )
+                DiagnosticLog.record(applicationContext, "FATAL:${thread.name}", "توقف التطبيق بشكل غير متوقع", error)
             }
             previous?.uncaughtException(thread, error)
         }
@@ -121,4 +130,42 @@ fun CrashReportScreen(report: String, onClear: () -> Unit = {}) {
             }
         }
     }
+}
+
+
+@Composable
+fun DiagnosticLogDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var report by remember { mutableStateOf(DiagnosticLog.read(context)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("سجل أخطاء التطبيق والسيرفر") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    "هذا السجل يحفظ حالات فشل الاتصال ورموز HTTP وأخطاء الشبكة فقط. لا يحفظ كلمات المرور أو رموز الدخول أو محتوى الطلبات.\n\n$report",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Alrafidain diagnostics", report))
+                Toast.makeText(context, "تم نسخ السجل", Toast.LENGTH_LONG).show()
+            }) { Text("نسخ السجل") }
+        },
+        dismissButton = {
+            androidx.compose.foundation.layout.Row {
+                TextButton(onClick = {
+                    DiagnosticLog.clear(context)
+                    report = DiagnosticLog.read(context)
+                }) { Text("مسح السجل") }
+                TextButton(onClick = onDismiss) { Text("إغلاق") }
+            }
+        }
+    )
 }

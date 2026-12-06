@@ -40,8 +40,12 @@ create table if not exists public.videos (
   caption text not null default '' check (char_length(caption) <= 2200),
   storage_path text not null,
   video_url text,
+  media_type text not null default 'video' check (media_type in ('video','image')),
+  visibility text not null default 'public' check (visibility in ('public','private')),
   created_at timestamptz not null default now()
 );
+alter table public.videos add column if not exists media_type text not null default 'video';
+alter table public.videos add column if not exists visibility text not null default 'public';
 
 create table if not exists public.comments (
   id uuid primary key default gen_random_uuid(),
@@ -78,7 +82,10 @@ drop policy if exists "Users update their own profile" on public.profiles;
 create policy "Users update their own profile" on public.profiles for update using (auth.uid() = id) with check (auth.uid() = id);
 
 drop policy if exists "Videos are publicly readable" on public.videos;
-create policy "Videos are publicly readable" on public.videos for select using (true);
+drop policy if exists "videos public visible or owner" on public.videos;
+create policy "videos public visible or owner" on public.videos
+  for select to anon, authenticated
+  using (coalesce(visibility, 'public') = 'public' or user_id = auth.uid());
 drop policy if exists "Authenticated users publish videos" on public.videos;
 create policy "Authenticated users publish videos" on public.videos for insert with check (auth.uid() = user_id);
 drop policy if exists "Owners update videos" on public.videos;
@@ -105,12 +112,23 @@ create policy "Users manage own follows" on public.follows for all using (auth.u
 
 -- ===== تخزين الفيديوهات: 100 MB =====
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('videos', 'videos', true, 104857600, array['video/mp4','video/webm','video/quicktime'])
-on conflict (id) do update set public = true, file_size_limit = 104857600,
-  allowed_mime_types = array['video/mp4','video/webm','video/quicktime'];
+values ('videos', 'videos', false, 104857600, array['video/mp4','video/webm','video/quicktime','image/jpeg','image/png','image/webp'])
+on conflict (id) do update set public = false, file_size_limit = 104857600,
+  allowed_mime_types = array['video/mp4','video/webm','video/quicktime','image/jpeg','image/png','image/webp'];
 
 drop policy if exists "Public can view video files" on storage.objects;
-create policy "Public can view video files" on storage.objects for select using (bucket_id = 'videos');
+drop policy if exists "Public can view videos" on storage.objects;
+drop policy if exists "Users can view visible video files" on storage.objects;
+create policy "Users can view visible video files" on storage.objects
+  for select to anon, authenticated
+  using (
+    bucket_id = 'videos'
+    and exists (
+      select 1 from public.videos v
+      where v.storage_path = storage.objects.name
+        and (coalesce(v.visibility, 'public') = 'public' or v.user_id = auth.uid())
+    )
+  );
 drop policy if exists "Users upload into own folder" on storage.objects;
 create policy "Users upload into own folder" on storage.objects for insert to authenticated
 with check (bucket_id = 'videos' and (storage.foldername(name))[1] = auth.uid()::text);
