@@ -10,7 +10,7 @@ Deno.serve(async (req: Request) => {
     if (status >= 500) console.error(`[live-room-moderation] ${requestId} server error: ${String(body.error ?? "unknown")}`);
     return new Response(JSON.stringify({ ...body, requestId }), { status, headers: headers });
   };
-  console.info(`[live-room-moderation] ${requestId} ${request.method === undefined ? req.method : request.method}`);
+  console.info(`[live-room-moderation] ${requestId} ${req.method}`);
   try {
 
   if (req.method === "OPTIONS") return new Response("ok", { headers });
@@ -34,11 +34,13 @@ Deno.serve(async (req: Request) => {
   const action = String(body.action || "");
   if (!room || !target || !["promote_admin", "remove_admin", "mute", "unmute", "kick"].includes(action)) return respond({ error: "بيانات الإجراء غير مكتملة" }, 400);
   const db = createClient(url, service, { auth: { persistSession: false } });
-  const { data: roomRow } = await db.from("live_rooms").select("id,owner_id").eq("room_key", room).eq("is_live", true).maybeSingle();
+  const { data: roomRow, error: roomError } = await db.from("live_rooms").select("id,owner_id").eq("room_key", room).eq("is_live", true).maybeSingle();
+  if (roomError) return respond({ error: "تعذر التحقق من الغرفة." }, 500);
   if (!roomRow) return respond({ error: "الغرفة غير موجودة أو انتهى البث" }, 404);
   const actor = authData.user.id;
   const isOwner = roomRow.owner_id === actor;
-  const { data: adminRow } = await db.from("live_room_admins").select("user_id").eq("room_id", roomRow.id).eq("user_id", actor).maybeSingle();
+  const { data: adminRow, error: adminError } = await db.from("live_room_admins").select("user_id").eq("room_id", roomRow.id).eq("user_id", actor).maybeSingle();
+  if (adminError) return respond({ error: "تعذر التحقق من صلاحيات الإدارة." }, 500);
   const isAdmin = !!adminRow;
   if (action === "promote_admin" || action === "remove_admin") {
     if (!isOwner) return respond({ error: "فقط صاحب البث يعيّن أو يلغي المشرف" }, 403);
