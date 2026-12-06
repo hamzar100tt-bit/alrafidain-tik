@@ -2,3 +2,6 @@ project_id = "gxzbgwgovteijsmkouuv"
 
 [functions.livekit-token]
 verify_jwt = true
+
+[functions.live-room-moderation]
+verify_jwt = true
