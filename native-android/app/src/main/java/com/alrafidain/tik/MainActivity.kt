@@ -1391,103 +1391,171 @@ private fun VideoLiveRoomScreen(
             confirmButton = { TextButton(onClick = { showReportDialog = false }) { Text("حسناً") } }
         )
     }
-    Column(Modifier.fillMaxSize().background(Color(0xFF26141A)).statusBarsPadding()) {
-        Box(Modifier.fillMaxWidth().height(104.dp).background(Color(0xFF3B202B))) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.Default.Close, "إغلاق", tint = Color.White) }
-                IconButton(onClick = { videoExpanded = !videoExpanded }) { Icon(Icons.Default.Fullscreen, if (videoExpanded) "تصغير الفيديو" else "تكبير الفيديو", tint = Color.White) }
-                IconButton(onClick = { chatRefreshKey++ }) { Icon(Icons.Default.Refresh, "تحديث التعليقات", tint = Color.White) }
-                Spacer(Modifier.weight(1f))
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(roomName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text(if (connected) "● متصل بالبث" else connectionState, color = if (connected) Color(0xFF62E6B2) else Color.LightGray, fontSize = 12.sp)
-                }
-                IconButton(onClick = { showMenu = true }) { Icon(Icons.Default.MoreVert, "المزيد", tint = Color.White) }
-                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                    DropdownMenuItem(text = { Text("الإبلاغ عن الغرفة") }, onClick = { showMenu = false; showReportDialog = true })
-                    DropdownMenuItem(text = { Text("مشاركة") }, onClick = { showMenu = false; val shareIntent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "تعال إلى غرفة البث: $roomName") }; context.startActivity(Intent.createChooser(shareIntent, "مشاركة غرفة البث")) })
-                }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // TikTok-style full-screen live video canvas.
+        LiveKitRemoteVideo(
+            if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack,
+            Modifier.fillMaxSize()
+        )
+        Box(Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent, Color(0xAA000000)))
+        ))
+        Row(
+            Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding()
+                .padding(start = 10.dp, end = 8.dp, top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+                Icon(Icons.Default.Close, "إنهاء البث", tint = Color.White)
             }
-            // لا نعرض عدد مشاهدين أو صور حضور وهمية؛ تُضاف عند ربط بيانات الحضور الفعلية.
+            Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF484848)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Person, null, tint = Color.White)
+            }
+            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                Text(roomName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(if (connected) "● LIVE" else connectionState, color = if (connected) Color(0xFFFF4777) else Color.White, fontSize = 10.sp, maxLines = 1)
+            }
+            Text("LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(7.dp)).background(Brand).padding(horizontal = 9.dp, vertical = 5.dp))
+            IconButton(onClick = { showMenu = true }) {
+                Icon(Icons.Default.MoreVert, "المزيد", tint = Color.White)
+            }
+            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                DropdownMenuItem(text = { Text("الإبلاغ عن البث") }, onClick = { showMenu = false; showReportDialog = true })
+                DropdownMenuItem(text = { Text("مشاركة البث") }, onClick = {
+                    showMenu = false
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "شاهد بث $roomName على الرافدين تيك")
+                    }
+                    runCatching { context.startActivity(Intent.createChooser(shareIntent, "مشاركة البث")) }
+                })
+                if (isHost) DropdownMenuItem(text = { Text("تحديث التعليقات") }, onClick = { showMenu = false; chatRefreshKey++ })
+            }
         }
-        Column(Modifier.weight(1f).fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().height(if (videoExpanded) 560.dp else 390.dp).background(Color(0xFF25171F))) {
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    (1..2).forEach { seat ->
-                        Box(Modifier.weight(1f).fillMaxWidth().padding(1.dp)
-                            .background(Color(0xFF402B35)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Chair, null, tint = Color(0xFFC18A52), modifier = Modifier.size(48.dp))
-                            Text(seat.toString(), color = Color.LightGray, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
-                            Icon(Icons.Default.Mic, null, tint = Color(0xFF25D0C4), modifier = Modifier.align(Alignment.TopStart).padding(7.dp).size(18.dp))
-                        }
-                    }
+
+        Column(
+            Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, top = 45.dp, bottom = 105.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(onClick = onRequireLogin, modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)) {
+                    Icon(Icons.Default.CardGiftcard, "الهدايا", tint = Color(0xFFFF4777), modifier = Modifier.size(27.dp))
                 }
-                Box(Modifier.weight(2f).fillMaxHeight().padding(1.dp).background(Color(0xFF60414A)), contentAlignment = Alignment.Center) {
-                    LiveKitRemoteVideo(if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack, Modifier.fillMaxSize())
-                    Text(
-                        if (cameraEnabled) "الكاميرا مفعّلة" else "عرض البث",
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                            .padding(8.dp)
-                            .background(Color.Black.copy(alpha = .45f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                    Icon(Icons.Default.Add, null, tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp))
+                Text("هدايا", color = Color.White, fontSize = 10.sp)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(onClick = {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "شاهد بث $roomName على الرافدين تيك")
+                    }
+                    runCatching { context.startActivity(Intent.createChooser(shareIntent, "مشاركة البث")) }
+                }, modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)) {
+                    Icon(Icons.Default.Share, "مشاركة", tint = Color.White, modifier = Modifier.size(25.dp))
+                }
+                Text("مشاركة", color = Color.White, fontSize = 10.sp)
+            }
+            if (isHost) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(
+                        onClick = {
+                            permissionPurpose = "camera"
+                            permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA))
+                        },
+                        modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)
+                    ) { Icon(if (cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff, "الكاميرا", tint = Color.White) }
+                    Text("كاميرا", color = Color.White, fontSize = 10.sp)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(
+                        onClick = {
+                            permissionPurpose = "mic"
+                            permissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO))
+                        },
+                        modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)
+                    ) { Icon(if (micEnabled) Icons.Default.Mic else Icons.Default.MicOff, "المايك", tint = Color.White) }
+                    Text("مايك", color = Color.White, fontSize = 10.sp)
                 }
             }
-            Row(Modifier.fillMaxWidth().height(92.dp).background(Color(0xFF25171F))) {
-                listOf("Host", "4", "3").forEachIndexed { index, label ->
-                    Box(Modifier.weight(1f).fillMaxHeight().padding(1.dp).background(Color(0xFF382630)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(38.dp))
-                        Text(label, color = if (index == 0) Color.Cyan else Color.White,
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp)
-                                .background(Color.Black.copy(alpha = .35f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
-                            fontSize = 12.sp)
-                        Icon(Icons.Default.Add, null, tint = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp).size(17.dp))
-                    }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(onClick = { showChat = !showChat }, modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)) {
+                    Icon(Icons.Default.Chat, "التعليقات", tint = Color.White)
                 }
+                Text("تعليقات", color = Color.White, fontSize = 10.sp)
+            }
+        }
+
+        Column(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 76.dp, bottom = 10.dp)
+                .navigationBarsPadding()
+        ) {
+            if (connectionError != null) {
+                Text(connectionError!!, color = Color(0xFFFFC1CE), fontSize = 11.sp,
+                    modifier = Modifier.padding(bottom = 5.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Color(0x88000000)).padding(7.dp))
             }
             if (showChat) {
-                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).imePadding()) {
-                    Spacer(Modifier.weight(1f))
-                    chatItems.takeLast(4).forEach { item ->
-                        Row(Modifier.padding(top = 6.dp).clip(RoundedCornerShape(18.dp))
-                            .background(Color.Black.copy(alpha = .28f)).padding(horizontal = 9.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.AccountCircle, null, tint = Color.LightGray, modifier = Modifier.size(24.dp))
-                            Text("${item.displayName}: ${item.text}", color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 7.dp))
-                        }
-                    }
-                    chatError?.let { Text(it, color = Color(0xFFFFA8B8), fontSize = 11.sp) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(value = message, onValueChange = { message = it }, modifier = Modifier.weight(1f),
-                            singleLine = true, placeholder = { Text("اكتب تعليقاً...") })
-                        IconButton(enabled = message.isNotBlank() && !sendingChat, onClick = {
-                            val text = message.trim()
-                            scope.launch {
-                                sendingChat = true
-                                try {
-                                    withContext(Dispatchers.IO) { repository.sendLiveChatMessage(roomName, text) }
-                                    chatItems = withContext(Dispatchers.IO) { repository.loadLiveChatMessages(roomName).map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl) } }
-                                    message = ""
-                                    chatError = null
-                                } catch (e: Exception) { chatError = e.message ?: "تعذر إرسال التعليق" }
-                                finally { sendingChat = false }
-                            }
-                        }) { Icon(Icons.Default.Send, "إرسال", tint = if (message.isBlank()) Color.Gray else Color.White) }
+                chatItems.takeLast(5).forEach { item ->
+                    Row(
+                        Modifier.padding(top = 5.dp).clip(RoundedCornerShape(16.dp))
+                            .background(Color(0x66000000)).padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(item.displayName, color = Color(0xFFFFD2A5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(": ${item.text}", color = Color.White, fontSize = 12.sp, maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 4.dp).weight(1f))
                     }
                 }
+                chatError?.let { Text(it, color = Color(0xFFFFA8B8), fontSize = 10.sp) }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = message, onValueChange = { message = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = { Text("أضف تعليقاً...") },
+                    shape = RoundedCornerShape(24.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = Color.White.copy(alpha = .6f),
+                        unfocusedBorderColor = Color.White.copy(alpha = .35f),
+                        cursorColor = Color.White,
+                        focusedContainerColor = Color(0x66000000),
+                        unfocusedContainerColor = Color(0x66000000)
+                    )
+                )
+                IconButton(
+                    enabled = message.isNotBlank() && !sendingChat,
+                    onClick = {
+                        val text = message.trim()
+                        scope.launch {
+                            sendingChat = true
+                            try {
+                                withContext(Dispatchers.IO) { repository.sendLiveChatMessage(roomName, text) }
+                                chatItems = withContext(Dispatchers.IO) {
+                                    repository.loadLiveChatMessages(roomName).map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl) }
+                                }
+                                message = ""
+                                chatError = null
+                            } catch (e: Exception) { chatError = e.message ?: "تعذر إرسال التعليق" }
+                            finally { sendingChat = false }
+                        }
+                    },
+                    modifier = Modifier.padding(start = 5.dp).size(44.dp).background(Brand, CircleShape)
+                ) { Icon(Icons.Default.Send, "إرسال التعليق", tint = Color.White) }
             }
         }
-        if (connectionError != null) Text(connectionError!!, color = Color(0xFFFFA8B8), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Color(0xFF100C13)).padding(horizontal = 12.dp, vertical = 5.dp))
-        Row(Modifier.fillMaxWidth().background(Color(0xFF100C13)).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onRequireLogin) { Icon(Icons.Default.CardGiftcard, "هدايا", tint = Color(0xFFFF3D70)) }
-            IconButton(onClick = { if (!connected) connectionError = "انتظر اتصال الغرفة أولاً" else if (credentials?.role == "viewer") connectionError = "أنت مشاهد حالياً؛ المضيف يمنحك صلاحية الكاميرا" else { permissionPurpose = "camera"; permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA)) } }) { Icon(if (cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff, "الكاميرا", tint = Color.White) }
-            IconButton(onClick = { if (!connected) connectionError = "انتظر اتصال الغرفة أولاً" else if (credentials?.role == "viewer") connectionError = "أنت مشاهد حالياً؛ المضيف يمنحك صلاحية المايك" else { permissionPurpose = "mic"; permissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO)) } }) { Icon(if (micEnabled) Icons.Default.Mic else Icons.Default.MicOff, "المايك", tint = if (micEnabled) Color.Cyan else Color.White) }
-            TextButton(onClick = onRequireLogin) { Text("الانضمام ✋", color = Color.White) }
-            IconButton(onClick = { showChat = !showChat }) { Icon(Icons.Default.Chat, "التعليقات", tint = Color.White) }
+        if (!connected) {
+            Row(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp))
+                .background(Color(0xAA000000)).padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(color = Brand, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Text("  ${connectionState}", color = Color.White, fontSize = 12.sp)
+            }
         }
     }
 }
