@@ -2389,6 +2389,9 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var people by remember { mutableStateOf<List<SupabaseRepository.DiscoverProfile>>(emptyList()) }
     var peopleLoading by remember { mutableStateOf(false) }
     var selectedPerson by remember { mutableStateOf<String?>(null) }
+    var showRecharge by remember { mutableStateOf(false) }
+    var showSupportInfo by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     fun load() {
         scope.launch {
@@ -2429,19 +2432,19 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     val avatar = profile?.optString("avatar_url")?.takeIf { it.isNotBlank() }
     var avatarLoadFailed by remember(avatar) { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF09070A)).padding(bottom = 82.dp)) {
+    Column(Modifier.fillMaxSize().background(Color.White).padding(bottom = 82.dp)) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onEdit) {
-                Icon(Icons.Default.Edit, contentDescription = "تعديل الملف الشخصي", tint = Color.White, modifier = Modifier.size(27.dp))
+                Icon(Icons.Default.Edit, contentDescription = "تعديل الملف الشخصي", tint = Ink, modifier = Modifier.size(27.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Default.Menu, contentDescription = "القائمة", tint = Color.White, modifier = Modifier.size(27.dp))
+                        Icon(Icons.Default.Menu, contentDescription = "القائمة", tint = Ink, modifier = Modifier.size(27.dp))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
@@ -2453,7 +2456,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     }
                 }
                 IconButton(onClick = { settingsOpen = true }) {
-                    Icon(Icons.Default.PersonAddAlt, contentDescription = "الإعدادات", tint = Color.White, modifier = Modifier.size(27.dp))
+                    Icon(Icons.Default.PersonAddAlt, contentDescription = "الإعدادات", tint = Ink, modifier = Modifier.size(27.dp))
                 }
             }
         }
@@ -2469,9 +2472,9 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text(displayName, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1)
+                    Text(displayName, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Ink, maxLines = 1)
                     Text("@${username.ifBlank { "user" }}", fontSize = 14.sp, color = Muted)
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         ProfileStat(stats?.following ?: 0, "أتابعه", Modifier.clickable { peopleType = "following"; peopleLoading = true; scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), false) }; peopleLoading = false } })
                         ProfileStat(stats?.followers ?: 0, "متابعين", Modifier.clickable { peopleType = "followers"; peopleLoading = true; scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), true) }; peopleLoading = false } })
@@ -2497,11 +2500,30 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     }
                 }
             }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(onClick = { showRecharge = true }, modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Color(0xFFFFD2DC)),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+                    Icon(Icons.Default.Diamond, null, tint = Brand, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("شحن الماسات", color = Ink, fontSize = 12.sp, maxLines = 1)
+                }
+                OutlinedButton(onClick = { showSupportInfo = true }, modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Color(0xFFE7E7E7)),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+                    Icon(Icons.Default.Star, null, tint = Color(0xFFE3A52B), modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("مستوى الدعم", color = Ink, fontSize = 12.sp, maxLines = 1)
+                }
+            }
             Text(
                 bio.ifBlank { "أضف نبذة عنك حتى يعرفك الناس" },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 13.dp),
                 fontSize = 15.sp,
-                color = if (bio.isBlank()) Color(0xFF8F8794) else Color.White,
+                color = if (bio.isBlank()) Muted else Ink,
                 textAlign = TextAlign.Start
             )
 
@@ -2514,13 +2536,13 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 tabs.forEachIndexed { index, icon ->
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         IconButton(onClick = { selectedTab = index }) {
-                            Icon(icon, contentDescription = null, tint = if (selectedTab == index) Color(0xFFD7A64A) else Color(0xFF8F8794), modifier = Modifier.size(28.dp))
+                            Icon(icon, contentDescription = null, tint = if (selectedTab == index) Brand else Muted, modifier = Modifier.size(28.dp))
                         }
-                        Box(Modifier.width(42.dp).height(3.dp).background(if (selectedTab == index) Ink else Color.Transparent, RoundedCornerShape(2.dp)))
+                        Box(Modifier.width(42.dp).height(3.dp).background(if (selectedTab == index) Brand else Color.Transparent, RoundedCornerShape(2.dp)))
                     }
                 }
             }
-            HorizontalDivider(color = Color(0xFF332B35))
+            HorizontalDivider(color = Color(0xFFEAEAEA))
             when {
                 error != null -> Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2608,6 +2630,60 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
         }
     }
 
+    if (showRecharge) {
+        val packages = listOf(100) + (1..10).map { it * 1000 }
+        AlertDialog(
+            onDismissRequest = { showRecharge = false },
+            title = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Diamond, null, tint = Brand, modifier = Modifier.size(30.dp))
+                    Text("شحن الماسات", color = Ink, fontWeight = FontWeight.ExtraBold)
+                    Text("اختر الباقة المناسبة لحسابك", color = Muted, fontSize = 12.sp)
+                }
+            },
+            text = {
+                LazyVerticalGrid(columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 430.dp),
+                    contentPadding = PaddingValues(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(packages.size) { index ->
+                        val gems = packages[index]
+                        val price = gems * 20
+                        Card(modifier = Modifier.fillMaxWidth().clickable {
+                            val accountId = repository.currentUserId().orEmpty()
+                            val message = "مرحباً، أريد طلب شحن ماسات في تطبيق الرافدين تيك.\n" +
+                                "الباقة: $gems ماسة 💎\n" +
+                                "السعر: ${"%,d".format(price)} دينار عراقي\n" +
+                                "آيدي الحساب: $accountId\n" +
+                                "سأرفق وصل التحويل هنا لإكمال الطلب."
+                            val whatsapp = "https://wa.me/9647723756476?text=" + Uri.encode(message)
+                            try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(whatsapp))) }
+                            catch (_: Exception) { android.widget.Toast.makeText(context, "تعذر فتح واتساب", android.widget.Toast.LENGTH_SHORT).show() }
+                        }, shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF7F9)),
+                            border = BorderStroke(1.dp, Color(0xFFFFD8E1))) {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("%,d".format(gems) + " 💎", color = Brand, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                                Text("%,d".format(price), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text("دينار عراقي", color = Muted, fontSize = 11.sp)
+                                Text("اطلب عبر واتساب", color = Color(0xFF168A55), fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showRecharge = false }) { Text("إغلاق") } }
+        )
+    }
+    if (showSupportInfo) AlertDialog(
+        onDismissRequest = { showSupportInfo = false },
+        title = { Text("مستوى الدعم") },
+        text = { Text("تفاصيل مستوى الدعم تحتاج ربط نظام الدعم الخاص بالتطبيق.") },
+        confirmButton = { TextButton(onClick = { showSupportInfo = false }) { Text("حسناً") } }
+    )
     if (settingsOpen) AlertDialog(
         onDismissRequest = { settingsOpen = false },
         title = { Text("الإعدادات والحساب") },
