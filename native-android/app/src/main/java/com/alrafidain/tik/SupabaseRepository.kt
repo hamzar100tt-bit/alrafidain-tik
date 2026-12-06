@@ -31,6 +31,20 @@ class SupabaseRepository(private val context: Context) {
         get() = prefs.getString("access_token", null)
         set(value) { prefs.edit().putString("access_token", value).apply() }
 
+    fun endLiveRoom(room: String) {
+        val payload = JSONObject().put("room", room).put("action", "end")
+        val request = authedRequest("$base/functions/v1/livekit-token")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("error") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر إنهاء البث (${response.code})")
+            }
+        }
+    }
+
     fun requestLiveKitToken(room: String, role: String): LiveKitCredentials {
         val payload = JSONObject().put("room", room).put("role", role)
         val request = authedRequest("$base/functions/v1/livekit-token")
