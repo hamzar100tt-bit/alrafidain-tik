@@ -1420,6 +1420,7 @@ private fun VideoLiveRoomScreen(
     var sendingChat by remember(roomName) { mutableStateOf(false) }
     var chatRefreshKey by remember(roomName) { mutableStateOf(0) }
     var showMenu by remember(roomName) { mutableStateOf(false) }
+    var showViewersDialog by remember(roomName) { mutableStateOf(false) }
     var showReportDialog by remember(roomName) { mutableStateOf(false) }
     LaunchedEffect(roomName, connected, chatRefreshKey, showChat) {
         if (connected && showChat) {
@@ -1449,6 +1450,23 @@ private fun VideoLiveRoomScreen(
                 }) { Text("إنهاء البث", color = Brand) }
             },
             dismissButton = { TextButton(onClick = { showEndBroadcastDialog = false }) { Text("إلغاء") } }
+        )
+    }
+    if (showViewersDialog) {
+        val participantIds = liveRoom.remoteParticipants.values.mapNotNull { it.identity?.value }.distinct()
+        AlertDialog(
+            onDismissRequest = { showViewersDialog = false },
+            title = { Text("الموجودون في البث (${participantIds.size + if (isHost) 1 else 0})") },
+            text = {
+                Column {
+                    if (isHost) Text("أنت: صاحب البث", fontWeight = FontWeight.Bold)
+                    if (participantIds.isEmpty()) Text("حالياً ماكو مشاهدين غيرك.")
+                    else participantIds.forEachIndexed { index, participantId ->
+                        Text("${index + 1}. $participantId", modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showViewersDialog = false }) { Text("إغلاق") } }
         )
     }
     if (showReportDialog) {
@@ -1497,7 +1515,7 @@ private fun VideoLiveRoomScreen(
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x66000000)).padding(horizontal = 8.dp, vertical = 5.dp)) {
                 Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                Text("  1,420", color = Color.White, fontSize = 11.sp)
+                Text("  ${liveRoom.remoteParticipants.size + if (isHost) 1 else 0}", color = Color.White, fontSize = 11.sp)
             }
             IconButton(onClick = { showMenu = true }) {
                 Icon(Icons.Default.MoreVert, "المزيد", tint = Color.White)
@@ -1569,10 +1587,18 @@ private fun VideoLiveRoomScreen(
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = onRequireLogin, modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)) {
-                    Icon(Icons.Default.CardGiftcard, "الهدايا", tint = Color(0xFFFFB800), modifier = Modifier.size(27.dp))
+                IconButton(
+                    onClick = { if (isHost) showViewersDialog = true else onRequireLogin() },
+                    modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)
+                ) {
+                    Icon(
+                        if (isHost) Icons.Default.Groups else Icons.Default.CardGiftcard,
+                        if (isHost) "الموجودون" else "الهدايا",
+                        tint = if (isHost) Color.White else Color(0xFFFFB800),
+                        modifier = Modifier.size(27.dp)
+                    )
                 }
-                Text("هدايا", color = Color.White, fontSize = 10.sp)
+                Text(if (isHost) "الموجودون" else "هدايا", color = Color.White, fontSize = 10.sp)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(onClick = {
