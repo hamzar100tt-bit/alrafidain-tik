@@ -2661,19 +2661,19 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     val avatar = profile?.optString("avatar_url")?.takeIf { it.isNotBlank() }
     var avatarLoadFailed by remember(avatar) { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF09070A)).padding(bottom = 82.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF17171B)).padding(bottom = 82.dp)) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onEdit) {
-                Icon(Icons.Default.Edit, contentDescription = "تعديل الملف الشخصي", tint = Color.White, modifier = Modifier.size(27.dp))
+                Icon(Icons.Default.Edit, contentDescription = "تعديل الملف الشخصي", tint = Color(0xFF17171B), modifier = Modifier.size(27.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Default.Menu, contentDescription = "القائمة", tint = Color.White, modifier = Modifier.size(27.dp))
+                        Icon(Icons.Default.Menu, contentDescription = "القائمة", tint = Color(0xFF17171B), modifier = Modifier.size(27.dp))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
@@ -2685,7 +2685,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     }
                 }
                 IconButton(onClick = { settingsOpen = true }) {
-                    Icon(Icons.Default.PersonAddAlt, contentDescription = "الإعدادات", tint = Color.White, modifier = Modifier.size(27.dp))
+                    Icon(Icons.Default.PersonAddAlt, contentDescription = "الإعدادات", tint = Color(0xFF17171B), modifier = Modifier.size(27.dp))
                 }
             }
         }
@@ -2701,9 +2701,9 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text(displayName, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1)
-                    Text("@${username.ifBlank { "user" }}", fontSize = 14.sp, color = Muted)
-                    Spacer(Modifier.height(22.dp))
+                    Text(displayName, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF17171B), maxLines = 1)
+                    Text("@${username.ifBlank { "user" }}", fontSize = 11.sp, color = Muted)
+                    Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         ProfileStat(stats?.following ?: 0, "أتابعه", Modifier.clickable { peopleType = "following"; peopleLoading = true; scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), false) }; peopleLoading = false } })
                         ProfileStat(stats?.followers ?: 0, "متابعين", Modifier.clickable { peopleType = "followers"; peopleLoading = true; scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), true) }; peopleLoading = false } })
@@ -2716,46 +2716,48 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                         contentDescription = "الصورة الشخصية - اضغط للتغيير",
                         contentScale = ContentScale.Crop,
                         onError = { avatarLoadFailed = true },
-                        modifier = Modifier.size(112.dp).clip(CircleShape)
-                            .background(Color(0xFF211B24)).clickable { onEdit() }
+                        modifier = Modifier.size(88.dp).clip(CircleShape)
+                            .background(Color(0xFFF3F3F5)).clickable { onEdit() }
                     )
                 } else {
                     Box(
-                        Modifier.size(112.dp).clip(CircleShape).background(Color(0xFF211B24))
+                        Modifier.size(88.dp).clip(CircleShape).background(Color(0xFFF3F3F5))
                             .clickable { onEdit() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.AddAPhoto, "أضف صورة شخصية", tint = Brand, modifier = Modifier.size(42.dp))
+                        Icon(Icons.Default.AddAPhoto, "أضف صورة شخصية", tint = Brand, modifier = Modifier.size(32.dp))
                     }
                 }
             }
             Text(
                 bio.ifBlank { "أضف نبذة عنك حتى يعرفك الناس" },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 13.dp),
-                fontSize = 15.sp,
-                color = if (bio.isBlank()) Color(0xFF8F8794) else Color.White,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 7.dp),
+                fontSize = 13.sp,
+                color = if (bio.isBlank()) Color(0xFF777780) else Color(0xFF17171B),
                 textAlign = TextAlign.Start
             )
 
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text("مستوى الدعم  ${profile?.optInt("account_level", 1) ?: 1}", color = Color(0xFFFFD36A), fontWeight = FontWeight.Bold)
-                    Text("نقاط الدعم: ${profile?.optLong("support_points", 0L) ?: 0L}", color = Muted, fontSize = 12.sp)
+                    Text("نقاط الدعم: ${profile?.optLong("support_points", 0L) ?: 0L}", color = Muted, fontSize = 11.sp)
                 }
                 Button(onClick = { topupOpen = true },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF198A68))) {
                     Icon(Icons.Default.Add, null)
                     Spacer(Modifier.width(5.dp))
-                    Text("شحن المحفظة")
+                    Text("شحن المحفظة", fontSize = 12.sp)
                 }
-                TextButton(onClick = { walletOpen = true }) { Text("بيع الماسات", color = Color(0xFFFFD36A)) }
+                TextButton(onClick = { walletOpen = true }) { Text("بيع الماسات", color = Color(0xFF9A6B00), fontSize = 12.sp) }
                 if (adminAllowed) {
                     Button(onClick = { adminPanelOpen = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8D35D6))) {
                         Icon(Icons.Default.AdminPanelSettings, null)
                         Spacer(Modifier.width(6.dp))
-                        Text("لوحة الإدارة")
+                        Text("لوحة الإدارة", fontSize = 11.sp)
                     }
                 }
             }
@@ -2769,13 +2771,13 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 tabs.forEachIndexed { index, icon ->
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         IconButton(onClick = { selectedTab = index }) {
-                            Icon(icon, contentDescription = null, tint = if (selectedTab == index) Color(0xFFD7A64A) else Color(0xFF8F8794), modifier = Modifier.size(28.dp))
+                            Icon(icon, contentDescription = null, tint = if (selectedTab == index) Color(0xFF6B4EFF) else Color(0xFF777780), modifier = Modifier.size(23.dp))
                         }
-                        Box(Modifier.width(42.dp).height(3.dp).background(if (selectedTab == index) Ink else Color.Transparent, RoundedCornerShape(2.dp)))
+                        Box(Modifier.width(34.dp).height(2.dp).background(if (selectedTab == index) Ink else Color.Transparent, RoundedCornerShape(2.dp)))
                     }
                 }
             }
-            HorizontalDivider(color = Color(0xFF332B35))
+            HorizontalDivider(color = Color(0xFFE7E7EA))
             when {
                 error != null -> Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2803,13 +2805,13 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                         ) {
                             items(extraPosts.size, key = { index -> extraPosts[index].id }) { index ->
                                 val post = extraPosts[index]
-                                Box(Modifier.fillMaxWidth().aspectRatio(0.72f).background(Color(0xFF211B24))) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(0.72f).background(Color(0xFFF3F3F5))) {
                                     if (post.mediaType == "image") {
                                         AsyncImage(model = post.videoUrl, contentDescription = post.caption,
                                             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                     } else {
                                         VideoPostThumbnail(videoUrl = post.videoUrl, contentDescription = post.caption, modifier = Modifier.fillMaxSize())
-                                        Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(28.dp))
+                                        Icon(Icons.Default.PlayArrow, null, tint = Color(0xFF17171B), modifier = Modifier.align(Alignment.Center).size(28.dp))
                                     }
                                 }
                             }
@@ -2818,7 +2820,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 }
                 stats?.posts.isNullOrEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.VideoLibrary, null, tint = Muted, modifier = Modifier.size(42.dp))
+                        Icon(Icons.Default.VideoLibrary, null, tint = Muted, modifier = Modifier.size(32.dp))
                         Spacer(Modifier.height(8.dp))
                         Text("ما نشرت أي فيديو أو صورة لحد الآن", color = Muted)
                     }
@@ -2832,7 +2834,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 ) {
                     items(stats!!.posts.size, key = { index -> stats!!.posts[index].id }) { index ->
                         val post = stats!!.posts[index]
-                        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).background(Color(0xFF211B24))) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).background(Color(0xFFF3F3F5))) {
                             if (post.mediaType == "image") {
                                 AsyncImage(model = post.videoUrl, contentDescription = post.caption,
                                     contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -2845,11 +2847,11 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                                 Box(Modifier.align(Alignment.Center).size(34.dp)
                                     .background(Color.Black.copy(alpha = 0.42f), CircleShape),
                                     contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(27.dp))
+                                    Icon(Icons.Default.PlayArrow, null, tint = Color(0xFF17171B), modifier = Modifier.size(27.dp))
                                 }
                             }
                             Row(Modifier.align(Alignment.BottomEnd).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Default.PlayArrow, null, tint = Color(0xFF17171B), modifier = Modifier.size(14.dp))
                                 RealVideoViewCount(repository, post.id)
                             }
                         }
@@ -2857,7 +2859,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 }
             }
             if (error == null && stats != null) {
-                Text("لقد اطلعت على جميع المنشورات", color = Muted, fontSize = 12.sp,
+                Text("لقد اطلعت على جميع المنشورات", color = Muted, fontSize = 11.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Center)
             }
         }
@@ -2882,13 +2884,13 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 Row(Modifier.fillMaxWidth().clickable { selectedPerson = person.id }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     if (!person.avatarUrl.isNullOrBlank()) AsyncImage(model = person.avatarUrl, contentDescription = person.displayName,
-                        modifier = Modifier.size(42.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                    else Icon(Icons.Default.AccountCircle, null, modifier = Modifier.size(42.dp), tint = Muted)
+                        modifier = Modifier.size(32.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                    else Icon(Icons.Default.AccountCircle, null, modifier = Modifier.size(32.dp), tint = Muted)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(person.displayName, color = Ink, fontWeight = FontWeight.Bold)
-                        Text("@${person.username}", color = Muted, fontSize = 12.sp)
+                        Text("@${person.username}", color = Muted, fontSize = 11.sp)
                     }
-                    Text("عرض", color = Brand, fontSize = 12.sp)
+                    Text("عرض", color = Brand, fontSize = 11.sp)
                 }
                 HorizontalDivider(color = Color(0xFFEFEFEF))
             }
@@ -2896,7 +2898,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
         confirmButton = { TextButton(onClick = { peopleType = null }) { Text("إغلاق") } }
     )
     selectedPerson?.let { personId ->
-        ModalBottomSheet(onDismissRequest = { selectedPerson = null }, containerColor = Color.White) {
+        ModalBottomSheet(onDismissRequest = { selectedPerson = null }, containerColor = Color(0xFF17171B)) {
             PublicCommentProfileScreen(repository, personId, onBack = { selectedPerson = null })
         }
     }
