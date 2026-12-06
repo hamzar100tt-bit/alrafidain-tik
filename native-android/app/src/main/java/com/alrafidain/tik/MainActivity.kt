@@ -1310,8 +1310,6 @@ private fun VideoLiveRoomScreen(
     var permissionPurpose by remember(roomName) { mutableStateOf("startup") }
     var showChat by remember(roomName) { mutableStateOf(true) }
     var videoExpanded by remember(roomName) { mutableStateOf(false) }
-    var following by remember(roomName) { mutableStateOf(false) }
-    var likeCount by remember(roomName) { mutableIntStateOf(12400) }
     var showHeart by remember(roomName) { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -1577,10 +1575,6 @@ private fun VideoLiveRoomScreen(
                     Text("  •  ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}", color = Color.White.copy(alpha = .88f), fontSize = 10.sp)
                 }
             }
-            TextButton(onClick = { following = !following }, modifier = Modifier.padding(end = 2.dp)) {
-                Text(if (following) "تتابع" else "متابعة", color = Color.White, fontSize = 11.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(if (following) Color(0x66555555) else Brand).padding(horizontal = 10.dp, vertical = 5.dp))
-            }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x66000000)).padding(horizontal = 8.dp, vertical = 5.dp)) {
                 Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
                 Text("  ${liveRoom.remoteParticipants.size + if (isHost) 1 else 0}", color = Color.White, fontSize = 11.sp)
@@ -1734,7 +1728,7 @@ private fun VideoLiveRoomScreen(
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = { likeCount++; showHeart = true }, modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)) {
+                IconButton(onClick = { showHeart = true }, modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)) {
                     Icon(Icons.Default.Favorite, "إعجاب", tint = Color(0xFFFF3157), modifier = Modifier.size(27.dp))
                 }
                 Text("إعجاب", color = Color.White, fontSize = 10.sp)
