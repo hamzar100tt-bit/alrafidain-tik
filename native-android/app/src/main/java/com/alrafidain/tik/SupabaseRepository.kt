@@ -20,7 +20,7 @@ data class LiveChatItem(val id: String, val userId: String, val body: String, va
 
 data class LiveKitCredentials(val serverUrl: String, val participantToken: String, val room: String, val role: String)
 
-data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null)
+data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null)
 
 class SupabaseRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("alrafidain_session", Context.MODE_PRIVATE)
@@ -47,7 +47,7 @@ class SupabaseRepository(private val context: Context) {
         }
     }
     fun loadLiveRooms(): List<LiveRoomInfo> {
-        val rows = publicRows("live_rooms?is_live=eq.true&select=id,title,room_key,room_type,owner_id,created_at&order=created_at.desc&limit=50")
+        val rows = publicRows("live_rooms?is_live=eq.true&select=id,title,room_key,room_type,owner_id,cover_url,created_at&order=created_at.desc&limit=50")
         val roomRows = (0 until rows.length()).map { rows.getJSONObject(it) }
         val ownerIds = roomRows.map { it.optString("owner_id") }.filter { it.isNotBlank() }.distinct()
         val profiles = runCatching { loadPublicProfiles(ownerIds).associateBy { it.id } }.getOrDefault(emptyMap())
@@ -56,7 +56,7 @@ class SupabaseRepository(private val context: Context) {
             val profile = profiles[ownerId]
             val ownerName = profile?.displayName?.ifBlank { profile.username }?.ifBlank { "مستخدم" } ?: "مستخدم"
             LiveRoomInfo(row.optString("id"), row.optString("title").ifBlank { "بث مباشر" },
-                row.optString("room_key"), row.optString("room_type"), ownerId, ownerName, profile?.avatarUrl)
+                row.optString("room_key"), row.optString("room_type"), ownerId, ownerName, profile?.avatarUrl, row.optString("cover_url").takeIf { it.isNotBlank() })
         }
     }
 
@@ -171,14 +171,16 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
-    fun createLiveRoom(title: String, roomType: String): String {
+    fun createLiveRoom(title: String, roomType: String, coverUri: Uri? = null): String {
         val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
         val roomKey = "live-" + UUID.randomUUID().toString().replace("-", "").take(20)
+        val coverUrl = coverUri?.let { uploadLiveCover(it, roomKey) }
         val payload = JSONObject()
             .put("room_key", roomKey)
             .put("title", title.trim().ifBlank { "بث مباشر" })
             .put("room_type", roomType)
             .put("owner_id", userId)
+            .put("cover_url", coverUrl ?: JSONObject.NULL)
             .put("is_live", true)
         val request = authedRequest("$base/rest/v1/live_rooms")
             .addHeader("Content-Type", "application/json")
@@ -193,6 +195,24 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    private fun uploadLiveCover(uri: Uri, roomKey: String): String {
+        val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val token = accessToken ?: throw IOException("سجّل الدخول أولاً")
+        val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+        if (!mime.startsWith("image/")) throw IOException("اختَر صورة صالحة للغلاف")
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("تعذرت قراءة صورة الغلاف")
+        if (bytes.size > 8 * 1024 * 1024) throw IOException("حجم صورة الغلاف أكبر من 8 ميغابايت")
+        val extension = when (mime.substringAfter("/", "jpeg")) { "png" -> "png"; "webp" -> "webp"; else -> "jpg" }
+        val path = userId + "/" + roomKey + "." + extension
+        val upload = Request.Builder().url(base + "/storage/v1/object/live-covers/" + path)
+            .addHeader("apikey", key).addHeader("Authorization", "Bearer " + token)
+            .addHeader("Content-Type", mime).addHeader("x-upsert", "true")
+            .put(bytes.toRequestBody(mime.toMediaType())).build()
+        client.newCall(upload).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("فشل رفع غلاف البث (" + response.code + ")")
+        }
+        return base + "/storage/v1/object/public/live-covers/" + path + "?v=" + System.currentTimeMillis()
+    }
     fun hasSession(): Boolean = !accessToken.isNullOrBlank()
     fun signOut() {
         accessToken = null
