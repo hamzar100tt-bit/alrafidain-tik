@@ -61,6 +61,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
@@ -1377,6 +1378,10 @@ private fun VideoLiveRoomScreen(
                         else connectionError = "اسمح للتطبيق باستخدام المايك."
                     }
                 }
+            } catch (cancel: CancellationException) {
+                // Leaving the Compose screen cancels its coroutine normally; do not report it as a camera crash.
+                CameraCrashDiagnostics.complete(context, permissionPurpose)
+                throw cancel
             } catch (e: Exception) {
                 CameraCrashDiagnostics.recordFailure(context, permissionPurpose, e)
                 connectionError = e.message ?: "تعذر تغيير إعدادات الكاميرا أو المايك"
