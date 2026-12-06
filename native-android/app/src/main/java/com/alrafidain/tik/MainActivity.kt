@@ -267,8 +267,13 @@ private fun AlrafidainApp() {
 }
 
 @Composable
-private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, onStartVideoPost: () -> Unit, onRequireLogin: () -> Unit, onRoomExpanded: (Boolean) -> Unit) {
-    var openedRoom by remember { mutableStateOf<String?>(null) }
+private fun LiveRoomsScreen(
+    repository: SupabaseRepository,
+    onBack: () -> Unit,
+    onStartVideoPost: () -> Unit,
+    onRequireLogin: () -> Unit,
+    onRoomExpanded: (Boolean) -> Unit
+) {
     var openedVideoRoom by remember { mutableStateOf<String?>(null) }
     var openedVideoRoomIsHost by remember { mutableStateOf(false) }
     var openedAudioRoom by remember { mutableStateOf<String?>(null) }
@@ -285,95 +290,51 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
     var audioRoomError by remember { mutableStateOf<String?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
-    val liveScope = rememberCoroutineScope()
     var rooms by remember { mutableStateOf<List<LiveRoomInfo>>(emptyList()) }
     var roomsLoading by remember { mutableStateOf(true) }
     var roomsError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
     LaunchedEffect(Unit) {
         try {
             rooms = withContext(Dispatchers.IO) { repository.loadLiveRooms() }
             roomsError = null
         } catch (e: Exception) {
             roomsError = e.message ?: "تعذر تحميل الغرف المباشرة"
-        } finally { roomsLoading = false }
-    }
-    val shownRooms = rooms.filter { room -> (room.roomType == "audio" || room.roomType == "video") && room.title.contains(searchText.trim(), ignoreCase = true) }
-    if (openedAudioRoom != null) {
-        AudioLiveRoomScreen(repository, roomName = openedAudioRoom!!, backgroundStyle = selectedAudioBackground, onBack = { openedAudioRoom = null; onRoomExpanded(false) })
-        return
-    }
-    if (openedVideoRoom != null) {
-        VideoLiveRoomScreen(repository, roomName = openedVideoRoom!!, isHost = openedVideoRoomIsHost, initialLook = pendingLiveLook, onBack = { openedVideoRoom = null; openedVideoRoomIsHost = false; onRoomExpanded(false) }, onRequireLogin = onRequireLogin)
-        return
-    }
-    if (openedRoom != null) {
-        var muted by remember(openedRoom) { mutableStateOf(true) }
-        Column(Modifier.fillMaxSize().background(Color(0xFF111B2B)).statusBarsPadding()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                Box(Modifier.fillMaxSize().background(Color(0xFF17354B)))
-                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { openedRoom = null }) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White) }
-                        Text(openedRoom!!, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.weight(1f))
-                        Text("● 447", color = Color.White, fontSize = 13.sp)
-                        IconButton(onClick = { }) { Icon(Icons.Default.MoreVert, "المزيد", tint = Color.White) }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(78.dp).background(Color(0xFF704A83), CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(42.dp))
-                            }
-                            Text("المضيف", color = Color.White, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        items(4) { seat ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.size(54.dp).background(Color(0xFF344E69), CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(30.dp))
-                                }
-                                Text((seat + 1).toString(), color = Color.White, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        items(4) { seat ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.size(54.dp).background(Color(0xFF26384E), CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Mic, null, tint = Color.White, modifier = Modifier.size(25.dp))
-                                }
-                                Text((seat + 5).toString(), color = Color.White, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text("الدردشة", color = Color.White, fontWeight = FontWeight.Bold)
-                    listOf("أحمد انضم إلى الغرفة", "نور: مساء الخير للجميع ❤️", "علي: أجواء جميلة").forEach { line ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.AccountCircle, null, tint = Color(0xFFB9C8E0))
-                            Text(line, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                }
-            }
-            Row(Modifier.fillMaxWidth().background(Color(0xFF0C101A)).navigationBarsPadding().padding(10.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { }) { Icon(Icons.Default.VolumeUp, "الصوت", tint = Color.White) }
-                IconButton(onClick = { muted = !muted }) { Icon(if (muted) Icons.Default.MicOff else Icons.Default.Mic, "كتم", tint = if (muted) Brand else Color.White) }
-                IconButton(onClick = onRequireLogin) { Icon(Icons.Default.People, "الحضور", tint = Color.White) }
-                IconButton(onClick = onRequireLogin) { Icon(Icons.Default.CardGiftcard, "هدايا", tint = Brand) }
-                IconButton(onClick = { }) { Icon(Icons.Default.MoreHoriz, "المزيد", tint = Color.White) }
-            }
+        } finally {
+            roomsLoading = false
         }
+    }
+
+    if (openedAudioRoom != null) {
+        AudioLiveRoomScreen(
+            repository = repository,
+            roomName = openedAudioRoom!!,
+            backgroundStyle = selectedAudioBackground,
+            onBack = {
+                openedAudioRoom = null
+                onRoomExpanded(false)
+            }
+        )
         return
     }
+
+    if (openedVideoRoom != null) {
+        VideoLiveRoomScreen(
+            repository = repository,
+            roomName = openedVideoRoom!!,
+            isHost = openedVideoRoomIsHost,
+            initialLook = pendingLiveLook,
+            onBack = {
+                openedVideoRoom = null
+                openedVideoRoomIsHost = false
+                onRoomExpanded(false)
+            },
+            onRequireLogin = onRequireLogin
+        )
+        return
+    }
+
     if (showCreateVideoRoom) {
         LiveBroadcastSetupScreen(
             title = videoRoomTitle,
@@ -387,9 +348,11 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
                 pendingLiveLook = selectedLook
                 creatingVideoRoom = true
                 videoRoomError = null
-                liveScope.launch {
+                scope.launch {
                     try {
-                        val roomKey = withContext(Dispatchers.IO) { repository.createLiveRoom(videoRoomTitle.trim(), "video", videoCoverUri) }
+                        val roomKey = withContext(Dispatchers.IO) {
+                            repository.createLiveRoom(videoRoomTitle.trim(), "video", videoCoverUri)
+                        }
                         showCreateVideoRoom = false
                         videoCoverUri = null
                         onRoomExpanded(true)
@@ -397,204 +360,194 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
                         openedVideoRoomIsHost = true
                     } catch (e: Exception) {
                         videoRoomError = e.message ?: "تعذر إنشاء بث الفيديو"
-                    } finally { creatingVideoRoom = false }
+                    } finally {
+                        creatingVideoRoom = false
+                    }
                 }
             }
         )
         return
     }
+
     if (showCreateAudioRoom) {
-            val backgrounds = listOf("ملعب كرة القدم", "خلفية زرقاء", "غرفة ألعاب", "مدينة ليلية", "شاطئ الغروب", "مسجد ليلي")
-            val backgroundIcons = listOf("⚽", "🌊", "🎮", "🌃", "🌅", "🕌")
-            val backgroundBrushes = listOf(
-                listOf(Color(0xFF062C58), Color(0xFF087C9B), Color(0xFF164A32)),
-                listOf(Color(0xFF0066CC), Color(0xFF123A9C), Color(0xFF061B4A)),
-                listOf(Color(0xFF35105D), Color(0xFF711D86), Color(0xFF120D2B)),
-                listOf(Color(0xFF071B3D), Color(0xFF183C66), Color(0xFF030A19)),
-                listOf(Color(0xFFFFA45B), Color(0xFFB84F73), Color(0xFF253C70)),
-                listOf(Color(0xFF102A53), Color(0xFF28517A), Color(0xFF08192E))
-            )
-            Column(
-                Modifier.fillMaxSize().background(Color(0xFF050817)).statusBarsPadding()
-                    .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { if (!creatingAudioRoom) showCreateAudioRoom = false }) {
-                        Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Text("إنشاء بث صوتي مباشر", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                    Spacer(Modifier.weight(1f))
-                    Icon(Icons.Default.Mic, null, tint = Color(0xFF31C8FF), modifier = Modifier.size(28.dp))
-                }
-                Spacer(Modifier.height(12.dp))
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                    .background(Brush.horizontalGradient(listOf(Color(0xFF102C50), Color(0xFF071426))))
-                    .border(1.dp, Color(0xFF168BD1), RoundedCornerShape(22.dp)).padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF7C36E8), Color(0xFF11B8E8)))), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(38.dp))
+        AudioRoomSetupScreen(
+            title = audioRoomTitle,
+            onTitleChange = { audioRoomTitle = it },
+            selectedBackground = selectedAudioBackground,
+            onBackgroundChange = { selectedAudioBackground = it },
+            busy = creatingAudioRoom,
+            error = audioRoomError,
+            onCancel = { if (!creatingAudioRoom) showCreateAudioRoom = false },
+            onCreate = {
+                creatingAudioRoom = true
+                audioRoomError = null
+                scope.launch {
+                    try {
+                        val roomKey = withContext(Dispatchers.IO) {
+                            repository.createLiveRoom(audioRoomTitle.trim(), "audio")
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("مضيف البث", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Text("غرفتك الصوتية • 8 مقاعد للمايك", color = Color(0xFFB7C9E2), fontSize = 12.sp)
-                        }
-                        Icon(Icons.Default.Verified, null, tint = Color(0xFF29B6F6))
+                        showCreateAudioRoom = false
+                        onRoomExpanded(true)
+                        openedAudioRoom = roomKey
+                    } catch (e: Exception) {
+                        audioRoomError = e.message ?: "تعذر إنشاء الغرفة الصوتية"
+                    } finally {
+                        creatingAudioRoom = false
                     }
-                }
-                Spacer(Modifier.height(14.dp))
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF0A1B31)).border(1.dp, Color(0xFF176B9E), RoundedCornerShape(22.dp)).padding(14.dp)) {
-                    Text("عنوان البث", color = Color.White, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(
-                        value = audioRoomTitle, onValueChange = { audioRoomTitle = it }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("اكتب اسم الغرفة") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                            focusedBorderColor = Color(0xFF24B9F4), unfocusedBorderColor = Color(0xFF385878),
-                            focusedLabelColor = Color(0xFF70D7FF), unfocusedLabelColor = Color(0xFFB5C5D8),
-                            cursorColor = Color.White
-                        )
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text("اختر خلفية البث", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("الخلفية المختارة تظهر داخل غرفة البث", color = Color(0xFFB7C9E2), fontSize = 12.sp)
-                    Spacer(Modifier.height(10.dp))
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        modifier = Modifier.fillMaxWidth().height(300.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp),
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        items(backgrounds.size) { index ->
-                            val chosen = selectedAudioBackground == index
-                            Column(
-                                Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(16.dp))
-                                    .background(Brush.verticalGradient(backgroundBrushes[index]))
-                                    .border(if (chosen) 3.dp else 1.dp, if (chosen) Color(0xFFE43DFF) else Color(0xFF287EB2), RoundedCornerShape(16.dp))
-                                    .clickable { selectedAudioBackground = index }.padding(11.dp),
-                                verticalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                AsyncImage(
-                                    model = audioLiveBackgroundUrls[index],
-                                    contentDescription = backgrounds[index],
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(10.dp))
-                                )
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(backgrounds[index], color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    if (chosen) Icon(Icons.Default.CheckCircle, "محدد", tint = Color.White, modifier = Modifier.size(23.dp))
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text("إعدادات الغرفة", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("عدد مقاعد المايك", color = Color.White)
-                        Text("8 مقاعد", color = Color(0xFF6BD5FF), fontWeight = FontWeight.Bold)
-                    }
-                    if (audioRoomError != null) Text(audioRoomError!!, color = Color(0xFFFF7B91))
-                }
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    enabled = !creatingAudioRoom && audioRoomTitle.isNotBlank(),
-                    onClick = {
-                        creatingAudioRoom = true
-                        audioRoomError = null
-                        liveScope.launch {
-                            try {
-                                val roomKey = withContext(Dispatchers.IO) { repository.createLiveRoom(audioRoomTitle, "audio") }
-                                showCreateAudioRoom = false
-                                onRoomExpanded(true)
-                                openedAudioRoom = roomKey
-                            } catch (e: Exception) {
-                                audioRoomError = e.message ?: "تعذر إنشاء الغرفة الصوتية"
-                            } finally { creatingAudioRoom = false }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(58.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B24E8), contentColor = Color.White),
-                    shape = RoundedCornerShape(30.dp)
-                ) {
-                    Text(if (creatingAudioRoom) "جارٍ بدء البث..." else "بدء البث الآن  ◉", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                }
-                TextButton(onClick = { if (!creatingAudioRoom) showCreateAudioRoom = false }) {
-                    Text("إلغاء", color = Color(0xFFB9C9E0))
                 }
             }
+        )
         return
     }
-    Column(Modifier.fillMaxSize().background(Color(0xFF09070D)).statusBarsPadding().padding(bottom = 96.dp)) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+
+    LiveRoomDirectoryScreen(
+        rooms = rooms.filter {
+            (it.roomType == "audio" || it.roomType == "video") &&
+                it.title.contains(searchText.trim(), ignoreCase = true)
+        },
+        loading = roomsLoading,
+        error = roomsError,
+        searchOpen = searchOpen,
+        searchText = searchText,
+        onSearchToggle = { searchOpen = !searchOpen },
+        onSearchChange = { searchText = it },
+        onRetry = {
+            scope.launch {
+                roomsLoading = true
+                try {
+                    rooms = withContext(Dispatchers.IO) { repository.loadLiveRooms() }
+                    roomsError = null
+                } catch (e: Exception) {
+                    roomsError = e.message ?: "تعذر تحميل الغرف المباشرة"
+                } finally {
+                    roomsLoading = false
+                }
+            }
+        },
+        onBack = onBack,
+        onCreateVideo = { showCreateVideoRoom = true },
+        onCreateAudio = { showCreateAudioRoom = true },
+        onOpenRoom = { room ->
+            if (room.roomType == "video") {
+                openedVideoRoom = room.roomKey
+                openedVideoRoomIsHost = false
+            } else {
+                openedAudioRoom = room.roomKey
+            }
+        }
+    )
+}
+
+@Composable
+private fun LiveRoomDirectoryScreen(
+    rooms: List<LiveRoomInfo>,
+    loading: Boolean,
+    error: String?,
+    searchOpen: Boolean,
+    searchText: String,
+    onSearchToggle: () -> Unit,
+    onSearchChange: (String) -> Unit,
+    onRetry: () -> Unit,
+    onBack: () -> Unit,
+    onCreateVideo: () -> Unit,
+    onCreateAudio: () -> Unit,
+    onOpenRoom: (LiveRoomInfo) -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFF09070D))
+            .statusBarsPadding().padding(bottom = 96.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "رجوع إلى الرئيسية", tint = Color.White, modifier = Modifier.size(27.dp))
+                Icon(Icons.Default.ArrowBack, "رجوع إلى الرئيسية", tint = Color.White)
             }
             Spacer(Modifier.weight(1f))
             Text("البث المباشر", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { searchOpen = !searchOpen }) { Icon(Icons.Default.Search, "بحث عن غرفة", tint = Color.White) }
+            IconButton(onClick = onSearchToggle) {
+                Icon(Icons.Default.Search, "بحث عن غرفة", tint = Color.White)
+            }
         }
         if (searchOpen) {
-            OutlinedTextField(value = searchText, onValueChange = { searchText = it },
+            OutlinedTextField(
+                value = searchText,
+                onValueChange = onSearchChange,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-                singleLine = true, placeholder = { Text("اكتب اسم الغرفة") },
+                singleLine = true,
+                placeholder = { Text("اكتب اسم الغرفة") },
                 leadingIcon = { Icon(Icons.Default.Search, null) },
-                trailingIcon = { IconButton(onClick = { searchText = "" }) { Icon(Icons.Default.Close, "مسح") } })
+                trailingIcon = {
+                    IconButton(onClick = { onSearchChange("") }) {
+                        Icon(Icons.Default.Close, "مسح")
+                    }
+                }
+            )
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).clip(RoundedCornerShape(26.dp))
-            .background(Color(0xFF211D29)).padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(Color(0xFF211D29))
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Icon(Icons.Default.Videocam, null, tint = Brand, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(10.dp))
             Text("غرف البث المباشر", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Spacer(Modifier.weight(1f))
-            Text("${shownRooms.size} غرفة", color = Color(0xFFC9B5D4), fontSize = 12.sp)
+            Text("${rooms.size} غرفة", color = Color(0xFFC9B5D4), fontSize = 12.sp)
         }
         Text("غرف مباشرة الآن", color = Color(0xFFFFC04D), modifier = Modifier.padding(18.dp))
         when {
-            roomsLoading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Brand) }
-            roomsError != null -> Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text(roomsError!!, color = Color.White)
-                TextButton(onClick = { liveScope.launch { roomsLoading = true; try { rooms = withContext(Dispatchers.IO) { repository.loadLiveRooms() }; roomsError = null } catch (e: Exception) { roomsError = e.message } finally { roomsLoading = false } } }) { Text("إعادة المحاولة", color = Color.White) }
+            loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Brand)
             }
-            shownRooms.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            error != null -> Column(
+                Modifier.weight(1f).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(error, color = Color.White)
+                TextButton(onClick = onRetry) { Text("إعادة المحاولة", color = Color.White) }
+            }
+            rooms.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text("ماكو غرف مباشرة حالياً", color = Color.LightGray)
             }
-            else -> LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f),
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(shownRooms.size) { i ->
-                    val room = shownRooms[i]
-                    Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF251B2B))
-                        .clickable { if (room.roomType == "video") { openedVideoRoom = room.roomKey; openedVideoRoomIsHost = false } else openedAudioRoom = room.roomKey }) {
-                        Box(Modifier.fillMaxWidth().height(130.dp)
-                            .background(listOf(Color(0xFF573C67), Color(0xFF17456A), Color(0xFF70483E))[i % 3], RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                            if (!room.coverUrl.isNullOrBlank()) {
-                                AsyncImage(model = room.coverUrl, contentDescription = "غلاف البث", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            } else {
-                                Icon(if (room.roomType == "video") Icons.Default.Videocam else Icons.Default.Groups, null, tint = Color.White, modifier = Modifier.size(54.dp))
-                            }
-                            Text("LIVE", color = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(7.dp).clip(RoundedCornerShape(8.dp)).background(Brand).padding(6.dp), fontSize = 11.sp)
-                        }
-                        Text(room.title, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
-                        Text("المضيف: ${room.ownerName}", color = Color.LightGray, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
-                    }
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(rooms.size) { index ->
+                    val room = rooms[index]
+                    LiveRoomDirectoryCard(room = room, index = index) { onOpenRoom(room) }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = { showCreateVideoRoom = true }, modifier = Modifier.weight(1f).height(54.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Brand), shape = RoundedCornerShape(28.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = onCreateVideo,
+                modifier = Modifier.weight(1f).height(54.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Brand),
+                shape = RoundedCornerShape(28.dp)
+            ) {
                 Icon(Icons.Default.Videocam, null)
                 Spacer(Modifier.width(6.dp))
                 Text("بث فيديو", maxLines = 1, fontWeight = FontWeight.Bold)
             }
-            Button(onClick = { showCreateAudioRoom = true }, modifier = Modifier.weight(1f).height(54.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9226C5)), shape = RoundedCornerShape(28.dp)) {
+            Button(
+                onClick = onCreateAudio,
+                modifier = Modifier.weight(1f).height(54.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9226C5)),
+                shape = RoundedCornerShape(28.dp)
+            ) {
                 Icon(Icons.Default.Headphones, null)
                 Spacer(Modifier.width(6.dp))
                 Text("بث صوتي", maxLines = 1, fontWeight = FontWeight.Bold)
@@ -602,6 +555,151 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
         }
     }
 }
+
+@Composable
+private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, onClick: () -> Unit) {
+    val cardColors = listOf(Color(0xFF573C67), Color(0xFF17456A), Color(0xFF70483E))
+    Column(
+        Modifier.clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF251B2B))
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(130.dp)
+                .background(cardColors[index % cardColors.size], RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!room.coverUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = room.coverUrl,
+                    contentDescription = "غلاف البث",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    if (room.roomType == "video") Icons.Default.Videocam else Icons.Default.Groups,
+                    null,
+                    tint = Color.White,
+                    modifier = Modifier.size(54.dp)
+                )
+            }
+            Text(
+                "LIVE",
+                color = Color.White,
+                modifier = Modifier.align(Alignment.TopEnd).padding(7.dp)
+                    .clip(RoundedCornerShape(8.dp)).background(Brand).padding(6.dp),
+                fontSize = 11.sp
+            )
+        }
+        Text(room.title, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
+        Text(
+            "المضيف: ${room.ownerName}",
+            color = Color.LightGray,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun AudioRoomSetupScreen(
+    title: String,
+    onTitleChange: (String) -> Unit,
+    selectedBackground: Int,
+    onBackgroundChange: (Int) -> Unit,
+    busy: Boolean,
+    error: String?,
+    onCancel: () -> Unit,
+    onCreate: () -> Unit
+) {
+    val backgrounds = listOf("ملعب كرة القدم", "خلفية زرقاء", "غرفة ألعاب", "مدينة ليلية", "شاطئ الغروب", "مسجد ليلي")
+    val icons = listOf("⚽", "🌊", "🎮", "🌃", "🌅", "🕌")
+    val colors = listOf(
+        listOf(Color(0xFF062C58), Color(0xFF087C9B), Color(0xFF164A32)),
+        listOf(Color(0xFF0066CC), Color(0xFF123A9C), Color(0xFF061B4A)),
+        listOf(Color(0xFF35105D), Color(0xFF711D86), Color(0xFF120D2B)),
+        listOf(Color(0xFF071B3D), Color(0xFF183C66), Color(0xFF030A19)),
+        listOf(Color(0xFFFFA45B), Color(0xFFB84F73), Color(0xFF253C70)),
+        listOf(Color(0xFF102A53), Color(0xFF28517A), Color(0xFF08192E))
+    )
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFF050817)).statusBarsPadding()
+            .navigationBarsPadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onCancel, enabled = !busy) {
+                Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White)
+            }
+            Spacer(Modifier.weight(1f))
+            Text("إنشاء بث صوتي مباشر", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f))
+            Icon(Icons.Default.Mic, null, tint = Color(0xFF31C8FF), modifier = Modifier.size(28.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("غرفتك الصوتية • 8 مقاعد للمايك", color = Color(0xFFB7C9E2), fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = title,
+            onValueChange = onTitleChange,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("اكتب اسم الغرفة") },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                focusedBorderColor = Color(0xFF24B9F4),
+                unfocusedBorderColor = Color(0xFF385878),
+                cursorColor = Color.White
+            )
+        )
+        Spacer(Modifier.height(14.dp))
+        Text("اختر خلفية البث", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxWidth().height(300.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            items(backgrounds.size) { index ->
+                val chosen = selectedBackground == index
+                Column(
+                    Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Brush.verticalGradient(colors[index]))
+                        .border(
+                            if (chosen) 3.dp else 1.dp,
+                            if (chosen) Color(0xFFE43DFF) else Color(0xFF287EB2),
+                            RoundedCornerShape(16.dp)
+                        )
+                        .clickable { onBackgroundChange(index) }.padding(11.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(icons[index], fontSize = 28.sp)
+                    Text(backgrounds[index], color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    if (chosen) Icon(Icons.Default.CheckCircle, "محدد", tint = Color.White, modifier = Modifier.size(23.dp))
+                }
+            }
+        }
+        if (error != null) {
+            Text(error, color = Color(0xFFFF7B91), modifier = Modifier.padding(top = 8.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Button(
+            enabled = !busy && title.isNotBlank(),
+            onClick = onCreate,
+            modifier = Modifier.fillMaxWidth().height(58.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B24E8), contentColor = Color.White),
+            shape = RoundedCornerShape(30.dp)
+        ) {
+            if (busy) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp))
+            else Text("بدء البث الآن  ◉", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        TextButton(onClick = onCancel, enabled = !busy) { Text("إلغاء", color = Color(0xFFB9C9E0)) }
+    }
+}
+
 @Composable
 private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String, backgroundStyle: Int, onBack: () -> Unit) {
     val context = LocalContext.current
