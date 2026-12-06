@@ -28,7 +28,11 @@ class LiveYuvFilterProcessor : ChainVideoProcessor() {
             return
         }
 
-        val input = frame.buffer.toI420()
+        val input = frame.buffer.toI420() ?: run {
+            // Some camera frames may not expose an I420 view; pass them through unchanged.
+            continueChain(frame)
+            return
+        }
         val width = input.width
         val height = input.height
         val output = JavaI420Buffer.allocate(width, height)
