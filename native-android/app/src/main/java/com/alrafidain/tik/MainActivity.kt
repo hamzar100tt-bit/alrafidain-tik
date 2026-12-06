@@ -2601,7 +2601,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var selectedPerson by remember { mutableStateOf<String?>(null) }
     var adminAllowed by remember { mutableStateOf(false) }
     var adminPanelOpen by remember { mutableStateOf(false) }
-    var walletOpen by remember { mutableStateOf(false) }
+    var walletOpen by remember { mutableStateOf(false) }\n    var topupOpen by remember { mutableStateOf(false) }
     if (adminPanelOpen) {
         AdminDashboardScreen(repository, onBack = { adminPanelOpen = false })
         return
