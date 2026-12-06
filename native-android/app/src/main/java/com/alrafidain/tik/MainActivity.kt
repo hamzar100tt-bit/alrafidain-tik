@@ -2601,8 +2601,13 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var selectedPerson by remember { mutableStateOf<String?>(null) }
     var adminAllowed by remember { mutableStateOf(false) }
     var adminPanelOpen by remember { mutableStateOf(false) }
+    var walletOpen by remember { mutableStateOf(false) }
     if (adminPanelOpen) {
         AdminDashboardScreen(repository, onBack = { adminPanelOpen = false })
+        return
+    }
+    if (walletOpen) {
+        DiamondWalletScreen(repository, onBack = { walletOpen = false })
         return
     }
 
@@ -2727,6 +2732,12 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 Column {
                     Text("مستوى الدعم  ${profile?.optInt("account_level", 1) ?: 1}", color = Color(0xFFFFD36A), fontWeight = FontWeight.Bold)
                     Text("نقاط الدعم: ${profile?.optLong("support_points", 0L) ?: 0L}", color = Muted, fontSize = 12.sp)
+                }
+                Button(onClick = { walletOpen = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF198A68))) {
+                    Icon(Icons.Default.Diamond, null)
+                    Spacer(Modifier.width(5.dp))
+                    Text("بيع الماسات")
                 }
                 if (adminAllowed) {
                     Button(onClick = { adminPanelOpen = true },
