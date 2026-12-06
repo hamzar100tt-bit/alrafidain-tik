@@ -281,7 +281,7 @@ class SupabaseRepository(private val context: Context) {
         val uniquePaths = paths.distinct().filter { it.isNotBlank() }
         if (uniquePaths.isEmpty()) return emptyMap()
         val token = accessToken ?: key
-        val payload = JSONObject().put("expiresIn", 86400).put("paths", JSONArray(uniquePaths))
+        val payload = JSONObject().put("expiresIn", 3600).put("paths", JSONArray(uniquePaths))
         val request = Request.Builder()
             .url("$base/storage/v1/object/sign/videos")
             .addHeader("apikey", key)
