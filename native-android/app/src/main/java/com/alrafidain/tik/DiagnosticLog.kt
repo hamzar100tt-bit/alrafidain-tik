@@ -8,6 +8,7 @@ import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import org.json.JSONObject
 
 /**
  * Local-only diagnostics. Request headers, tokens, payloads and response bodies are never stored.
@@ -69,10 +70,14 @@ class BackendDiagnosticInterceptor(private val context: Context) : Interceptor {
             val response = chain.proceed(request)
             if (!response.isSuccessful) {
                 val elapsedMs = (System.nanoTime() - started) / 1_000_000
+                val requestId = runCatching {
+                    JSONObject(response.peekBody(4096).string()).optString("requestId")
+                }.getOrDefault("")
+                val trace = if (requestId.isBlank()) "" else "، معرف الخادم $requestId"
                 DiagnosticLog.record(
                     context,
                     "HTTP ${request.method} $path",
-                    "فشل اتصال الخادم. HTTP ${response.code}، المدة ${elapsedMs}ms"
+                    "فشل اتصال الخادم. HTTP ${response.code}، المدة ${elapsedMs}ms$trace"
                 )
             }
             response
