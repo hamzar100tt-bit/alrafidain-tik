@@ -2377,6 +2377,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var extraLoading by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var diagnosticsOpen by remember { mutableStateOf(false) }
     var peopleType by remember { mutableStateOf<String?>(null) }
     var people by remember { mutableStateOf<List<SupabaseRepository.DiscoverProfile>>(emptyList()) }
     var peopleLoading by remember { mutableStateOf(false) }
@@ -2436,6 +2437,8 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                         Icon(Icons.Default.Menu, contentDescription = "القائمة", tint = Color.White, modifier = Modifier.size(27.dp))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(text = { Text("سجل أخطاء التطبيق والسيرفر") }, leadingIcon = { Icon(Icons.Default.Build, null) },
+                            onClick = { menuOpen = false; diagnosticsOpen = true })
                         DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
                             onClick = { menuOpen = false; settingsOpen = true })
                         DropdownMenuItem(text = { Text("تبديل الحساب") }, leadingIcon = { Icon(Icons.Default.SwitchAccount, null) },
@@ -2600,6 +2603,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
         }
     }
 
+    if (diagnosticsOpen) DiagnosticLogDialog(onDismiss = { diagnosticsOpen = false })
     if (settingsOpen) AlertDialog(
         onDismissRequest = { settingsOpen = false },
         title = { Text("الإعدادات والحساب") },
