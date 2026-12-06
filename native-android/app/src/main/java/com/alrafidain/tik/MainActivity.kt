@@ -2064,6 +2064,8 @@ private fun VideoFeedPage(video: TikVideo, repository: SupabaseRepository, activ
                 }
                 Text(if (commentCount >= 1000) String.format("%.1fK", commentCount / 1000f) else commentCount.toString(),
                     color = Color.White, fontSize = 11.sp)
+                Text("مشاهدة ${if (viewCount >= 1000) String.format("%.1fK", viewCount / 1000f) else viewCount.toString()}",
+                    color = Color.White, fontSize = 10.sp)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(onClick = {
@@ -2583,10 +2585,6 @@ private fun ProfileScreen(repository: SupabaseRepository, onSignOut: () -> Unit)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit, onSignOut: () -> Unit) {
-    if (adminPanelOpen) {
-        AdminDashboardScreen(repository, onBack = { adminPanelOpen = false })
-        return
-    }
     val scope = rememberCoroutineScope()
     var profile by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var stats by remember { mutableStateOf<TikProfileStats?>(null) }
@@ -2603,6 +2601,10 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var selectedPerson by remember { mutableStateOf<String?>(null) }
     var adminAllowed by remember { mutableStateOf(false) }
     var adminPanelOpen by remember { mutableStateOf(false) }
+    if (adminPanelOpen) {
+        AdminDashboardScreen(repository, onBack = { adminPanelOpen = false })
+        return
+    }
 
     fun load() {
         scope.launch {
