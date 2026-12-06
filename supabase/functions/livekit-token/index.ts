@@ -18,7 +18,7 @@ Deno.serve(async (request: Request) => {
     if (status >= 500) {
       console.error(`[livekit-token] ${requestId} server error: ${String(body.error ?? "unknown")}`);
     }
-    return reply({ ...body, requestId }, status);
+    return json({ ...body, requestId }, status);
   };
   console.info(`[livekit-token] ${requestId} ${request.method}`);
   try {
