@@ -58,7 +58,8 @@ class LiveYuvFilterProcessor : ChainVideoProcessor() {
                 filtered.release()
             }
         } finally {
-            output.release()
+            // VideoFrame(filtered) owns the output buffer and releases it via filtered.release().
+            // Releasing output here as well would decrement the same ref-count twice.
             input.release()
         }
     }
