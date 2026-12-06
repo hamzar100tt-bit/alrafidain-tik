@@ -1397,6 +1397,7 @@ private fun VideoLiveRoomScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // TikTok-style full-screen live video canvas.
         LiveKitRemoteVideo(
+            liveRoom,
             if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack,
             Modifier.fillMaxSize()
         )
@@ -1592,9 +1593,11 @@ private fun VideoLiveRoomScreen(
 }
 
 @Composable
-private fun LiveKitRemoteVideo(track: VideoTrack?, modifier: Modifier = Modifier) {
+private fun LiveKitRemoteVideo(room: Room, track: VideoTrack?, modifier: Modifier = Modifier) {
     if (track != null) {
-        VideoTrackView(videoTrack = track, modifier = modifier)
+        // Pass the already-connected Room explicitly; VideoTrackView otherwise
+        // requires a RoomScope CompositionLocal and crashes outside that scope.
+        VideoTrackView(videoTrack = track, modifier = modifier, passedRoom = room)
     } else {
         Box(modifier, contentAlignment = Alignment.Center) {
             Icon(Icons.Default.Person, null, tint = Color.White.copy(alpha = .8f), modifier = Modifier.size(72.dp))
