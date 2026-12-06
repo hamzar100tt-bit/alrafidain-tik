@@ -2962,6 +2962,11 @@ private fun AdminDashboardScreen(repository: SupabaseRepository, onBack: () -> U
     var topupsOpen by remember { mutableStateOf(false) }
     var grantCoinsOpen by remember { mutableStateOf(false) }
     var diamondCashoutsOpen by remember { mutableStateOf(false) }
+    var accountBansOpen by remember { mutableStateOf(false) }
+    if (accountBansOpen) {
+        AdminAccountBanScreen(repository, onBack = { accountBansOpen = false })
+        return
+    }
     if (diamondCashoutsOpen) {
         DiamondWalletScreen(repository, onBack = { diamondCashoutsOpen = false })
         return
@@ -3005,6 +3010,9 @@ private fun AdminDashboardScreen(repository: SupabaseRepository, onBack: () -> U
         }
         OutlinedButton(onClick = { diamondCashoutsOpen = true }, modifier = Modifier.fillMaxWidth()) {
             Text("طلبات سحب الماسات")
+        }
+        OutlinedButton(onClick = { accountBansOpen = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("حظر الحسابات وإلغاء الحظر")
         }
         if (loading) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Brand) }
