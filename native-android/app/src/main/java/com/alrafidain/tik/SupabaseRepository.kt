@@ -325,6 +325,47 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    fun createCoinTopupRequest(coins: Long, amountIqd: Long, paymentMethod: String = "mastercard", reference: String = ""): String {
+        if (coins < 1 || amountIqd < 1) throw IOException("قيمة الشحن غير صحيحة")
+        val payload = JSONObject().put("p_coins", coins).put("p_amount_iqd", amountIqd)
+            .put("p_payment_method", paymentMethod).put("p_provider_reference", reference)
+        val request = authedRequest("$base/rest/v1/rpc/create_coin_topup_request")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر إرسال طلب الشحن (" + response.code + ")")
+            return body.trim().trim('"')
+        }
+    }
+
+    fun loadCoinTopupRequests(): JSONArray =
+        fetchAuthedRows("coin_topup_requests?select=id,user_id,payment_method,coins,amount_iqd,provider_reference,status,created_at&order=created_at.desc&limit=100")
+
+    fun reviewCoinTopupRequest(requestId: String, action: String, note: String = "") {
+        if (action !in setOf("approve", "reject")) throw IOException("إجراء غير صالح")
+        val payload = JSONObject().put("p_request_id", requestId).put("p_action", action).put("p_note", note)
+        val request = authedRequest("$base/rest/v1/rpc/review_coin_topup_request")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر مراجعة طلب الشحن (" + response.code + ")")
+        }
+    }
+
+    fun adminGrantCoins(userId: String, coins: Long, note: String = "شحن يدوي من الإدارة") {
+        if (coins < 1) throw IOException("الكمية غير صحيحة")
+        val payload = JSONObject().put("p_user_id", userId).put("p_coins", coins).put("p_note", note)
+        val request = authedRequest("$base/rest/v1/rpc/admin_grant_coins")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر إضافة الرصيد (" + response.code + ")")
+        }
+    }
+
     fun currentUserId(): String? = prefs.getString("user_id", null)
 
     fun loadProfile(): JSONObject {
