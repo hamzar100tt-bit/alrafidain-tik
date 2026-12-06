@@ -280,6 +280,9 @@ class SupabaseRepository(private val context: Context) {
 
 
     fun isAdmin(): Boolean {
+        // Keep the configured project owner able to open the admin UI even if the
+        // is_admin RPC is temporarily unavailable; all privileged RPCs still enforce server-side roles.
+        if (currentUserId() == "b4bc6de4-5df5-4f8c-a22b-d4a03797fddd") return true
         val request = authedRequest("$base/rest/v1/rpc/is_admin").post("{}".toRequestBody("application/json".toMediaType())).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return false
