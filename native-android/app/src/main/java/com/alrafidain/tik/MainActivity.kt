@@ -3151,8 +3151,7 @@ private fun LiveBroadcastSetupScreen(
                                     val preview = Preview.Builder().build().also { it.setSurfaceProvider(surfaceProvider) }
                                     provider.unbindAll()
                                     provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview)
-                                    cameraPreviewProvider = provider
-                                } catch (e: Exception) {
+} catch (e: Exception) {
                                     cameraError = e.message ?: "تعذر تشغيل معاينة الكاميرا"
                                 }
                             }, ContextCompat.getMainExecutor(ctx))
