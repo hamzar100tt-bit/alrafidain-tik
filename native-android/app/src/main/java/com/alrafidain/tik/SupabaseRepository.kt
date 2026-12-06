@@ -24,7 +24,7 @@ data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, 
 
 class SupabaseRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("alrafidain_session", Context.MODE_PRIVATE)
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()\n        .addInterceptor(BackendDiagnosticInterceptor(context.applicationContext))\n        .build()
     private val base = BuildConfig.SUPABASE_URL
     private val key = BuildConfig.SUPABASE_KEY
     private var accessToken: String?
