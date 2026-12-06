@@ -28,6 +28,8 @@ fun AdminCoinGrantScreen(repository: SupabaseRepository, onBack: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<SupabaseRepository.DiscoverProfile>>(emptyList()) }
     var selected by remember { mutableStateOf<SupabaseRepository.DiscoverProfile?>(null) }
+    var selectedBalance by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var balanceLoading by remember { mutableStateOf(false) }
     var coins by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("شحن يدوي من الإدارة") }
     var loading by remember { mutableStateOf(false) }
@@ -40,7 +42,7 @@ fun AdminCoinGrantScreen(repository: SupabaseRepository, onBack: () -> Unit) {
             IconButton(onClick = onBack) { Text("‹", color = Color.White, fontSize = 32.sp) }
             Text("إضافة عملات للحساب", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
-        OutlinedTextField(value = query, onValueChange = { query = it; selected = null; message = null },
+        OutlinedTextField(value = query, onValueChange = { query = it; selected = null; selectedBalance = null; message = null },
             modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("ابحث بالاسم أو اسم المستخدم") })
         Button(enabled = query.trim().length >= 2 && !loading, onClick = {
             loading = true; message = null
@@ -53,11 +55,26 @@ fun AdminCoinGrantScreen(repository: SupabaseRepository, onBack: () -> Unit) {
             Text(if (loading) "جاري البحث..." else "بحث عن الحساب")
         }
         selected?.let { user ->
+            LaunchedEffect(user.id) {
+                balanceLoading = true
+                selectedBalance = null
+                try { selectedBalance = withContext(Dispatchers.IO) { repository.loadAdminAccountBalances(user.id) } }
+                catch (e: Exception) { message = e.message ?: "تعذر تحميل الرصيد" }
+                finally { balanceLoading = false }
+            }
             Card(Modifier.fillMaxWidth().padding(top = 12.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF21172B))) {
                 Column(Modifier.padding(14.dp)) {
                     Text("الحساب المحدد", color = Color(0xFFFFD36A), fontWeight = FontWeight.Bold)
                     Text(user.displayName, color = Color.White, fontSize = 18.sp)
                     Text("@${user.username} • ${user.id}", color = Color.LightGray, fontSize = 11.sp)
+                    if (balanceLoading) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                    } else {
+                        Text("رصيد العملات: ${selectedBalance?.optLong("coin_balance")?.toString() ?: "—"}",
+                            color = Color(0xFF70D6A9), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                        Text("الماسات المستحقة: ${selectedBalance?.optLong("earned_diamond_balance")?.toString() ?: "—"}",
+                            color = Color(0xFFFFD36A), fontWeight = FontWeight.Bold)
+                    }
                     OutlinedTextField(value = coins, onValueChange = { coins = it.filter(Char::isDigit).take(12) },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("عدد العملات") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
