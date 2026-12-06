@@ -3,7 +3,7 @@ name: Build Native Android APK # validate current Android source
 on:
   workflow_dispatch:
   push:
-    branches: [main, "fix/diagnostics-and-backend-logging"]
+    branches: [main, "fix/diagnostics-and-backend-logging", "fix/diagnostics-and-backend-logging-final"]
     paths:
       - "native-android/**"
       - ".github/workflows/android-native.yml"
