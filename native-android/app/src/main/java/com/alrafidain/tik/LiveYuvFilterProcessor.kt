@@ -40,11 +40,11 @@ class LiveYuvFilterProcessor : ChainVideoProcessor() {
             val chromaHeight = (height + 1) / 2
             transformPlane(
                 input.dataU, input.strideU, output.dataU, output.strideU,
-                chromaWidth, chromaHeight, selectedLook, Plane.CHROMA
+                chromaWidth, chromaHeight, selectedLook, Plane.U
             )
             transformPlane(
                 input.dataV, input.strideV, output.dataV, output.strideV,
-                chromaWidth, chromaHeight, selectedLook, Plane.CHROMA
+                chromaWidth, chromaHeight, selectedLook, Plane.V
             )
             val filtered = VideoFrame(output, frame.rotation, frame.timestampNs)
             try {
