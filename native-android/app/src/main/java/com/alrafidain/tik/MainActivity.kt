@@ -275,6 +275,7 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
     var showCreateAudioRoom by remember { mutableStateOf(false) }
     var showCreateVideoRoom by remember { mutableStateOf(false) }
     var videoRoomTitle by remember { mutableStateOf("بث الرافدين المباشر") }
+    var pendingLiveLook by remember { mutableStateOf(LiveYuvFilterProcessor.Look.NATURAL) }
     var videoCoverUri by remember { mutableStateOf<Uri?>(null) }
     var creatingVideoRoom by remember { mutableStateOf(false) }
     var videoRoomError by remember { mutableStateOf<String?>(null) }
@@ -302,7 +303,7 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
         return
     }
     if (openedVideoRoom != null) {
-        VideoLiveRoomScreen(repository, roomName = openedVideoRoom!!, isHost = openedVideoRoomIsHost, onBack = { openedVideoRoom = null; openedVideoRoomIsHost = false; onRoomExpanded(false) }, onRequireLogin = onRequireLogin)
+        VideoLiveRoomScreen(repository, roomName = openedVideoRoom!!, isHost = openedVideoRoomIsHost, initialLook = pendingLiveLook, onBack = { openedVideoRoom = null; openedVideoRoomIsHost = false; onRoomExpanded(false) }, onRequireLogin = onRequireLogin)
         return
     }
     if (openedRoom != null) {
@@ -382,7 +383,8 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
             coverUri = videoCoverUri,
             onCoverSelected = { videoCoverUri = it },
             onCancel = { if (!creatingVideoRoom) showCreateVideoRoom = false },
-            onStart = {
+            onStart = { selectedLook ->
+                pendingLiveLook = selectedLook
                 creatingVideoRoom = true
                 videoRoomError = null
                 liveScope.launch {
@@ -1287,7 +1289,8 @@ private fun VideoLiveRoomScreen(
     roomName: String,
     isHost: Boolean,
     onBack: () -> Unit,
-    onRequireLogin: () -> Unit
+    onRequireLogin: () -> Unit,
+    initialLook: LiveYuvFilterProcessor.Look = LiveYuvFilterProcessor.Look.NATURAL
 ) {
     val context = LocalContext.current
     val liveRoom = remember(roomName) { LiveKit.create(context.applicationContext) }
@@ -1301,7 +1304,7 @@ private fun VideoLiveRoomScreen(
     var remoteVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
     var localVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
     var liveFilterProcessor by remember(roomName) { mutableStateOf<LiveYuvFilterProcessor?>(null) }
-    var selectedLiveLook by remember(roomName) { mutableStateOf(LiveYuvFilterProcessor.Look.NATURAL) }
+    var selectedLiveLook by remember(roomName) { mutableStateOf(initialLook) }
     var showEndBroadcastDialog by remember(roomName) { mutableStateOf(false) }
     var liveElapsedSeconds by remember(roomName) { mutableLongStateOf(0L) }
     var permissionPurpose by remember(roomName) { mutableStateOf("startup") }
@@ -3275,7 +3278,7 @@ private fun LiveBroadcastSetupScreen(
     coverUri: Uri?,
     onCoverSelected: (Uri?) -> Unit,
     onCancel: () -> Unit,
-    onStart: () -> Unit
+    onStart: (LiveYuvFilterProcessor.Look) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -3380,7 +3383,7 @@ private fun LiveBroadcastSetupScreen(
         )
         (error ?: cameraError)?.let { Text(it, color = Color(0xFFFF879A), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) }
         Button(
-            onClick = onStart,
+            onClick = { onStart(listOf(LiveYuvFilterProcessor.Look.NATURAL, LiveYuvFilterProcessor.Look.WARM, LiveYuvFilterProcessor.Look.PINK, LiveYuvFilterProcessor.Look.COOL, LiveYuvFilterProcessor.Look.CINEMA)[selectedFilter]) },
             enabled = !busy && cameraGranted && title.isNotBlank(),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp).height(54.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Brand),
