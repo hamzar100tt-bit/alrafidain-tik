@@ -10,7 +10,7 @@ Deno.serve(async (request: Request) => {
     if (status >= 500) console.error(`[livekit-token] ${requestId} server error: ${String(body.error ?? "unknown")}`);
     return new Response(JSON.stringify({ ...body, requestId }), { status, headers: corsHeaders });
   };
-  console.info(`[livekit-token] ${requestId} ${request.method === undefined ? req.method : request.method}`);
+  console.info(`[livekit-token] ${requestId} ${request.method}`);
   try {
 
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -52,19 +52,23 @@ Deno.serve(async (request: Request) => {
   if (!roomRow.is_live) return respond({ error: "الغرفة غير موجودة أو انتهى البث." }, 404);
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
   const userId = authData.user.id;
-  const { data: ban } = await admin.from("live_room_bans").select("user_id").eq("room_id", roomRow.id).eq("user_id", userId).maybeSingle();
+  const { data: ban, error: banError } = await admin.from("live_room_bans").select("user_id").eq("room_id", roomRow.id).eq("user_id", userId).maybeSingle();
+  if (banError) return respond({ error: "تعذر التحقق من حالة الحظر." }, 500);
   if (ban) return respond({ error: "تم إخراجك من هذه الغرفة." }, 403);
   let role = "viewer";
   if (roomRow.owner_id === userId) role = "host";
   else {
-    const { data: adminRow } = await admin.from("live_room_admins").select("user_id").eq("room_id", roomRow.id).eq("user_id", userId).maybeSingle();
+    const { data: adminRow, error: adminError } = await admin.from("live_room_admins").select("user_id").eq("room_id", roomRow.id).eq("user_id", userId).maybeSingle();
+    if (adminError) return respond({ error: "تعذر التحقق من صلاحية المشرف." }, 500);
     if (adminRow) role = "admin";
     else {
-      const { data: speaker } = await supabase.from("live_room_speakers").select("user_id").eq("room_id", roomRow.id).eq("user_id", userId).maybeSingle();
+      const { data: speaker, error: speakerError } = await supabase.from("live_room_speakers").select("user_id").eq("room_id", roomRow.id).eq("user_id", userId).maybeSingle();
+      if (speakerError) return respond({ error: "تعذر التحقق من صلاحية المايك." }, 500);
       if (speaker) role = "speaker";
     }
   }
-  const { data: mute } = await admin.from("live_room_mutes").select("user_id").eq("room_id", roomRow.id).eq("user_id", userId).maybeSingle();
+  const { data: mute, error: muteError } = await admin.from("live_room_mutes").select("user_id").eq("room_id", roomRow.id).eq("user_id", userId).maybeSingle();
+  if (muteError) return respond({ error: "تعذر التحقق من حالة كتم المايك." }, 500);
   const displayName = String(authData.user.user_metadata?.display_name || authData.user.user_metadata?.username || authData.user.email || "مستخدم").slice(0, 80);
   const token = new AccessToken(livekitApiKey, livekitApiSecret, { identity: userId, name: displayName, ttl: "1h" });
   token.addGrant({ roomJoin: true, room, canPublish: !mute && (role === "host" || role === "speaker" || role === "admin"), canSubscribe: true, canPublishData: true });
