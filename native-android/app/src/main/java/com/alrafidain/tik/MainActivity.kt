@@ -1572,7 +1572,10 @@ private fun VideoLiveRoomScreen(
             }
             Column(Modifier.weight(1f).padding(start = 8.dp)) {
                 Text(roomName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text("♥ ${String.format(java.util.Locale.US, "%,.1fK", likeCount / 1000f)}  •  ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}", color = Color(0xFFFFD7E0), fontSize = 10.sp, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (isHost) "أنت تبث الآن" else "بث مباشر", color = Color(0xFFFFB6C4), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    Text("  •  ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}", color = Color.White.copy(alpha = .88f), fontSize = 10.sp)
+                }
             }
             TextButton(onClick = { following = !following }, modifier = Modifier.padding(end = 2.dp)) {
                 Text(if (following) "تتابع" else "متابعة", color = Color.White, fontSize = 11.sp,
@@ -1637,13 +1640,22 @@ private fun VideoLiveRoomScreen(
         }
 
         Row(
-            Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 94.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 96.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("🔥 تصنيف يومي #5", color = Color.White, fontSize = 10.sp,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0x77000000)).padding(horizontal = 9.dp, vertical = 5.dp))
-            Text("اكتشف", color = Color.White, fontSize = 10.sp,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0x77000000)).padding(horizontal = 9.dp, vertical = 5.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clip(RoundedCornerShape(7.dp))
+                    .background(Color(0xCCF12D52)).padding(horizontal = 9.dp, vertical = 5.dp)
+            ) {
+                Box(Modifier.size(6.dp).background(Color.White, CircleShape))
+                Text("  LIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            if (isHost) {
+                Text("أدوات المضيف", color = Color.White, fontSize = 10.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(7.dp)).background(Color(0x77000000)).padding(horizontal = 9.dp, vertical = 5.dp))
+            }
         }
 
         Column(
@@ -1742,8 +1754,12 @@ private fun VideoLiveRoomScreen(
         }
 
         Column(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 76.dp, bottom = 10.dp)
+            Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .padding(start = 10.dp, end = 76.dp, bottom = 8.dp)
                 .navigationBarsPadding()
+                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x55000000))))
+                .padding(horizontal = 3.dp, vertical = 7.dp)
         ) {
             if (connectionError != null) {
                 Text(connectionError!!, color = Color(0xFFFFC1CE), fontSize = 11.sp,
