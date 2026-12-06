@@ -8,9 +8,18 @@ as $$
 declare
   v_user_id uuid := auth.uid();
 begin
+  -- Allow cleanup actions (leave seats, delete own content) while banned.
+  if tg_op = 'DELETE' then return old; end if;
+
+  -- Allow a banned broadcaster to end an active room they own.
+  if tg_table_name = 'live_rooms' and tg_op = 'UPDATE'
+     and old.is_live = true and new.is_live = false
+     and old.owner_id = v_user_id then
+    return new;
+  end if;
+
   -- Service-role jobs have no end-user JWT. Administrators retain moderation access.
   if v_user_id is null or public.is_admin() then
-    if tg_op = 'DELETE' then return old; end if;
     return new;
   end if;
 
