@@ -2024,6 +2024,14 @@ private fun VideoFeedPage(video: TikVideo, repository: SupabaseRepository, activ
 private fun NativeVideoPlayer(url: String, active: Boolean, replaySignal: Int, muted: Boolean) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var cameraPreviewProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    DisposableEffect(lifecycleOwner) {
+        onDispose {
+            // Release CameraX before the LiveKit camera capturer starts.
+            cameraPreviewProvider?.unbindAll()
+            cameraPreviewProvider = null
+        }
+    }
     val player = remember(url) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(url))
@@ -3143,6 +3151,7 @@ private fun LiveBroadcastSetupScreen(
                                     val preview = Preview.Builder().build().also { it.setSurfaceProvider(surfaceProvider) }
                                     provider.unbindAll()
                                     provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview)
+                                    cameraPreviewProvider = provider
                                 } catch (e: Exception) {
                                     cameraError = e.message ?: "تعذر تشغيل معاينة الكاميرا"
                                 }
