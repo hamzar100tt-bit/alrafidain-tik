@@ -200,81 +200,196 @@ private fun LiveGiftArtwork(giftKey: String, fallbackEmoji: String, size: Int, m
 
 @Composable
 private fun GiftCelebrationOverlay(event: LiveGiftEvent, modifier: Modifier = Modifier) {
-    LaunchedEffect(event.id) { playLiveGiftSound(event.giftKey, event.totalCost) }
-    val pulse = rememberInfiniteTransition()
-    val scale by pulse.animateFloat(
-        initialValue = 0.90f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(tween(720), repeatMode = RepeatMode.Reverse)
+    val isEpicGift = event.totalCost >= 1000 ||
+        event.giftKey in setOf("lion", "golden_lion", "dragon", "phoenix", "sports_car", "galaxy", "castle")
+    var entered by remember(event.id) { mutableStateOf(false) }
+    LaunchedEffect(event.id) {
+        playLiveGiftSound(event.giftKey, event.totalCost)
+        entered = true
+    }
+    val entryScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (entered) 1f else 0.58f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.48f,
+            stiffness = 230f
+        ),
+        label = "gift-entry-scale"
     )
-    val rotation by pulse.animateFloat(
-        initialValue = -3.5f,
-        targetValue = 3.5f,
-        animationSpec = infiniteRepeatable(tween(1400), repeatMode = RepeatMode.Reverse)
+    val entryAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(260),
+        label = "gift-entry-alpha"
     )
-    val isEpicGift = event.totalCost >= 1000 || event.giftKey in setOf("lion", "golden_lion", "dragon", "phoenix", "sports_car", "galaxy", "castle")
+    val entryLift by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (entered) 0f else 115f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.62f,
+            stiffness = 210f
+        ),
+        label = "gift-entry-lift"
+    )
+    val motion = rememberInfiniteTransition(label = "gift-celebration-motion")
+    val pulse by motion.animateFloat(
+        initialValue = 0.965f,
+        targetValue = 1.045f,
+        animationSpec = infiniteRepeatable(tween(620), repeatMode = RepeatMode.Reverse),
+        label = "gift-hero-pulse"
+    )
+    val ringRotation by motion.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(5200, easing = LinearEasing)),
+        label = "gift-ring-rotation"
+    )
+    val sparkle by motion.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(480), repeatMode = RepeatMode.Reverse),
+        label = "gift-sparkle"
+    )
 
     if (isEpicGift) {
+        // Large gifts use a transparent cinematic layer over the live video,
+        // not a dialog/card that hides the broadcast.
         Box(
-            modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(30.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF100B20), Color(0xFF38204F), Color(0xFF171026))
+            modifier.fillMaxWidth().height(470.dp)
+                .graphicsLayer { alpha = entryAlpha }
+                .drawBehind {
+                    val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.49f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(
+                                Color(0x99FFD66B),
+                                Color(0x448E4BFF),
+                                Color.Transparent
+                            ),
+                            center = center,
+                            radius = size.minDimension * 0.54f
+                        ),
+                        radius = size.minDimension * 0.54f,
+                        center = center
                     )
-                )
-                .border(2.dp, Color(0xFFFFD778), RoundedCornerShape(30.dp))
-                .padding(horizontal = 18.dp, vertical = 19.dp),
+                    val positions = listOf(
+                        0.12f to 0.30f, 0.21f to 0.18f, 0.78f to 0.20f, 0.88f to 0.38f,
+                        0.10f to 0.64f, 0.86f to 0.68f, 0.24f to 0.82f, 0.74f to 0.84f,
+                        0.50f to 0.10f, 0.52f to 0.91f, 0.05f to 0.46f, 0.95f to 0.52f
+                    )
+                    positions.forEachIndexed { index, point ->
+                        val radius = (2.2f + (index % 3) * 1.1f) * density
+                        drawCircle(
+                            color = Color(0xFFFFE29A).copy(alpha = 0.30f + sparkle * 0.62f),
+                            radius = radius,
+                            center = androidx.compose.ui.geometry.Offset(size.width * point.first, size.height * point.second)
+                        )
+                    }
+                },
             contentAlignment = Alignment.Center
         ) {
             Column(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = entryScale
+                    scaleY = entryScale
+                    translationY = entryLift
+                },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                verticalArrangement = Arrangement.Center
             ) {
-                Text("✦  دعم أسطوري  ✦", color = Color(0xFFFFE5A1), fontWeight = FontWeight.Black, fontSize = 17.sp)
-                Text(event.senderName, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, maxLines = 1)
+                Text(
+                    "✦  دعم أسطوري  ✦",
+                    color = Color(0xFFFFE5A1),
+                    fontWeight = FontWeight.Black,
+                    fontSize = 17.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xA8151024))
+                        .border(1.dp, Color(0xAAFFD66B), RoundedCornerShape(50))
+                        .padding(horizontal = 17.dp, vertical = 7.dp)
+                )
+                Text(
+                    event.senderName,
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 22.sp,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 7.dp)
+                )
                 Box(
-                    Modifier.fillMaxWidth().height(238.dp),
+                    Modifier.fillMaxWidth().height(330.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
-                        Modifier.size(220.dp).drawBehind {
+                        Modifier.size(312.dp).graphicsLayer { rotationZ = ringRotation }
+                            .border(
+                                2.dp,
+                                Brush.sweepGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        Color(0xFFFFE7A0),
+                                        Color(0xFFFFA928),
+                                        Color(0xFF9C58FF),
+                                        Color.Transparent
+                                    )
+                                ),
+                                CircleShape
+                            )
+                    )
+                    Box(
+                        Modifier.size(270.dp)
+                            .border(1.5.dp, Color(0xAAFFE8A0), CircleShape)
+                            .graphicsLayer { rotationZ = -ringRotation * 0.55f }
+                    )
+                    Box(
+                        Modifier.size(236.dp).drawBehind {
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    listOf(Color(0xFFFFD65C).copy(alpha = 0.48f), Color(0xFF9B48FF).copy(alpha = 0.12f), Color.Transparent)
+                                    listOf(Color(0x99FFD66B), Color(0x228C4BFF), Color.Transparent)
                                 ),
-                                radius = size.minDimension * 0.50f
-                            )
-                            drawCircle(
-                                color = Color(0xFFFFD66F).copy(alpha = 0.65f),
-                                radius = size.minDimension * 0.43f,
-                                style = Stroke(width = 2.dp.toPx())
+                                radius = size.minDimension * 0.52f
                             )
                         }
                     )
                     LiveGiftArtwork(
                         event.giftKey,
                         event.emoji,
-                        size = 214,
+                        size = 286,
                         modifier = Modifier.graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            rotationZ = rotation
+                            scaleX = pulse
+                            scaleY = pulse
+                            rotationZ = -2f + (pulse - 1f) * 20f
                         }
                     )
                 }
-                Text(event.giftName, color = Color.White, fontWeight = FontWeight.Black, fontSize = 25.sp, maxLines = 1)
-                Text("أهدى إلى ${event.receiverName}", color = Color(0xFFEADCFB), fontSize = 14.sp, maxLines = 1)
                 Text(
-                    "×${event.quantity}   •   ${event.totalCost} ماسة",
-                    color = Color(0xFFFFD778), fontSize = 14.sp, fontWeight = FontWeight.Bold
+                    event.giftName,
+                    color = Color.White,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 26.sp,
+                    maxLines = 1
+                )
+                Text(
+                    "أهدى إلى ${event.receiverName}",
+                    color = Color(0xFFFFE8B5),
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
+                Text(
+                    "×${event.quantity}  •  ${event.totalCost} ماسة",
+                    color = Color(0xFFFFD778),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
     } else {
         Row(
             modifier.fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = entryScale
+                    scaleY = entryScale
+                    translationY = entryLift
+                    alpha = entryAlpha
+                }
                 .clip(RoundedCornerShape(22.dp))
                 .background(Brush.horizontalGradient(listOf(Color(0xFF21113F), Color(0xFF693A83), Color(0xFF25144A))))
                 .border(1.5.dp, Color(0xFFFFD477), RoundedCornerShape(22.dp))
@@ -295,54 +410,6 @@ private fun GiftCelebrationOverlay(event: LiveGiftEvent, modifier: Modifier = Mo
             }
             LiveGiftArtwork(event.giftKey, event.emoji, size = 56)
         }
-    }
-}
-
-
-private fun playLiveGiftSound(giftKey: String, totalCost: Int) {
-    runCatching {
-        val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 72)
-        val duration = if (totalCost >= 1000) 340 else 150
-        val type = if (totalCost >= 1000 || giftKey in setOf("lion", "dragon", "golden_lion")) android.media.ToneGenerator.TONE_PROP_BEEP2 else android.media.ToneGenerator.TONE_PROP_ACK
-        tone.startTone(type, duration)
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tone.release() }, duration.toLong() + 40L)
-    }
-}
-
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        val savedCrash = java.io.File(filesDir, "last_crash.txt")
-        val pendingCameraReport = CameraCrashDiagnostics.pendingReport(this)
-        if (savedCrash.exists() || pendingCameraReport != null) {
-            val report = if (savedCrash.exists()) savedCrash.readText() else pendingCameraReport.orEmpty()
-            setContent {
-                CrashReportScreen(report) {
-                    CameraCrashDiagnostics.clear(this@MainActivity)
-                    recreate()
-                }
-            }
-            return
-        }
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = android.graphics.Color.BLACK
-        applyImmersiveNavigation()
-        setContent { NativeTheme { AlrafidainApp() } }
-    }
-
-    private fun applyImmersiveNavigation() {
-        window.decorView.systemUiVisibility =
-            android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-            android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-            android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
-            android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-            android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) applyImmersiveNavigation()
     }
 }
 
