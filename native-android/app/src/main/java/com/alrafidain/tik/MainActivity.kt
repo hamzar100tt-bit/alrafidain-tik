@@ -3060,15 +3060,15 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        ProfileStat(stats?.following ?: 0, "أتابعه", Modifier.clickable { peopleType = "following"; peopleLoading = true; scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), false) }; peopleLoading = false } })
-                        ProfileStat(if (isDesignatedAgentAccount) 10_000_000 else (stats?.followers ?: 0), "متابعين", Modifier.clickable {
+                        ProfileStat((stats?.following ?: 0).toString(), "أتابعه", Modifier.clickable { peopleType = "following"; peopleLoading = true; scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), false) }; peopleLoading = false } })
+                        ProfileStat(if (isDesignatedAgentAccount) "10 مليون" else (stats?.followers ?: 0).toString(), "متابعين", Modifier.clickable {
                             peopleType = "followers"
                             if (!isDesignatedAgentAccount) {
                                 peopleLoading = true
                                 scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), true) }; peopleLoading = false }
                             }
                         })
-                        ProfileStat(if (isDesignatedAgentAccount) 100_000_000 else (stats?.likes ?: 0), "تسجيلات الإعجاب")
+                        ProfileStat(if (isDesignatedAgentAccount) "100 مليون" else (stats?.likes ?: 0).toString(), "تسجيلات الإعجاب")
                     }
                     if (isDesignatedAgentAccount) {
                         Text("أرقام عرض افتراضية — المتابعون شخصيات بوت", color = Color(0xFF8A6B20), fontSize = 10.sp,
@@ -3339,7 +3339,7 @@ private fun VideoPostThumbnail(
 }
 
 @Composable
-private fun ProfileStat(value: Int, label: String, modifier: Modifier = Modifier) {
+private fun ProfileStat(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value.toString(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
         Text(label, fontSize = 11.sp, color = Muted, maxLines = 1)
