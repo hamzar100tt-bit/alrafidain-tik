@@ -957,13 +957,27 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                         modifier = Modifier.size(13.dp)
                     )
                 }
-                Column(Modifier.weight(1f).padding(start = 8.dp), horizontalAlignment = Alignment.End) {
-                    Text(host?.ownerName ?: "صاحب البث", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+                Column(
+                    Modifier.weight(1f).padding(start = 8.dp)
+                        .clickable(enabled = !host?.ownerId.isNullOrBlank()) { selectedChatUserId = host?.ownerId },
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(host?.ownerName ?: "صاحب البث", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+                        if (host?.ownerId == DESIGNATED_OWNER_PROFILE_ID) {
+                            Icon(Icons.Default.Verified, contentDescription = "حساب موثق", tint = Color(0xFF168BFA),
+                                modifier = Modifier.padding(start = 4.dp).size(16.dp))
+                        }
+                    }
                     Text("ID: ${host?.ownerId?.take(12) ?: "—"}", color = Color.White.copy(alpha = .8f), fontSize = 9.sp, maxLines = 1)
                     Text(if (connected) "● بث مباشر" else status, color = Color.White.copy(alpha = .9f), fontSize = 9.sp)
                 }
                 Spacer(Modifier.width(7.dp))
-                Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF244F7D)), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF244F7D))
+                        .clickable(enabled = !host?.ownerId.isNullOrBlank()) { selectedChatUserId = host?.ownerId },
+                    contentAlignment = Alignment.Center
+                ) {
                     val avatar = host?.ownerAvatar
                     if (!avatar.isNullOrBlank()) AsyncImage(model = avatar, contentDescription = "صورة صاحب البث", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     else Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(23.dp))
@@ -1576,6 +1590,8 @@ private fun VideoLiveRoomScreen(
     var giftOwnerName by remember(roomName) { mutableStateOf("صاحب البث") }
     var broadcastOwnerName by remember(roomName) { mutableStateOf(if (isHost) "حسابك" else "صاحب البث") }
     var broadcastOwnerAvatar by remember(roomName) { mutableStateOf<String?>(null) }
+    var broadcastOwnerId by remember(roomName) { mutableStateOf<String?>(repository.currentUserId().takeIf { isHost }) }
+    var selectedBroadcastProfileId by remember(roomName) { mutableStateOf<String?>(null) }
     var showReportDialog by remember(roomName) { mutableStateOf(false) }
     LaunchedEffect(roomName, connected, chatRefreshKey, showChat) {
         if (connected && showChat) {
@@ -1661,6 +1677,7 @@ private fun VideoLiveRoomScreen(
                     }
                 }
             }.onSuccess { profile ->
+                broadcastOwnerId = profile.id
                 broadcastOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "مستخدم" } }
                 broadcastOwnerAvatar = profile.avatarUrl
             }
@@ -1747,7 +1764,13 @@ private fun VideoLiveRoomScreen(
                     Icon(Icons.Default.ArrowBack, "مغادرة البث", tint = Color.White)
                 }
             }
-            Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF484848)), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF484848))
+                    .clickable(enabled = !broadcastOwnerId.isNullOrBlank()) {
+                        selectedBroadcastProfileId = broadcastOwnerId
+                    },
+                contentAlignment = Alignment.Center
+            ) {
                 if (!broadcastOwnerAvatar.isNullOrBlank()) {
                     AsyncImage(
                         model = broadcastOwnerAvatar,
@@ -1759,8 +1782,19 @@ private fun VideoLiveRoomScreen(
                     Icon(Icons.Default.Person, null, tint = Color.White)
                 }
             }
-            Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                Text(broadcastOwnerName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Column(
+                Modifier.weight(1f).padding(start = 8.dp)
+                    .clickable(enabled = !broadcastOwnerId.isNullOrBlank()) {
+                        selectedBroadcastProfileId = broadcastOwnerId
+                    }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(broadcastOwnerName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    if (broadcastOwnerId == DESIGNATED_OWNER_PROFILE_ID) {
+                        Icon(Icons.Default.Verified, contentDescription = "حساب موثق", tint = Color(0xFF168BFA),
+                            modifier = Modifier.padding(start = 4.dp).size(16.dp))
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (isHost) "أنت تبث الآن" else "بث مباشر", color = Color(0xFFFFB6C4), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                     Text("  •  ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}", color = Color.White.copy(alpha = .88f), fontSize = 10.sp)
@@ -2008,12 +2042,26 @@ private fun VideoLiveRoomScreen(
                                 .background(Color(0x770A0A0F))
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Text(item.displayName, color = Color(0xFFFFD2A5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.clickable(enabled = item.userId.isNotBlank()) {
+                                    selectedBroadcastProfileId = item.userId
+                                }
+                            ) {
+                                Text(item.displayName, color = Color(0xFFFFD2A5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                if (item.userId == DESIGNATED_OWNER_PROFILE_ID) {
+                                    Icon(Icons.Default.Verified, contentDescription = "حساب موثق",
+                                        tint = Color(0xFF168BFA), modifier = Modifier.padding(start = 3.dp).size(13.dp))
+                                }
+                            }
                             Text(item.text, color = Color.White, fontSize = 12.sp, maxLines = 2,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(6.dp))
-                        Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF302A3A))) {
+                        Box(
+                            Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF302A3A))
+                                .clickable(enabled = item.userId.isNotBlank()) { selectedBroadcastProfileId = item.userId }
+                        ) {
                             if (!item.avatarUrl.isNullOrBlank()) {
                                 AsyncImage(model = item.avatarUrl, contentDescription = item.displayName,
                                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -2134,6 +2182,18 @@ private fun VideoLiveRoomScreen(
             }
         }
     }
+    selectedBroadcastProfileId?.let { profileId ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { selectedBroadcastProfileId = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            PublicCommentProfileScreen(
+                repository = repository,
+                userId = profileId,
+                onBack = { selectedBroadcastProfileId = null }
+            )
+        }
+    }
 }
 
 @Composable
@@ -2211,7 +2271,7 @@ private fun PublicCommentProfileScreen(repository: SupabaseRepository, userId: S
                 }
                 Text("@${profile?.username.orEmpty()}", color = Muted, fontSize = 14.sp,
                     modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                if (profile?.username?.trim()?.trimStart('@')?.equals("hamza", ignoreCase = true) == true) {
+                if (userId == DESIGNATED_OWNER_PROFILE_ID) {
                     Text("LV.100  •  وكيل شحن", color = Color(0xFF8A5AE8), fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
                 }
