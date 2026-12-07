@@ -188,7 +188,7 @@ private fun LiveGiftArtwork(giftKey: String, fallbackEmoji: String, size: Int, m
     }
     if (bitmap != null) {
         Image(
-            bitmap = bitmap,
+            bitmap = bitmap.asImageBitmap(),
             contentDescription = fallbackEmoji,
             modifier = modifier.size(size.dp),
             contentScale = ContentScale.Fit
