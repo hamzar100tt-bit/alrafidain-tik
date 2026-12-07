@@ -1448,12 +1448,12 @@ private fun VideoLiveRoomScreen(
                                 delay(150)
                             }
                             localVideoTrack = publishedTrack
-                            (localVideoTrack as? LocalVideoTrack)?.let { track ->
-                                val processor = LiveYuvFilterProcessor().also { it.look = selectedLiveLook }
-                                track.restartTrack(options = track.options, videoProcessor = processor)
-                                liveFilterProcessor = processor
-                            } ?: run {
-                                connectionError = "الكاميرا اشتغلت لكن مسار الفيديو لم يظهر. أعد تشغيل الكاميرا."
+                            if (localVideoTrack == null) {
+                                connectionError = "ما وصل مسار الكاميرا بعد. اضغط زر الكاميرا لإعادة المحاولة."
+                            } else {
+                                // Keep LiveKit's native camera capture pipeline intact for a reliable preview.
+                                liveFilterProcessor = null
+                                connectionError = null
                             }
                             CameraCrashDiagnostics.complete(context, "startup_camera_enable")
                         }
@@ -1477,13 +1477,13 @@ private fun VideoLiveRoomScreen(
                                     delay(150)
                                 }
                                 localVideoTrack = publishedTrack
-                                (localVideoTrack as? LocalVideoTrack)?.let { track ->
-                                    val processor = LiveYuvFilterProcessor().also { it.look = selectedLiveLook }
-                                    track.restartTrack(options = track.options, videoProcessor = processor)
-                                    liveFilterProcessor = processor
-                                } ?: run {
-                                    connectionError = "الكاميرا اشتغلت لكن مسار الفيديو لم يظهر. أعد تشغيل الكاميرا."
-                                }
+                            if (localVideoTrack == null) {
+                                connectionError = "ما وصل مسار الكاميرا بعد. اضغط زر الكاميرا لإعادة المحاولة."
+                            } else {
+                                // Keep LiveKit's native camera capture pipeline intact for a reliable preview.
+                                liveFilterProcessor = null
+                                connectionError = null
+                            }
                                 CameraCrashDiagnostics.complete(context, "manual_camera_enable")
                             } else {
                                 localVideoTrack = null
@@ -1916,6 +1916,7 @@ private fun VideoLiveRoomScreen(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 .padding(start = 10.dp, end = 76.dp, bottom = 8.dp)
                 .navigationBarsPadding()
+                .imePadding()
                 .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x55000000))))
                 .padding(horizontal = 3.dp, vertical = 7.dp)
@@ -1946,6 +1947,26 @@ private fun VideoLiveRoomScreen(
                     value = message, onValueChange = { message = it },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                        onSend = {
+                            val textToSend = message.trim()
+                            if (textToSend.isNotBlank() && !sendingChat) {
+                                message = ""
+                                chatItems = chatItems + LiveChatMessage("local", textToSend, "أنت", null)
+                                scope.launch {
+                                    sendingChat = true
+                                    try {
+                                        withContext(Dispatchers.IO) { repository.sendLiveChatMessage(roomName, textToSend) }
+                                        chatError = null
+                                        chatRefreshKey++
+                                    } catch (e: Exception) {
+                                        chatError = e.message ?: "تعذر إرسال التعليق"
+                                    } finally { sendingChat = false }
+                                }
+                            }
+                        }
+                    ),
                     placeholder = { Text("أضف تعليقاً...") },
                     shape = RoundedCornerShape(24.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -1960,25 +1981,19 @@ private fun VideoLiveRoomScreen(
                 IconButton(
                     enabled = message.isNotBlank() && !sendingChat,
                     onClick = {
-                        val text = message.trim()
-                        scope.launch {
-                            sendingChat = true
-                            try {
-                                withContext(Dispatchers.IO) { repository.sendLiveChatMessage(roomName, text) }
-                                message = ""
-                                chatItems = chatItems + LiveChatMessage("", text, "أنت", null)
-                                chatError = null
-                                // Refresh server history separately so a slow profile lookup doesn't block the composer.
-                                scope.launch {
-                                    runCatching {
-                                        withContext(Dispatchers.IO) {
-                                            repository.loadLiveChatMessages(roomName).map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl) }
-                                        }
-                                    }.onSuccess { chatItems = it }
-                                      .onFailure { chatError = it.message ?: "تم إرسال التعليق لكن تعذر تحديث القائمة" }
-                                }
-                            } catch (e: Exception) { chatError = e.message ?: "تعذر إرسال التعليق" }
-                            finally { sendingChat = false }
+                        val textToSend = message.trim()
+                        if (textToSend.isNotBlank()) {
+                            message = ""
+                            chatItems = chatItems + LiveChatMessage("local", textToSend, "أنت", null)
+                            scope.launch {
+                                sendingChat = true
+                                try {
+                                    withContext(Dispatchers.IO) { repository.sendLiveChatMessage(roomName, textToSend) }
+                                    chatError = null
+                                    chatRefreshKey++
+                                } catch (e: Exception) { chatError = e.message ?: "تعذر إرسال التعليق" }
+                                finally { sendingChat = false }
+                            }
                         }
                     },
                     modifier = Modifier.padding(start = 5.dp).size(44.dp).background(Brand, CircleShape)
