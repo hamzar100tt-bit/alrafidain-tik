@@ -1566,16 +1566,21 @@ private fun LiveGiftCelebrationOverlay(
     val isEpic = gift.unitCost * gift.quantity >= 1000
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (isLion) {
-            // Split-screen lion celebration: lion on the left, live recipient video on the right.
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            // Horizontal split: the lion animation occupies the upper half,
+            // while the broadcaster remains visible in the lower half.
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().background(Color.Black),
+                    Modifier.weight(1f).fillMaxWidth().background(Color.Black),
                     contentAlignment = Alignment.Center
                 ) {
                     LionGiftVideo(modifier = Modifier.fillMaxSize())
                 }
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().background(Color.Black),
+                    Modifier.fillMaxWidth().height(2.dp)
+                        .background(Color.White.copy(alpha = 0.72f))
+                )
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().background(Color.Black),
                     contentAlignment = Alignment.Center
                 ) {
                     LiveKitRemoteVideo(
@@ -1586,10 +1591,6 @@ private fun LiveGiftCelebrationOverlay(
                     )
                 }
             }
-            Box(
-                Modifier.align(Alignment.Center).width(2.dp).fillMaxHeight(0.82f)
-                    .background(Color.White.copy(alpha = 0.78f))
-            )
         } else {
             LiveGiftArtwork(
                 giftKey = gift.giftKey,
@@ -1760,11 +1761,8 @@ private fun LiveGiftStatChip(
     }
 }
 
-private fun formatLiveGiftValue(value: Long): String = when {
-    value >= 1_000_000L -> String.format(java.util.Locale.US, "%.1fM", value / 1_000_000.0)
-    value >= 1_000L -> String.format(java.util.Locale.US, "%.1fK", value / 1_000.0)
-    else -> value.toString()
-}
+private fun formatLiveGiftValue(value: Long): String =
+    java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(value.coerceAtLeast(0L))
 
 private fun playLiveGiftSound(context: android.content.Context, giftKey: String, totalDiamonds: Int) {
     runCatching {
@@ -1929,6 +1927,7 @@ private fun VideoLiveRoomScreen(
     var chatRefreshKey by remember(roomName) { mutableStateOf(0) }
     var showMenu by remember(roomName) { mutableStateOf(false) }
     var showViewersDialog by remember(roomName) { mutableStateOf(false) }
+    var showRoomDetailsDialog by remember(roomName) { mutableStateOf(false) }
     var showGiftsDialog by remember(roomName) { mutableStateOf(false) }
     var giftReceiverId by remember(roomName) { mutableStateOf<String?>(null) }
     var isFollowingHost by remember(roomName) { mutableStateOf(false) }
@@ -2027,6 +2026,25 @@ private fun VideoLiveRoomScreen(
             dismissButton = { TextButton(onClick = { showEndBroadcastDialog = false }) { Text("إلغاء") } }
         )
     }
+    if (showRoomDetailsDialog) {
+        AlertDialog(
+            onDismissRequest = { showRoomDetailsDialog = false },
+            title = { Text("تفاصيل البث") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("صاحب البث: $broadcastOwnerName")
+                    Text("مدة البث: ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}")
+                    Text("💎 مجموع الدعم: ${formatLiveGiftValue(liveGiftRoomStats.totalDiamonds)}")
+                    Text("🎁 عدد الهدايا: ${liveGiftRoomStats.giftUnits}")
+                    Text("👥 عدد الداعمين: ${liveGiftRoomStats.supporterCount}")
+                    Text("⭐ ${if (isHost) "الماسات المستلمة" else "الماسات التي دعمت بها"}: ${formatLiveGiftValue(if (isHost) liveGiftRoomStats.myReceivedDiamonds else liveGiftRoomStats.mySentDiamonds)}")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRoomDetailsDialog = false }) { Text("إغلاق") }
+            }
+        )
+    }
     if (showViewersDialog) {
         val participantIds = liveRoom.remoteParticipants.values.mapNotNull { it.identity?.value }.distinct()
         AlertDialog(
@@ -2084,6 +2102,8 @@ private fun VideoLiveRoomScreen(
                 broadcastOwnerId = profile.id
                 broadcastOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "مستخدم" } }
                 broadcastOwnerAvatar = profile.avatarUrl
+                giftReceiverId = profile.id
+                giftOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "صاحب البث" } }
             }
         }
     }
@@ -2439,11 +2459,11 @@ private fun VideoLiveRoomScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x8821162B))
-                    .clickable { showMenu = true }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    .clickable { showRoomDetailsDialog = true }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
                     Text("تفاصيل البث", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x882F1458))
-                    .clickable { showGiftsDialog = true }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    .clickable { openLiveGiftShop() }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
                     Text("🎁 الهدايا", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x8821162B))
