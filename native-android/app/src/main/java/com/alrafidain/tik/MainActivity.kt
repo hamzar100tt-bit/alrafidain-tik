@@ -1565,6 +1565,8 @@ private fun VideoLiveRoomScreen(
     var showViewersDialog by remember(roomName) { mutableStateOf(false) }
     var showGiftsDialog by remember(roomName) { mutableStateOf(false) }
     var giftReceiverId by remember(roomName) { mutableStateOf<String?>(null) }
+    var isFollowingHost by remember(roomName) { mutableStateOf(false) }
+    var followHostBusy by remember(roomName) { mutableStateOf(false) }
     var giftSending by remember(roomName) { mutableStateOf(false) }
     var giftMessage by remember(roomName) { mutableStateOf<String?>(null) }
     var giftOwnerName by remember(roomName) { mutableStateOf("صاحب البث") }
@@ -1628,6 +1630,17 @@ private fun VideoLiveRoomScreen(
                 giftReceiverId = room?.ownerId?.takeIf { it.isNotBlank() }
                 giftOwnerName = room?.ownerName?.ifBlank { "صاحب البث" } ?: "صاحب البث"
             }.onFailure { giftMessage = it.message ?: "تعذر تحميل بيانات صاحب البث" }
+        }
+    }
+    LaunchedEffect(giftReceiverId, connected) {
+        val ownerId = giftReceiverId
+        val myId = repository.currentUserId()
+        if (connected && !ownerId.isNullOrBlank() && ownerId != myId) {
+            isFollowingHost = withContext(Dispatchers.IO) {
+                runCatching { repository.isFollowing(ownerId) }.getOrDefault(false)
+            }
+        } else {
+            isFollowingHost = false
         }
     }
     LaunchedEffect(roomName, connected, isHost) {
@@ -1749,6 +1762,29 @@ private fun VideoLiveRoomScreen(
                     Text("  •  ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}", color = Color.White.copy(alpha = .88f), fontSize = 10.sp)
                 }
             }
+            if (!isHost && !giftReceiverId.isNullOrBlank() && giftReceiverId != repository.currentUserId()) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(20.dp))
+                        .background(if (isFollowingHost) Color(0x553FFFFFF) else Brand)
+                        .clickable(enabled = !followHostBusy) {
+                            val ownerId = giftReceiverId
+                            if (!ownerId.isNullOrBlank()) {
+                                followHostBusy = true
+                                scope.launch {
+                                    try {
+                                        isFollowingHost = withContext(Dispatchers.IO) { repository.toggleFollow(ownerId) }
+                                    } catch (e: Exception) {
+                                        connectionError = e.message ?: "تعذر متابعة المضيف"
+                                    } finally { followHostBusy = false }
+                                }
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Text(if (followHostBusy) "..." else if (isFollowingHost) "متابَع ✓" else "+ متابعة",
+                        color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x66000000)).padding(horizontal = 8.dp, vertical = 5.dp)) {
                 Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
                 Text("  ${liveRoom.remoteParticipants.size + if (isHost) 1 else 0}", color = Color.White, fontSize = 11.sp)
@@ -1807,26 +1843,45 @@ private fun VideoLiveRoomScreen(
             }
         }
 
-        Row(
-            Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 96.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        if (isHost) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clip(RoundedCornerShape(7.dp))
-                    .background(Color(0xCCF12D52)).padding(horizontal = 9.dp, vertical = 5.dp)
+                Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 96.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.size(6.dp).background(Color.White, CircleShape))
-                Text("  LIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-            }
-            if (isHost) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clip(RoundedCornerShape(7.dp))
+                        .background(Color(0xCCF12D52)).padding(horizontal = 9.dp, vertical = 5.dp)
+                ) {
+                    Box(Modifier.size(6.dp).background(Color.White, CircleShape))
+                    Text("  LIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                }
                 Text("أدوات المضيف", color = Color.White, fontSize = 10.sp,
                     modifier = Modifier.clip(RoundedCornerShape(7.dp)).background(Color(0x77000000)).padding(horizontal = 9.dp, vertical = 5.dp))
             }
+        } else {
+            Row(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(top = 82.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x8821162B))
+                    .clickable { menuOpen = true }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    Text("تفاصيل البث", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x882F1458))
+                    .clickable { showGiftsDialog = true }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    Text("🎁 الهدايا", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x8821162B))
+                    .clickable { showViewersDialog = true }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    Text("👥 المشاهدون", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
 
-        Column(
+        if (isHost) Column(
             Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, top = 45.dp, bottom = 105.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -1923,11 +1978,11 @@ private fun VideoLiveRoomScreen(
 
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                .padding(start = 10.dp, end = 76.dp, bottom = 8.dp)
+                .padding(start = 10.dp, end = if (isHost) 76.dp else 10.dp, bottom = 8.dp)
                 .navigationBarsPadding()
                 .imePadding()
                 .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x55000000))))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x66000000))))
                 .padding(horizontal = 3.dp, vertical = 7.dp)
         ) {
             if (connectionError != null) {
@@ -1936,21 +1991,63 @@ private fun VideoLiveRoomScreen(
                         .background(Color(0x88000000)).padding(7.dp))
             }
             if (showChat) {
-                chatItems.takeLast(5).forEach { item ->
+                chatItems.takeLast(if (isHost) 5 else 4).forEach { item ->
                     Row(
-                        Modifier.padding(top = 5.dp).clip(RoundedCornerShape(16.dp))
-                            .background(Color(0x66000000)).padding(horizontal = 9.dp, vertical = 6.dp),
+                        Modifier.fillMaxWidth().padding(top = 5.dp),
+                        horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(item.displayName, color = Color(0xFFFFD2A5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text(": ${item.text}", color = Color.White, fontSize = 12.sp, maxLines = 2,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = 4.dp).weight(1f))
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            modifier = Modifier.widthIn(max = 250.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(Color(0x770A0A0F))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(item.displayName, color = Color(0xFFFFD2A5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(item.text, color = Color.White, fontSize = 12.sp, maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF302A3A))) {
+                            if (!item.avatarUrl.isNullOrBlank()) {
+                                AsyncImage(model = item.avatarUrl, contentDescription = item.displayName,
+                                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            } else {
+                                Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.align(Alignment.Center))
+                            }
+                        }
                     }
                 }
                 chatError?.let { Text(it, color = Color(0xFFFFA8B8), fontSize = 10.sp) }
             }
-            Spacer(Modifier.height(8.dp))
+            if (!isHost) {
+                Row(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "شاهد بث $roomName على الرافدين تيك")
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(shareIntent, "مشاركة البث")) }
+                    }, modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
+                        Icon(Icons.Default.Share, "مشاركة البث", tint = Color.White)
+                    }
+                    IconButton(onClick = { showGiftsDialog = true },
+                        modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
+                        Icon(Icons.Default.CardGiftcard, "إرسال هدية", tint = Color(0xFFFFB1CF))
+                    }
+                    IconButton(enabled = !giftSending && giftReceiverId != null,
+                        onClick = { sendLiveGiftFromDialog("rose", "تم إرسال الوردة 🌹") },
+                        modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
+                        Text("🌹", fontSize = 22.sp)
+                    }
+                    IconButton(onClick = { showViewersDialog = true },
+                        modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
+                        Icon(Icons.Default.Groups, "المشاهدون", tint = Color.White)
+                    }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = message, onValueChange = { message = it },
@@ -1976,7 +2073,7 @@ private fun VideoLiveRoomScreen(
                             }
                         }
                     ),
-                    placeholder = { Text("أضف تعليقاً...") },
+                    placeholder = { Text(if (isHost) "أضف تعليقاً..." else "اكتب تعليقاً...") },
                     shape = RoundedCornerShape(24.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White, unfocusedTextColor = Color.White,
@@ -2005,7 +2102,7 @@ private fun VideoLiveRoomScreen(
                             }
                         }
                     },
-                    modifier = Modifier.padding(start = 5.dp).size(44.dp).background(Brand, CircleShape)
+                    modifier = Modifier.padding(start = 5.dp).size(42.dp).background(Brand, CircleShape)
                 ) { Icon(Icons.Default.Send, "إرسال التعليق", tint = Color.White) }
             }
         }
