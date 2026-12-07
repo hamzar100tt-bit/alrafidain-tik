@@ -14,7 +14,12 @@ import java.util.UUID
 data class TikVideo(val id: String, val caption: String, val videoUrl: String, val userId: String, val creatorName: String = "", val creatorAvatar: String? = null, val mediaType: String = "video", val visibility: String = "public", val creatorUsername: String = "")
 data class TikComment(val body: String, val displayName: String, val username: String, val avatarUrl: String?, val userId: String = "")
 data class TikProfileStats(val posts: List<TikVideo>, val following: Int, val followers: Int, val likes: Int)
-data class TikNotification(val id: String, val actorName: String, val actorUsername: String, val kind: String, val createdAt: String, val videoId: String?)
+data class TikNotification(
+    val id: String, val actorName: String, val actorUsername: String,
+    val kind: String, val createdAt: String, val videoId: String?,
+    val title: String = "", val body: String = "",
+    val coinAmount: Long = 0L, val amountIqd: Long = 0L
+)
 
 data class LiveChatItem(val id: String, val userId: String, val body: String, val displayName: String, val avatarUrl: String?, val createdAt: String)
 
@@ -224,12 +229,21 @@ class SupabaseRepository(private val context: Context) {
         }.filter { it.coinCost in 1..10000 }
     }
 
+    private fun loadMyPrivateAccountData(): JSONObject {
+        if (currentUserId().isNullOrBlank()) throw IOException("سجّل الدخول أولاً")
+        val request = authedRequest("$base/rest/v1/rpc/get_my_private_profile_data")
+            .addHeader("Content-Type", "application/json")
+            .post("{}".toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحميل بيانات محفظتك: $body")
+            return JSONObject(body)
+        }
+    }
+
     fun loadWalletDiamondBalance(): Long {
-        val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
-        val rows = fetchAuthedRows("profiles?id=eq.$userId&select=coin_balance,earned_diamond_balance&limit=1")
-        if (rows.length() == 0) return 0L
-        val row = rows.getJSONObject(0)
-        return row.optLong("coin_balance", 0L) + row.optLong("earned_diamond_balance", 0L)
+        val data = loadMyPrivateAccountData()
+        return data.optLong("coin_balance", 0L) + data.optLong("earned_diamond_balance", 0L)
     }
 
     fun loadLiveGiftEvents(roomKey: String, since: String): List<LiveGiftEvent> {
@@ -466,13 +480,18 @@ class SupabaseRepository(private val context: Context) {
 
     fun loadProfile(): JSONObject {
         val userId = currentUserId() ?: throw IOException("تعذر تحديد الحساب")
-        val request = authedRequest("$base/rest/v1/profiles?id=eq.$userId&select=username,display_name,bio,avatar_url,public_id,support_points,level_points,account_level,received_support_points,creator_level")
+        val request = authedRequest("$base/rest/v1/profiles?id=eq.$userId&select=username,display_name,bio,avatar_url,public_id,account_level,creator_level")
             .get().build()
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw IOException("تعذر تحميل الملف الشخصي")
             val rows = JSONArray(body)
-            return if (rows.length() > 0) rows.getJSONObject(0) else JSONObject()
+            if (rows.length() == 0) return JSONObject()
+            val profile = rows.getJSONObject(0)
+            val privateData = loadMyPrivateAccountData()
+            listOf("coin_balance", "earned_diamond_balance", "support_points", "received_support_points")
+                .forEach { key -> profile.put(key, privateData.optLong(key, 0L)) }
+            return profile
         }
     }
 
@@ -903,15 +922,22 @@ class SupabaseRepository(private val context: Context) {
 
     fun loadNotifications(): List<TikNotification> {
         val me = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
-        val rows = fetchAuthedRows("notifications?recipient_id=eq.$me&select=id,actor_id,kind,created_at,video_id,profiles!notifications_actor_id_fkey(display_name,username)&order=created_at.desc&limit=100")
+        val rows = fetchAuthedRows("notifications?recipient_id=eq.$me&select=id,actor_id,kind,title,body,coin_amount,amount_iqd,created_at,video_id,profiles!notifications_actor_id_fkey(display_name,username)&order=created_at.desc&limit=100")
         return (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
             val actor = row.optJSONObject("profiles")
-            TikNotification(row.optString("id"),
-                actor?.optString("display_name")?.takeIf { it.isNotBlank() } ?: "مستخدم",
-                actor?.optString("username").orEmpty(),
-                row.optString("kind"), row.optString("created_at"),
-                row.optString("video_id").takeIf { it.isNotBlank() })
+            TikNotification(
+                id = row.optString("id"),
+                actorName = actor?.optString("display_name")?.takeIf { it.isNotBlank() } ?: "إدارة الرافدين",
+                actorUsername = actor?.optString("username").orEmpty(),
+                kind = row.optString("kind"),
+                createdAt = row.optString("created_at"),
+                videoId = row.optString("video_id").takeIf { it.isNotBlank() },
+                title = row.optString("title"),
+                body = row.optString("body"),
+                coinAmount = row.optLong("coin_amount", 0L),
+                amountIqd = row.optLong("amount_iqd", 0L)
+            )
         }
     }
 
@@ -956,8 +982,11 @@ class SupabaseRepository(private val context: Context) {
 
     fun sendMessage(otherUserId: String, body: String) {
         val me = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
-        if (body.isBlank()) return
-        val payload = JSONObject().put("sender_id", me).put("receiver_id", otherUserId).put("body", body.trim())
+        val clean = body.trim()
+        if (otherUserId.isBlank() || otherUserId == me) throw IOException("ما تكدر تراسل هذا الحساب")
+        if (clean.isBlank()) return
+        if (clean.length > 2000) throw IOException("الرسالة أطول من الحد المسموح (2000 حرف)")
+        val payload = JSONObject().put("sender_id", me).put("receiver_id", otherUserId).put("body", clean)
         val request = authedRequest("$base/rest/v1/messages")
             .addHeader("Content-Type", "application/json").addHeader("Prefer", "return=minimal")
             .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
