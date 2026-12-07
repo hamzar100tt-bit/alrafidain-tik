@@ -1505,17 +1505,6 @@ private fun LiveGiftCelebrationOverlay(gift: LiveGiftEvent) {
 }
 
 private fun playLiveGiftSound(context: android.content.Context, giftKey: String, totalDiamonds: Int) {
-    val shouldRoar = giftKey in setOf("lion", "golden_lion", "tiger")
-    val soundId = if (shouldRoar) context.resources.getIdentifier("gift_roar", "raw", context.packageName) else 0
-    if (soundId != 0) {
-        runCatching {
-            android.media.MediaPlayer.create(context.applicationContext, soundId)?.apply {
-                setOnCompletionListener { player -> player.release() }
-                start()
-            }
-        }
-        return
-    }
     runCatching {
         val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 72)
         val duration = if (totalDiamonds >= 1000) 340 else 150
