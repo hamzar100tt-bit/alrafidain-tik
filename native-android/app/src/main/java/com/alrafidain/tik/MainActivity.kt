@@ -4824,6 +4824,7 @@ private fun NotificationsScreen(repository: SupabaseRepository, onBack: () -> Un
         }
     }
 }
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DiscoverScreen(repository: SupabaseRepository, onOpenMessage: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
