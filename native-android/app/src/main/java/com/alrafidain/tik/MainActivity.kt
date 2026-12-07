@@ -97,6 +97,7 @@ private data class LiveGiftFlash(
     val senderName: String,
     val senderAvatar: String?,
     val giftName: String,
+    val giftKey: String,
     val giftEmoji: String,
     val quantity: Int,
     val diamondCost: Int
@@ -787,6 +788,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                                 senderName = payload.optString("sender_name").ifBlank { "مستخدم الرافدين" },
                                 senderAvatar = payload.optString("sender_avatar").takeIf { it.isNotBlank() },
                                 giftName = payload.optString("gift_name").ifBlank { "هدية" },
+                                giftKey = payload.optString("gift_key"),
                                 giftEmoji = payload.optString("gift_emoji").ifBlank { "🎁" },
                                 quantity = payload.optInt("quantity", 1).coerceIn(1, 20),
                                 diamondCost = payload.optInt("diamond_cost", 0).coerceAtLeast(0)
@@ -1362,6 +1364,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                                         senderName = sender?.displayName?.takeIf { it.isNotBlank() } ?: sender?.username?.takeIf { it.isNotBlank() } ?: "مستخدم الرافدين",
                                         senderAvatar = sender?.avatarUrl,
                                         giftName = gift.name,
+                                        giftKey = gift.key,
                                         giftEmoji = gift.emoji,
                                         quantity = giftQuantity,
                                         diamondCost = totalCost
@@ -1373,6 +1376,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                                         .put("sender_name", flash.senderName)
                                         .put("sender_avatar", flash.senderAvatar ?: "")
                                         .put("gift_name", flash.giftName)
+                                        .put("gift_key", flash.giftKey)
                                         .put("gift_emoji", flash.giftEmoji)
                                         .put("quantity", flash.quantity)
                                         .put("diamond_cost", flash.diamondCost)
@@ -3281,11 +3285,26 @@ private fun GiftCelebrationOverlay(gift: LiveGiftFlash) {
                     Modifier.size(if (major) 225.dp else 150.dp).border(2.dp, Color.White.copy(alpha = .25f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        gift.giftEmoji,
-                        fontSize = if (major) 135.sp else 92.sp,
-                        modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation)
-                    )
+                    val artwork = when (gift.giftKey) {
+                        "rose" -> R.drawable.gift_rose
+                        "lion", "golden_lion" -> R.drawable.gift_lion
+                        else -> 0
+                    }
+                    if (artwork != 0) {
+                        AsyncImage(
+                            model = artwork,
+                            contentDescription = gift.giftName,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(if (major) 220.dp else 145.dp)
+                                .graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation)
+                        )
+                    } else {
+                        Text(
+                            gift.giftEmoji,
+                            fontSize = if (major) 135.sp else 92.sp,
+                            modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation)
+                        )
+                    }
                 }
             }
             Text("✦  ${gift.giftName}  ✦", color = Color(0xFFFFE4A4), fontSize = if (major) 25.sp else 19.sp, fontWeight = FontWeight.Black)
