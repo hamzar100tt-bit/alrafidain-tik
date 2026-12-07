@@ -1981,7 +1981,7 @@ private fun VideoLiveRoomScreen(
                 Button(
                     enabled = !giftSending && !giftCatalogLoading && giftReceiverId != null &&
                         selected != null && total > 0L && total <= giftWalletBalance,
-                    onClick = { sendLiveGiftFromDialog() }
+                    onClick = { sendLiveGiftFromDialog() },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFE62E78),
                         contentColor = Color.White,
