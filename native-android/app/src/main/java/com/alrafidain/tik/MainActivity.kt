@@ -459,6 +459,8 @@ private fun LiveRoomsScreen(
         onCreateVideo = { showCreateVideoRoom = true },
         onCreateAudio = { showCreateAudioRoom = true },
         onOpenRoom = { room ->
+            // Hide the app's bottom navigation as soon as a viewer enters any live room.
+            onRoomExpanded(true)
             if (room.roomType == "video") {
                 openedVideoRoom = room.roomKey
                 openedVideoRoomIsHost = false
