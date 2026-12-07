@@ -2847,8 +2847,17 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
 
 
 @Composable
-private fun RechargePackagesScreen(onBack: () -> Unit, onSelectPackage: () -> Unit) {
+private fun RechargePackagesScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val phone = "9647723756476"
     val packages = listOf(100 to 2000, 1000 to 20000, 2000 to 40000, 3000 to 60000, 4000 to 80000, 5000 to 100000, 6000 to 120000, 7000 to 140000)
+    var paymentMethod by remember { mutableStateOf("ماستر كارد") }
+
+    fun openWhatsApp(message: String) {
+        val url = "https://wa.me/$phone?text=" + android.net.Uri.encode(message)
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+
     Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White) }
@@ -2858,9 +2867,27 @@ private fun RechargePackagesScreen(onBack: () -> Unit, onSelectPackage: () -> Un
             Spacer(Modifier.width(48.dp))
         }
         Text("اختر الباقة المناسبة لحسابك", color = Color.LightGray, fontSize = 17.sp,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), textAlign = TextAlign.Center)
-        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 24.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Center)
+        Text("طرق الدفع المتاحة", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp))
+        val methods = listOf("ماستر كارد", "آسيا سيل", "زين", "كورك")
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            methods.forEach { method ->
+                FilterChip(selected = paymentMethod == method, onClick = { paymentMethod = method },
+                    label = { Text(method, fontSize = 11.sp, maxLines = 1) }, modifier = Modifier.weight(1f))
+            }
+        }
+        Text("رقم التواصل والشحن:", color = Color.LightGray, fontSize = 14.sp,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = TextAlign.Center)
+        Text(
+            "+$phone  •  اضغط للتواصل عبر واتساب",
+            color = Color(0xFF25D366), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth().clickable {
+                openWhatsApp("مرحباً، أريد الاستفسار عن شحن الماسات. طريقة الدفع: $paymentMethod")
+            }.padding(vertical = 5.dp), textAlign = TextAlign.Center
+        )
+        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(packages.size) { index ->
                 val (diamonds, price) = packages[index]
@@ -2873,15 +2900,18 @@ private fun RechargePackagesScreen(onBack: () -> Unit, onSelectPackage: () -> Un
                     }
                     Text("%,d".format(price), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                     Text("دينار عراقي", color = Color.LightGray, fontSize = 15.sp)
-                    TextButton(onClick = onSelectPackage, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF16C76A)),
+                    TextButton(onClick = {
+                        openWhatsApp("مرحباً، أريد شحن باقة $diamonds ماسة بسعر ${"%,d".format(price)} دينار عراقي. طريقة الدفع: $paymentMethod. أرجو إكمال طلب الشحن.")
+                    }, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF16C76A)),
                         modifier = Modifier.background(Color(0xFF062A17), RoundedCornerShape(24.dp))) {
-                        Text("شحن", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("إكمال الشحن", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
     }
 }
+
 
 @Composable
 private fun ProfileScreen(repository: SupabaseRepository, onSignOut: () -> Unit) {
@@ -2911,7 +2941,6 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var peopleLoading by remember { mutableStateOf(false) }
     var selectedPerson by remember { mutableStateOf<String?>(null) }
     var rechargeOpen by remember { mutableStateOf(false) }
-    var rechargeNotice by remember { mutableStateOf(false) }
 
     fun load() {
         scope.launch {
@@ -3147,15 +3176,9 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(Modifier.fillMaxSize(), color = Color.Black) {
-            RechargePackagesScreen(onBack = { rechargeOpen = false }, onSelectPackage = { rechargeNotice = true })
+            RechargePackagesScreen(onBack = { rechargeOpen = false })
         }
     }
-    if (rechargeNotice) AlertDialog(
-        onDismissRequest = { rechargeNotice = false },
-        title = { Text("شحن الماسات") },
-        text = { Text("تم اختيار الباقة. خدمة الدفع والشحن الفعلي سيتم تفعيلها لاحقاً.") },
-        confirmButton = { TextButton(onClick = { rechargeNotice = false }) { Text("حسناً") } }
-    )
     if (settingsOpen) AlertDialog(
         onDismissRequest = { settingsOpen = false },
         title = { Text("الإعدادات والحساب") },
