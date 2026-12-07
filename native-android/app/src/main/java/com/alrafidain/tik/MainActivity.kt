@@ -1854,7 +1854,7 @@ private fun VideoLiveRoomScreen(
                         val freshEvents = events.filter { it.id.isNotBlank() && seenGiftIds.add(it.id) }
                         freshEvents.forEach { event ->
                             giftCelebration = event
-                            delay(2800)
+                            delay(if (event.totalCost >= 1000) 6200 else 2800)
                             if (giftCelebration?.id == event.id) giftCelebration = null
                         }
                     }
