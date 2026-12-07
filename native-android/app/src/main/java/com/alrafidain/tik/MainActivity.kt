@@ -1325,7 +1325,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                                 .background(Color(0xFF242A3C)).padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("\u0024{selectedGift.emoji} \u0024{selectedGift.name}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("${selectedGift.emoji} ${selectedGift.name}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             Spacer(Modifier.weight(1f))
                             IconButton(enabled = giftQuantity > 1 && !giftBusy, onClick = { giftQuantity = (giftQuantity - 1).coerceAtLeast(1) }, modifier = Modifier.size(30.dp)) {
                                 Text("−", color = Color.White, fontSize = 20.sp)
@@ -1401,7 +1401,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                         }
                     }
                     if (selectedGift != null && giftBalance < totalCost) {
-                        Text("رصيدك أقل من قيمة الهدية. تحتاج \u0024{totalCost - giftBalance} ماسة إضافية.", color = Color(0xFFFFA1B3), fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
+                        Text("رصيدك أقل من قيمة الهدية. تحتاج ${totalCost - giftBalance} ماسة إضافية.", color = Color(0xFFFFA1B3), fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
                     } else if (host?.ownerId == repository.currentUserId()) {
                         Text("أنت صاحب البث؛ ما تگدر ترسل هدية لنفسك.", color = Color(0xFFFFA1B3), fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
                     }
@@ -3288,7 +3288,7 @@ private fun GiftCelebrationOverlay(gift: LiveGiftFlash) {
                     )
                 }
             }
-            Text("✦  \u0024{gift.giftName}  ✦", color = Color(0xFFFFE4A4), fontSize = if (major) 25.sp else 19.sp, fontWeight = FontWeight.Black)
+            Text("✦  ${gift.giftName}  ✦", color = Color(0xFFFFE4A4), fontSize = if (major) 25.sp else 19.sp, fontWeight = FontWeight.Black)
             Spacer(Modifier.height(10.dp))
             Row(
                 Modifier.clip(RoundedCornerShape(26.dp))
@@ -3309,11 +3309,11 @@ private fun GiftCelebrationOverlay(gift: LiveGiftFlash) {
                 }
                 Column(Modifier.padding(start = 9.dp).weight(1f)) {
                     Text(gift.senderName, color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp)
-                    Text("أرسل \u0024{gift.giftName}", color = Color(0xFFFFE5B7), fontSize = 12.sp)
+                    Text("أرسل ${gift.giftName}", color = Color(0xFFFFE5B7), fontSize = 12.sp)
                 }
-                Text("×\u0024{gift.quantity}", color = Color(0xFFFFD77C), fontSize = 22.sp, fontWeight = FontWeight.Black)
+                Text("×${gift.quantity}", color = Color(0xFFFFD77C), fontSize = 22.sp, fontWeight = FontWeight.Black)
             }
-            Text("💎 \u0024{gift.diamondCost}", color = Color(0xFFFFE5A7), fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 7.dp))
+            Text("💎 ${gift.diamondCost}", color = Color(0xFFFFE5A7), fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 7.dp))
         }
     }
 }
