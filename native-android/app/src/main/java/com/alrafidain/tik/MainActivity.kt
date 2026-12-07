@@ -1566,19 +1566,8 @@ private fun LiveGiftCelebrationOverlay(
     val isEpic = gift.unitCost * gift.quantity >= 1000
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (isLion) {
-            // Horizontal split: the lion animation occupies the upper half,
-            // while the broadcaster remains visible in the lower half.
+            // Horizontal split: broadcaster stays visible above; lion animation appears below.
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                Box(
-                    Modifier.weight(1f).fillMaxWidth().background(Color.Black),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LionGiftVideo(modifier = Modifier.fillMaxSize())
-                }
-                Box(
-                    Modifier.fillMaxWidth().height(2.dp)
-                        .background(Color.White.copy(alpha = 0.72f))
-                )
                 Box(
                     Modifier.weight(1f).fillMaxWidth().background(Color.Black),
                     contentAlignment = Alignment.Center
@@ -1589,6 +1578,16 @@ private fun LiveGiftCelebrationOverlay(
                         modifier = Modifier.fillMaxSize(),
                         mirror = recipientMirror
                     )
+                }
+                Box(
+                    Modifier.fillMaxWidth().height(2.dp)
+                        .background(Color.White.copy(alpha = 0.72f))
+                )
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().background(Color.Black),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LionGiftVideo(modifier = Modifier.fillMaxSize())
                 }
             }
         } else {
