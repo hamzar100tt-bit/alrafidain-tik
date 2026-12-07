@@ -92,7 +92,7 @@ export function useLiveGifts(roomKey, user, enabled) {
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
         setAnnouncement(current => current?.id === latest.id ? null : current);
-      }, 4600);
+      }, 7000);
     } catch (error) {
       setSendError(error?.message || "تعذر عرض الهدية.");
     }
@@ -291,9 +291,20 @@ export function LiveGiftStage({ gift }) {
         <div className="live-gift-orbit orbit-one"/>
         <div className="live-gift-orbit orbit-two"/>
         <div className="live-gift-art-wrap">
-          {gift.gift_key === "rose" || gift.gift_key === "lion" || gift.gift_key === "golden_lion"
-            ? <img className="live-gift-art-image" src={gift.gift_key === "rose" ? "/gifts/rose.webp" : "/gifts/lion.webp"} alt={gift.gift_name}/>
-            : <span className="live-gift-art" role="img" aria-label={gift.gift_name}>{art}</span>}
+          {gift.gift_key === "lion" || gift.gift_key === "golden_lion"
+            ? <video
+                key={gift.id}
+                className="live-gift-art-image live-gift-cinematic-video"
+                src="/rafidain_lion_gift.mp4"
+                autoPlay
+                playsInline
+                preload="auto"
+                aria-label={gift.gift_name}
+                style={{ width: "min(82vw, 440px)", maxHeight: "48vh", objectFit: "contain", borderRadius: 16 }}
+              />
+            : gift.gift_key === "rose"
+              ? <img className="live-gift-art-image" src="/gifts/rose.webp" alt={gift.gift_name}/>
+              : <span className="live-gift-art" role="img" aria-label={gift.gift_name}>{art}</span>}
           <span className="live-gift-art-spark spark-a">✦</span>
           <span className="live-gift-art-spark spark-b">✧</span>
           <span className="live-gift-art-spark spark-c">✦</span>
