@@ -1497,7 +1497,7 @@ private fun LionGiftVideo(modifier: Modifier = Modifier) {
             PlayerView(ctx).apply {
                 this.player = player
                 useController = false
-                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
             }
