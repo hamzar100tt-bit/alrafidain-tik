@@ -17,6 +17,20 @@ data class TikProfileStats(val posts: List<TikVideo>, val following: Int, val fo
 data class TikNotification(val id: String, val actorName: String, val actorUsername: String, val kind: String, val createdAt: String, val videoId: String?)
 
 data class LiveChatItem(val id: String, val userId: String, val body: String, val displayName: String, val avatarUrl: String?, val createdAt: String)
+data class LiveGiftCatalogItem(val giftKey: String, val displayName: String, val emoji: String, val coinCost: Int)
+data class LiveGiftEvent(
+    val id: String,
+    val senderId: String,
+    val senderName: String,
+    val senderAvatarUrl: String?,
+    val receiverId: String,
+    val giftKey: String,
+    val giftName: String,
+    val emoji: String,
+    val quantity: Int,
+    val totalCost: Int,
+    val createdAt: String
+)
 
 data class LiveKitCredentials(val serverUrl: String, val participantToken: String, val room: String, val role: String)
 
@@ -174,17 +188,66 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
-    fun loadLiveGiftHistory(roomKey: String): List<String> {
-        val rooms = publicRows("live_rooms?room_key=eq.$roomKey&select=id&limit=1")
-        if (rooms.length() == 0) return emptyList()
-        val roomId = rooms.getJSONObject(0).optString("id")
-        val rows = fetchAuthedRows("live_gift_transactions?room_id=eq.$roomId&select=gift_key,quantity,created_at&order=created_at.desc&limit=30")
+    fun loadLiveGiftCatalog(): List<LiveGiftCatalogItem> {
+        val rows = fetchAuthedRows("live_gift_catalog?enabled=eq.true&select=gift_key,display_name,emoji,coin_cost&order=coin_cost.asc")
         return (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
-            val emoji = when (row.optString("gift_key")) {
-                "rose" -> "🌹"; "gift_box" -> "🎁"; "clap" -> "👏"; else -> "🎁"
+            LiveGiftCatalogItem(
+                row.optString("gift_key"),
+                row.optString("display_name").ifBlank { "هدية" },
+                row.optString("emoji").ifBlank { "🎁" },
+                row.optInt("coin_cost", 1).coerceAtLeast(1)
+            )
+        }
+    }
+
+    fun loadRecentLiveGiftEvents(roomKey: String): List<LiveGiftEvent> {
+        val encodedRoom = java.net.URLEncoder.encode(roomKey, "UTF-8")
+        val rooms = publicRows("live_rooms?room_key=eq.$encodedRoom&select=id&limit=1")
+        if (rooms.length() == 0) return emptyList()
+        val roomId = rooms.getJSONObject(0).optString("id")
+        val rows = fetchAuthedRows(
+            "live_gift_transactions?room_id=eq.$roomId&select=id,sender_id,receiver_id,gift_key,quantity,created_at,live_gift_catalog!live_gift_transactions_gift_key_fkey(display_name,emoji,coin_cost)&order=created_at.desc&limit=30"
+        )
+        val senderIds = (0 until rows.length()).map { rows.getJSONObject(it).optString("sender_id") }.distinct()
+        val profiles = loadPublicProfiles(senderIds).associateBy { it.id }
+        return (0 until rows.length()).mapNotNull { i ->
+            val row = rows.getJSONObject(i)
+            val senderId = row.optString("sender_id")
+            if (senderId.isBlank()) return@mapNotNull null
+            val gift = row.optJSONObject("live_gift_catalog")
+            val profile = profiles[senderId]
+            val giftKey = row.optString("gift_key")
+            val fallback = when (giftKey) {
+                "rose" -> "🌹" to "وردة"
+                "gift_box" -> "🎁" to "صندوق هدية"
+                "clap" -> "👏" to "تصفيق"
+                "lion" -> "🦁" to "أسد"
+                "dragon" -> "🐉" to "تنين"
+                "giraffe" -> "🦒" to "زرافة"
+                else -> "🎁" to "هدية"
             }
-            "$emoji × ${row.optInt("quantity", 1)}"
+            val quantity = row.optInt("quantity", 1).coerceAtLeast(1)
+            val unitCost = gift?.optInt("coin_cost", 0) ?: 0
+            LiveGiftEvent(
+                id = row.optString("id"),
+                senderId = senderId,
+                senderName = profile?.displayName?.ifBlank { profile.username } ?: "مستخدم",
+                senderAvatarUrl = profile?.avatarUrl,
+                receiverId = row.optString("receiver_id"),
+                giftKey = giftKey,
+                giftName = gift?.optString("display_name")?.takeIf { it.isNotBlank() } ?: fallback.second,
+                emoji = gift?.optString("emoji")?.takeIf { it.isNotBlank() } ?: fallback.first,
+                quantity = quantity,
+                totalCost = unitCost * quantity,
+                createdAt = row.optString("created_at")
+            )
+        }.reversed()
+    }
+
+    fun loadLiveGiftHistory(roomKey: String): List<String> {
+        return loadRecentLiveGiftEvents(roomKey).asReversed().map { event ->
+            "${event.emoji} ${event.giftName} × ${event.quantity} — ${event.senderName}"
         }
     }
 
