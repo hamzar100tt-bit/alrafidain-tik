@@ -26,7 +26,7 @@ export default function LiveStudio({ user, onClose }) {
   const roomRef = useRef(null);
   const videoRef = useRef(null);
   const audioElementsRef = useRef([]);
-  const giftState = useLiveGifts(roomName.trim(), user, status === "live");
+  const giftState = useLiveGifts(roomName.trim(), user, status === "live", roomRef);
 
   const clearMedia = () => {
     audioElementsRef.current.forEach(element => {
@@ -167,7 +167,7 @@ export default function LiveStudio({ user, onClose }) {
       <button className="modal-close" onClick={onClose}>×</button>
       <h2><Radio size={21}/> البث المباشر</h2>
       {status === "live" ? <>
-        <div className="live-preview" style={{ background: liveBackgrounds.find(item => item.id === selectedBackground)?.value || liveBackgrounds[0].value, minHeight: 260, borderRadius: 18, overflow: "hidden", position: "relative" }}><video ref={videoRef} autoPlay playsInline muted={mode === "host"}/><span className="live-indicator">● مباشر</span><LiveGiftStage gift={giftState.announcement}/></div><LiveGiftsPanel user={user} giftState={giftState}/>
+        <div className="live-preview" style={{ background: liveBackgrounds.find(item => item.id === selectedBackground)?.value || liveBackgrounds[0].value, minHeight: 260, borderRadius: 18, overflow: "hidden", position: "relative" }}><video ref={videoRef} autoPlay playsInline muted={mode === "host"}/><span className="live-indicator">● مباشر</span><LiveGiftStage gift={giftState.announcement}/></div><LiveGiftsPanel user={user} giftState={giftState} roomRef={roomRef}/>
         <div className="live-background-picker" aria-label="اختيار خلفية البث" style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 9, margin: "14px 0" }}>
           {liveBackgrounds.map(item => <button key={item.id} type="button" onClick={() => setSelectedBackground(item.id)} aria-pressed={selectedBackground === item.id} style={{ minHeight: 58, borderRadius: 12, border: selectedBackground === item.id ? "2px solid #ff3157" : "1px solid #555", background: item.value, color: "#fff", fontWeight: 800, boxShadow: selectedBackground === item.id ? "0 0 0 2px #ff315755" : "none" }}>{item.label}{selectedBackground === item.id ? " ✓" : ""}</button>)}
         </div>
