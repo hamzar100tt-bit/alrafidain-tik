@@ -1422,9 +1422,9 @@ private fun VideoLiveRoomScreen(
                             CameraCrashDiagnostics.begin(context, "startup_camera_enable")
                             cameraEnabled = liveRoom.localParticipant.setCameraEnabled(true)
                             var publishedTrack: VideoTrack? = null
-                            repeat(12) {
+                            for (attempt in 0 until 12) {
                                 publishedTrack = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
-                                if (publishedTrack != null) return@repeat
+                                if (publishedTrack != null) break
                                 delay(150)
                             }
                             localVideoTrack = publishedTrack
@@ -1451,9 +1451,9 @@ private fun VideoLiveRoomScreen(
                             cameraEnabled = liveRoom.localParticipant.setCameraEnabled(next)
                             if (next && cameraEnabled) {
                                 var publishedTrack: VideoTrack? = null
-                                repeat(12) {
+                                for (attempt in 0 until 12) {
                                     publishedTrack = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
-                                    if (publishedTrack != null) return@repeat
+                                    if (publishedTrack != null) break
                                     delay(150)
                                 }
                                 localVideoTrack = publishedTrack
