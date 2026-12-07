@@ -3070,6 +3070,10 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                         })
                         ProfileStat(if (isDesignatedAgentAccount) "100 مليون" else (stats?.likes ?: 0).toString(), "تسجيلات الإعجاب")
                     }
+                    if (isDesignatedAgentAccount) {
+                        Text("أرقام افتراضية", color = Color(0xFF8A6B20), fontSize = 10.sp,
+                            modifier = Modifier.fillMaxWidth().padding(top = 3.dp), textAlign = TextAlign.End)
+                    }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
