@@ -1760,7 +1760,10 @@ private fun VideoLiveRoomScreen(
                         }
                     }
                     events.maxByOrNull { it.createdAt }?.createdAt?.let { latest ->
-                        if (latest > lastGiftEventAt) lastGiftEventAt = latest
+                        val safeCursor = runCatching {
+                            java.time.Instant.parse(latest).minusMillis(1).toString()
+                        }.getOrDefault(latest)
+                        if (safeCursor > lastGiftEventAt) lastGiftEventAt = safeCursor
                     }
                 } catch (e: Exception) {
                     giftMessage = e.message ?: "تعذر تحديث هدايا البث"
@@ -1926,13 +1929,15 @@ private fun VideoLiveRoomScreen(
                     Modifier.fillMaxWidth().heightIn(max = 490.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        listOf("الكل", "خفيفة", "حيوانات", "ملكية", "أسطورية").forEach { category ->
-                            FilterChip(
-                                selected = giftCategory == category,
-                                onClick = { giftCategory = category },
-                                label = { Text(category, fontSize = 10.sp) }
-                            )
+                    listOf("الكل", "خفيفة", "حيوانات", "ملكية", "أسطورية").chunked(3).forEach { categories ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            categories.forEach { category ->
+                                FilterChip(
+                                    selected = giftCategory == category,
+                                    onClick = { giftCategory = category },
+                                    label = { Text(category, fontSize = 10.sp) }
+                                )
+                            }
                         }
                     }
                     if (giftCatalogLoading) {
