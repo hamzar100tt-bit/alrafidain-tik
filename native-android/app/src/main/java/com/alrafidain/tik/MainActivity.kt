@@ -2996,19 +2996,19 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     val avatar = profile?.optString("avatar_url")?.takeIf { it.isNotBlank() }
     var avatarLoadFailed by remember(avatar) { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF09070A)).padding(bottom = 82.dp)) {
+    Column(Modifier.fillMaxSize().background(Color.White).padding(bottom = 82.dp)) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 1.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onEdit) {
-                Icon(Icons.Default.Edit, contentDescription = "تعديل الملف الشخصي", tint = Color.White, modifier = Modifier.size(24.dp))
+                Icon(Icons.Default.Edit, contentDescription = "تعديل الملف الشخصي", tint = Color(0xFF222222), modifier = Modifier.size(24.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Default.Menu, contentDescription = "القائمة", tint = Color.White, modifier = Modifier.size(24.dp))
+                        Icon(Icons.Default.Menu, contentDescription = "القائمة", tint = Color(0xFF222222), modifier = Modifier.size(24.dp))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
@@ -3020,7 +3020,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     }
                 }
                 IconButton(onClick = { settingsOpen = true }) {
-                    Icon(Icons.Default.PersonAddAlt, contentDescription = "الإعدادات", tint = Color.White, modifier = Modifier.size(24.dp))
+                    Icon(Icons.Default.PersonAddAlt, contentDescription = "الإعدادات", tint = Color(0xFF222222), modifier = Modifier.size(24.dp))
                 }
             }
         }
@@ -3036,7 +3036,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text(displayName, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1)
+                    Text(displayName, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF171717), maxLines = 1)
                     Text("@${username.ifBlank { "user" }}", fontSize = 14.sp, color = Muted)
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -3068,19 +3068,19 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 bio.ifBlank { "أضف نبذة عنك حتى يعرفك الناس" },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 fontSize = 15.sp,
-                color = if (bio.isBlank()) Color(0xFF8F8794) else Color.White,
+                color = if (bio.isBlank()) Color(0xFF888888) else Color(0xFF222222),
                 textAlign = TextAlign.Start
             )
 
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
-                    .clip(RoundedCornerShape(14.dp)).background(Color(0xFF17131B))
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0xFFF1F1F3))
                     .clickable { rechargeOpen = true }.padding(horizontal = 16.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("💎", fontSize = 23.sp)
                 Spacer(Modifier.width(10.dp))
-                Text("شحن الماسات", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("شحن الماسات", color = Color(0xFF171717), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFFD7A64A))
             }
             Row(
@@ -3094,11 +3094,11 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                         IconButton(onClick = { selectedTab = index }) {
                             Icon(icon, contentDescription = null, tint = if (selectedTab == index) Color(0xFFD7A64A) else Color(0xFF8F8794), modifier = Modifier.size(28.dp))
                         }
-                        Box(Modifier.width(42.dp).height(3.dp).background(if (selectedTab == index) Ink else Color.Transparent, RoundedCornerShape(2.dp)))
+                        Box(Modifier.width(42.dp).height(3.dp).background(if (selectedTab == index) Color(0xFFD7A64A) else Color.Transparent, RoundedCornerShape(2.dp)))
                     }
                 }
             }
-            HorizontalDivider(color = Color(0xFF332B35))
+            HorizontalDivider(color = Color(0xFFE5E5E5))
             when {
                 error != null -> Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -3107,7 +3107,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     }
                 }
                 selectedTab == 1 || selectedTab == 2 -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(if (selectedTab == 1) "المحتوى الخاص يظهر لك وحدك" else "إعادات النشر ستظهر هنا", color = Muted)
+                    Text(if (selectedTab == 1) "المحتوى الخاص يظهر لك وحدك" else "إعادات النشر ستظهر هنا", color = Color(0xFF777777))
                 }
                 selectedTab == 3 || selectedTab == 4 -> {
                     when {
@@ -3168,7 +3168,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                                 Box(Modifier.align(Alignment.Center).size(34.dp)
                                     .background(Color.Black.copy(alpha = 0.42f), CircleShape),
                                     contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                                    Icon(Icons.Default.PlayArrow, null, tint = Color(0xFF222222), modifier = Modifier.size(24.dp))
                                 }
                             }
                             Row(Modifier.align(Alignment.BottomEnd).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
