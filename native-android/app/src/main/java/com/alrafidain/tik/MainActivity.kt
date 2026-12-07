@@ -42,6 +42,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,6 +92,15 @@ private val audioLiveBackgroundUrls = listOf(
 )
 
 private data class LiveChatMessage(val userId: String, val text: String, val displayName: String, val avatarUrl: String?)
+private data class LiveGiftFlash(
+    val id: String,
+    val senderName: String,
+    val senderAvatar: String?,
+    val giftName: String,
+    val giftEmoji: String,
+    val quantity: Int,
+    val diamondCost: Int
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -651,6 +667,13 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
     var giftsOpen by remember { mutableStateOf(false) }
     var quickGift by remember { mutableStateOf(false) }
     var selectedGiftReceiverId by remember { mutableStateOf<String?>(null) }
+    var giftCatalog by remember { mutableStateOf<List<LiveGiftItem>>(emptyList()) }
+    var selectedGiftKey by remember { mutableStateOf("rose") }
+    var giftBalance by remember { mutableStateOf(0L) }
+    var giftQuantity by remember { mutableStateOf(1) }
+    var giftShopLoading by remember { mutableStateOf(false) }
+    var giftSendError by remember { mutableStateOf<String?>(null) }
+    var giftFlash by remember { mutableStateOf<LiveGiftFlash?>(null) }
     var giftHistoryOpen by remember { mutableStateOf(false) }
     var giftHistory by remember { mutableStateOf<List<String>>(emptyList()) }
     var giftBusy by remember { mutableStateOf(false) }
@@ -662,6 +685,33 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
     var liked by remember { mutableStateOf(false) }
     var isFollowingHost by remember { mutableStateOf(false) }
     var followHostBusy by remember { mutableStateOf(false) }
+
+    fun openGiftShop(quick: Boolean) {
+        quickGift = quick
+        giftsOpen = true
+        giftSendError = null
+        giftShopLoading = true
+        scope.launch {
+            try {
+                val loaded = withContext(Dispatchers.IO) { repository.loadLiveGiftCatalog() }
+                val balance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
+                giftCatalog = loaded
+                giftBalance = balance
+                selectedGiftKey = loaded.firstOrNull { it.key == if (quick) "rose" else selectedGiftKey }?.key
+                    ?: loaded.firstOrNull()?.key.orEmpty()
+            } catch (e: Exception) {
+                giftSendError = e.message ?: "تعذر تحميل متجر الهدايا"
+            } finally {
+                giftShopLoading = false
+            }
+        }
+    }
+
+    LaunchedEffect(giftFlash?.id) {
+        val shownId = giftFlash?.id ?: return@LaunchedEffect
+        delay(5200)
+        if (giftFlash?.id == shownId) giftFlash = null
+    }
 
     fun refreshSeats() {
         val me = repository.currentUserId()
@@ -727,6 +777,22 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                 is RoomEvent.ActiveSpeakersChanged -> {
                     activeSpeakers = e.speakers.mapNotNull { it.identity?.value }.toSet()
                     refreshSeats()
+                }
+                is RoomEvent.DataReceived -> {
+                    if (e.topic == "rafidain.live.gift") {
+                        val payload = runCatching { org.json.JSONObject(e.data.toString(Charsets.UTF_8)) }.getOrNull()
+                        if (payload?.optString("type") == "live_gift") {
+                            giftFlash = LiveGiftFlash(
+                                id = payload.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
+                                senderName = payload.optString("sender_name").ifBlank { "مستخدم الرافدين" },
+                                senderAvatar = payload.optString("sender_avatar").takeIf { it.isNotBlank() },
+                                giftName = payload.optString("gift_name").ifBlank { "هدية" },
+                                giftEmoji = payload.optString("gift_emoji").ifBlank { "🎁" },
+                                quantity = payload.optInt("quantity", 1).coerceIn(1, 20),
+                                diamondCost = payload.optInt("diamond_cost", 0).coerceAtLeast(0)
+                            )
+                        }
+                    }
                 }
                 else -> Unit
             }
@@ -962,8 +1028,8 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("🎁", fontSize = 27.sp, modifier = Modifier.clickable { quickGift = false; giftsOpen = true }.padding(horizontal = 7.dp, vertical = 5.dp))
-                Text("🌹", fontSize = 26.sp, modifier = Modifier.clickable { quickGift = true; giftsOpen = true }.padding(horizontal = 7.dp, vertical = 5.dp))
+                Text("🎁", fontSize = 27.sp, modifier = Modifier.clickable { openGiftShop(false) }.padding(horizontal = 7.dp, vertical = 5.dp))
+                Text("🌹", fontSize = 26.sp, modifier = Modifier.clickable { openGiftShop(true) }.padding(horizontal = 7.dp, vertical = 5.dp))
                 Text("🏷️", fontSize = 25.sp, modifier = Modifier.clickable {
                     scope.launch {
                         giftHistory = runCatching { withContext(Dispatchers.IO) { repository.loadLiveGiftHistory(roomName) } }.getOrDefault(emptyList())
@@ -1059,6 +1125,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                 }
             }
         }
+        giftFlash?.let { GiftCelebrationOverlay(it) }
     }
     if (viewersDialog) {
         AlertDialog(
@@ -1177,72 +1244,170 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
         )
     }
     if (giftsOpen) {
-        AlertDialog(
+        androidx.compose.ui.window.Dialog(
             onDismissRequest = { if (!giftBusy) giftsOpen = false },
-            title = { Text(if (quickGift) "إرسال وردة سريعة 🌹" else "إرسال هدية 🎁") },
-            text = {
-                Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
-                    Text("اختر المستلم:")
-                    (viewerProfiles + seatProfiles).distinctBy { it.id }.filter { it.id != repository.currentUserId() }.forEach { person ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { selectedGiftReceiverId = person.id }
-                                .background(if (selectedGiftReceiverId == person.id) Color(0xFFEDE5FF) else Color.Transparent,
-                                    RoundedCornerShape(10.dp)).padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (!person.avatarUrl.isNullOrBlank()) AsyncImage(
-                                model = person.avatarUrl, contentDescription = person.displayName,
-                                modifier = Modifier.size(34.dp).clip(CircleShape), contentScale = ContentScale.Crop
-                            ) else Icon(Icons.Default.AccountCircle, null, tint = Brand)
-                            Text(person.displayName, modifier = Modifier.padding(start = 8.dp))
-                            Spacer(Modifier.weight(1f))
-                            if (selectedGiftReceiverId == person.id) Icon(Icons.Default.CheckCircle, null, tint = Brand)
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            val selectedGift = giftCatalog.firstOrNull { it.key == selectedGiftKey }
+            val totalCost = (selectedGift?.coinCost ?: 0) * giftQuantity
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF171B2B), Color(0xFF090D18))))
+                    .border(1.dp, Color(0xFF8C69C7), RoundedCornerShape(26.dp))
+                    .padding(15.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("متجر هدايا الرافدين", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        Text("اختَر هديتك وخلي دعمك يظهر بالبث", color = Color(0xFFB8BED0), fontSize = 11.sp)
+                    }
+                    TextButton(onClick = { if (!giftBusy) giftsOpen = false }) {
+                        Text("إغلاق", color = Color(0xFFFF7692))
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF28243B)).padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("💎", fontSize = 20.sp)
+                    Text(" رصيد الماسات", color = Color(0xFFD4D8E7), fontSize = 12.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text(giftBalance.toString(), color = Color(0xFFFFD98D), fontWeight = FontWeight.Black, fontSize = 16.sp)
+                }
+                Spacer(Modifier.height(10.dp))
+                if (giftShopLoading) {
+                    Box(Modifier.fillMaxWidth().height(280.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Color(0xFFBE71FF))
+                    }
+                } else if (giftCatalog.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
+                        Text(giftSendError ?: "ماكو هدايا متاحة حالياً", color = Color.White)
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 330.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(giftCatalog.size) { index ->
+                            val gift = giftCatalog[index]
+                            val chosen = gift.key == selectedGiftKey
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+                                    .background(if (chosen) Color(0xFF352344) else Color(0xFF202536))
+                                    .border(1.5.dp, if (chosen) Color(0xFFFFC46D) else Color(0xFF343B50), RoundedCornerShape(15.dp))
+                                    .clickable {
+                                        selectedGiftKey = gift.key
+                                        giftSendError = null
+                                        giftQuantity = 1
+                                    }
+                                    .padding(vertical = 9.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(gift.emoji, fontSize = 34.sp)
+                                Text(gift.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("💎", fontSize = 12.sp)
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(gift.coinCost.toString(), color = Color(0xFFFFD98D), fontSize = 12.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
                         }
                     }
-                    if ((viewerProfiles + seatProfiles).none { it.id != repository.currentUserId() }) {
-                        Text("لا يوجد مستلم ظاهر حالياً. انتظر دخول شخص إلى الغرفة.")
+                    Spacer(Modifier.height(11.dp))
+                    if (selectedGift != null) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+                                .background(Color(0xFF242A3C)).padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("\u0024{selectedGift.emoji} \u0024{selectedGift.name}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Spacer(Modifier.weight(1f))
+                            IconButton(enabled = giftQuantity > 1 && !giftBusy, onClick = { giftQuantity = (giftQuantity - 1).coerceAtLeast(1) }, modifier = Modifier.size(30.dp)) {
+                                Text("−", color = Color.White, fontSize = 20.sp)
+                            }
+                            Text(giftQuantity.toString(), color = Color.White, fontWeight = FontWeight.Bold)
+                            IconButton(enabled = giftQuantity < 20 && !giftBusy, onClick = { giftQuantity = (giftQuantity + 1).coerceAtMost(20) }, modifier = Modifier.size(30.dp)) {
+                                Text("+", color = Color.White, fontSize = 20.sp)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text("💎 $totalCost", color = Color(0xFFFFD98D), fontWeight = FontWeight.Black)
+                        }
+                    }
+                    if (giftSendError != null) {
+                        Text(giftSendError!!, color = Color(0xFFFF9BAE), fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        TextButton(enabled = !giftBusy && selectedGiftReceiverId != null, onClick = {
+                    Button(
+                        enabled = !giftBusy && !giftShopLoading && selectedGift != null &&
+                            totalCost > 0 && giftBalance >= totalCost && host?.ownerId != null &&
+                            host?.ownerId != repository.currentUserId(),
+                        onClick = {
+                            val gift = selectedGift ?: return@Button
+                            val receiverId = host?.ownerId ?: return@Button
                             giftBusy = true
+                            giftSendError = null
                             scope.launch {
                                 try {
-                                    withContext(Dispatchers.IO) { repository.sendLiveGift(roomName, selectedGiftReceiverId!!, "rose") }
+                                    withContext(Dispatchers.IO) {
+                                        repository.sendLiveGift(roomName, receiverId, gift.key, giftQuantity)
+                                    }
+                                    val sender = viewerProfiles.firstOrNull { it.id == repository.currentUserId() }
+                                    val flash = LiveGiftFlash(
+                                        id = java.util.UUID.randomUUID().toString(),
+                                        senderName = sender?.displayName?.ifBlank { sender.username } ?: "مستخدم الرافدين",
+                                        senderAvatar = sender?.avatarUrl,
+                                        giftName = gift.name,
+                                        giftEmoji = gift.emoji,
+                                        quantity = giftQuantity,
+                                        diamondCost = totalCost
+                                    )
+                                    giftFlash = flash
+                                    val notice = org.json.JSONObject()
+                                        .put("type", "live_gift")
+                                        .put("id", flash.id)
+                                        .put("sender_name", flash.senderName)
+                                        .put("sender_avatar", flash.senderAvatar ?: "")
+                                        .put("gift_name", flash.giftName)
+                                        .put("gift_emoji", flash.giftEmoji)
+                                        .put("quantity", flash.quantity)
+                                        .put("diamond_cost", flash.diamondCost)
+                                    room.localParticipant.publishData(
+                                        notice.toString().toByteArray(Charsets.UTF_8),
+                                        topic = "rafidain.live.gift"
+                                    ).exceptionOrNull()?.let { error = "تم إرسال الهدية، لكن تعذر بث التأثير فورياً." }
+                                    giftBalance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
                                     giftsOpen = false
-                                    error = "تم إرسال الوردة 🌹"
-                                } catch (e: Exception) { error = e.message ?: "تعذر إرسال الوردة" }
-                                finally { giftBusy = false }
+                                } catch (e: Exception) {
+                                    giftSendError = e.message ?: "تعذر إرسال الهدية"
+                                } finally {
+                                    giftBusy = false
+                                }
                             }
-                        }) { Text("🌹 وردة") }
-                        if (!quickGift) TextButton(enabled = !giftBusy && selectedGiftReceiverId != null, onClick = {
-                            giftBusy = true
-                            scope.launch {
-                                try {
-                                    withContext(Dispatchers.IO) { repository.sendLiveGift(roomName, selectedGiftReceiverId!!, "gift_box") }
-                                    giftsOpen = false
-                                    error = "تم إرسال الهدية 🎁"
-                                } catch (e: Exception) { error = e.message ?: "تعذر إرسال الهدية" }
-                                finally { giftBusy = false }
-                            }
-                        }) { Text("🎁 صندوق") }
-                        if (!quickGift) TextButton(enabled = !giftBusy && selectedGiftReceiverId != null, onClick = {
-                            giftBusy = true
-                            scope.launch {
-                                try {
-                                    withContext(Dispatchers.IO) { repository.sendLiveGift(roomName, selectedGiftReceiverId!!, "clap") }
-                                    giftsOpen = false
-                                    error = "تم إرسال التصفيق 👏"
-                                } catch (e: Exception) { error = e.message ?: "تعذر إرسال الهدية" }
-                                finally { giftBusy = false }
-                            }
-                        }) { Text("👏 تصفيق") }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(28.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF315F), disabledContainerColor = Color(0xFF55515E))
+                    ) {
+                        if (giftBusy) CircularProgressIndicator(Modifier.size(19.dp), strokeWidth = 2.dp, color = Color.White)
+                        else {
+                            Text("إرسال الهدية", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("💎 $totalCost", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    Text("الهدايا تُسجّل داخل البث؛ لا يوجد حالياً شحن عملات أو خصم رصيد.")
+                    if (selectedGift != null && giftBalance < totalCost) {
+                        Text("رصيدك أقل من قيمة الهدية. تحتاج \u0024{totalCost - giftBalance} ماسة إضافية.", color = Color(0xFFFFA1B3), fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
+                    } else if (host?.ownerId == repository.currentUserId()) {
+                        Text("أنت صاحب البث؛ ما تگدر ترسل هدية لنفسك.", color = Color(0xFFFFA1B3), fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
+                    }
                 }
-            },
-            confirmButton = { TextButton(onClick = { giftsOpen = false }) { Text("إغلاق") } }
-        )
+            }
+        }
     }
     if (giftHistoryOpen) AlertDialog(
         onDismissRequest = { giftHistoryOpen = false },
@@ -3064,3 +3229,92 @@ private fun NativePlaceholder(title: String, description: String, icon: androidx
         Text(description, fontSize = 14.sp, color = Muted, textAlign = TextAlign.Center)
     }
 }
+
+
+@Composable
+private fun GiftCelebrationOverlay(gift: LiveGiftFlash) {
+    val major = gift.diamondCost >= 500
+    val transition = rememberInfiniteTransition(label = "live-gift-pulse")
+    val scale by transition.animateFloat(
+        initialValue = 0.90f,
+        targetValue = 1.10f,
+        animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+        label = "gift-scale"
+    )
+    val rotation by transition.animateFloat(
+        initialValue = -5f,
+        targetValue = 5f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "gift-rotation"
+    )
+    Box(
+        Modifier.fillMaxSize().zIndex(30f)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, Color(0x66080712), Color(0x99080712), Color.Transparent)
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("✦     ✧     ✦     ✧     ✦", color = Color(0xFFFFD987), fontSize = if (major) 24.sp else 17.sp)
+            Box(
+                Modifier.size(if (major) 265.dp else 180.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                if (major) Color(0xFFFFD77C).copy(alpha = .72f) else Color(0xFFFF8BA4).copy(alpha = .55f),
+                                Color(0xFF7C3C9F).copy(alpha = .23f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+                    .border(2.dp, if (major) Color(0xFFFFD987).copy(alpha = .75f) else Color(0xFFFF9CB7).copy(alpha = .65f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.size(if (major) 225.dp else 150.dp).border(2.dp, Color.White.copy(alpha = .25f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        gift.giftEmoji,
+                        fontSize = if (major) 135.sp else 92.sp,
+                        modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation)
+                    )
+                }
+            }
+            Text("✦  \u0024{gift.giftName}  ✦", color = Color(0xFFFFE4A4), fontSize = if (major) 25.sp else 19.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.clip(RoundedCornerShape(26.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xE6121629), Color(0xE33E234F), Color(0xE6121629))))
+                    .border(1.5.dp, if (major) Color(0xFFFFC46D) else Color(0xFFCE8BFF), RoundedCornerShape(26.dp))
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!gift.senderAvatar.isNullOrBlank()) {
+                    AsyncImage(
+                        model = gift.senderAvatar,
+                        contentDescription = gift.senderName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(39.dp).clip(CircleShape)
+                    )
+                } else {
+                    Text("⭐", fontSize = 25.sp)
+                }
+                Column(Modifier.padding(start = 9.dp).weight(1f)) {
+                    Text(gift.senderName, color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                    Text("أرسل \u0024{gift.giftName}", color = Color(0xFFFFE5B7), fontSize = 12.sp)
+                }
+                Text("×\u0024{gift.quantity}", color = Color(0xFFFFD77C), fontSize = 22.sp, fontWeight = FontWeight.Black)
+            }
+            Text("💎 \u0024{gift.diamondCost}", color = Color(0xFFFFE5A7), fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 7.dp))
+        }
+    }
+}
+
