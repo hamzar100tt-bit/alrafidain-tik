@@ -31,7 +31,9 @@ data class LiveGiftEvent(
     val giftEmoji: String,
     val quantity: Int,
     val unitCost: Int,
-    val createdAt: String
+    val createdAt: String,
+    val senderLevel: Int = 1,
+    val receiverLevel: Int = 1
 )
 
 data class LiveGiftSupporter(
@@ -39,7 +41,8 @@ data class LiveGiftSupporter(
     val displayName: String,
     val avatarUrl: String?,
     val diamonds: Long,
-    val giftCount: Long
+    val giftCount: Long,
+    val accountLevel: Int = 1
 )
 
 data class LiveGiftRoomStats(
@@ -249,7 +252,9 @@ class SupabaseRepository(private val context: Context) {
                     row.optString("gift_emoji").ifBlank { "🎁" },
                     row.optInt("quantity", 1).coerceIn(1, 20),
                     row.optInt("unit_cost", 0).coerceAtLeast(0),
-                    row.optString("created_at")
+                    row.optString("created_at"),
+                    row.optInt("sender_level", 1).coerceIn(1, 90),
+                    row.optInt("receiver_level", 1).coerceIn(1, 90)
                 )
             }
         }
@@ -275,7 +280,8 @@ class SupabaseRepository(private val context: Context) {
                     displayName = row.optString("display_name").ifBlank { "مستخدم" },
                     avatarUrl = row.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" },
                     diamonds = row.optLong("diamonds", 0L).coerceAtLeast(0L),
-                    giftCount = row.optLong("gift_count", 0L).coerceAtLeast(0L)
+                    giftCount = row.optLong("gift_count", 0L).coerceAtLeast(0L),
+                    accountLevel = row.optInt("account_level", 1).coerceIn(1, 90)
                 )
             }
             return LiveGiftRoomStats(
@@ -460,7 +466,7 @@ class SupabaseRepository(private val context: Context) {
 
     fun loadProfile(): JSONObject {
         val userId = currentUserId() ?: throw IOException("تعذر تحديد الحساب")
-        val request = authedRequest("$base/rest/v1/profiles?id=eq.$userId&select=username,display_name,bio,avatar_url,support_points,level_points,account_level")
+        val request = authedRequest("$base/rest/v1/profiles?id=eq.$userId&select=username,display_name,bio,avatar_url,support_points,level_points,account_level,received_support_points,creator_level")
             .get().build()
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
@@ -729,7 +735,10 @@ class SupabaseRepository(private val context: Context) {
     }
 
 
-    data class DiscoverProfile(val id: String, val username: String, val displayName: String, val avatarUrl: String?)
+    data class DiscoverProfile(
+        val id: String, val username: String, val displayName: String, val avatarUrl: String?,
+        val accountLevel: Int = 1, val creatorLevel: Int = 1
+    )
     data class InboxConversation(val userId: String, val username: String, val displayName: String, val avatarUrl: String?, val lastMessage: String)
     data class DirectMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
 
@@ -747,22 +756,28 @@ class SupabaseRepository(private val context: Context) {
     fun loadPublicProfiles(userIds: List<String>): List<DiscoverProfile> {
         val ids = userIds.distinct().filter { it.matches(Regex("[A-Fa-f0-9-]{16,}")) }
         if (ids.isEmpty()) return emptyList()
-        val rows = publicRows("profiles?id=in.(${ids.joinToString(",")})&select=id,username,display_name,avatar_url")
+        val rows = publicRows("profiles?id=in.(${ids.joinToString(",")})&select=id,username,display_name,avatar_url,account_level,creator_level")
         return (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
             DiscoverProfile(row.optString("id"), row.optString("username"),
                 row.optString("display_name").ifBlank { row.optString("username").ifBlank { "مستخدم" } },
-                row.optString("avatar_url").takeIf { it.isNotBlank() })
+                row.optString("avatar_url").takeIf { it.isNotBlank() },
+                row.optInt("account_level", 1).coerceIn(1, 90),
+                row.optInt("creator_level", 1).coerceIn(1, 90)
+            )
         }
     }
 
     fun loadPublicProfile(userId: String): DiscoverProfile {
-        val rows = publicRows("profiles?id=eq.$userId&select=id,username,display_name,avatar_url&limit=1")
+        val rows = publicRows("profiles?id=eq.$userId&select=id,username,display_name,avatar_url,account_level,creator_level&limit=1")
         if (rows.length() == 0) throw IOException("الحساب غير موجود")
         val row = rows.getJSONObject(0)
         return DiscoverProfile(row.optString("id"), row.optString("username"),
             row.optString("display_name").ifBlank { row.optString("username") },
-            row.optString("avatar_url").takeIf { it.isNotBlank() })
+            row.optString("avatar_url").takeIf { it.isNotBlank() },
+            row.optInt("account_level", 1).coerceIn(1, 90),
+            row.optInt("creator_level", 1).coerceIn(1, 90)
+        )
     }
 
     fun loadFollowProfiles(userId: String, followers: Boolean): List<DiscoverProfile> {

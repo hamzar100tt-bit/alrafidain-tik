@@ -1635,6 +1635,13 @@ private fun LiveGiftCelebrationOverlay(
                         maxLines = 1
                     )
                     Text(
+                        "LV. ${gift.senderLevel}  •  لفل المضيف LV. ${gift.receiverLevel}",
+                        color = Color(0xFFFFDA85),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Text(
                         "أهدى ${gift.giftName} إلى ${gift.receiverName}",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
@@ -1722,10 +1729,17 @@ private fun LiveGiftRoomStatsBar(
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                             Text(
-                                "💎 ${formatLiveGiftValue(supporter.diamonds)}",
+                                "LV. ${supporter.accountLevel}  •  💎 ${formatLiveGiftValue(supporter.diamonds)}",
                                 color = Color(0xFFFFDA85),
                                 fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            Text(
+                                "🎁 ${supporter.giftCount} هدية",
+                                color = Color.White.copy(alpha = .72f),
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
@@ -1947,6 +1961,7 @@ private fun VideoLiveRoomScreen(
     var giftOwnerName by remember(roomName) { mutableStateOf("صاحب البث") }
     var broadcastOwnerName by remember(roomName) { mutableStateOf(if (isHost) "حسابك" else "صاحب البث") }
     var broadcastOwnerAvatar by remember(roomName) { mutableStateOf<String?>(null) }
+    var broadcastOwnerCreatorLevel by remember(roomName) { mutableIntStateOf(1) }
     var broadcastOwnerId by remember(roomName) { mutableStateOf<String?>(repository.currentUserId().takeIf { isHost }) }
     var selectedBroadcastProfileId by remember(roomName) { mutableStateOf<String?>(null) }
     var showReportDialog by remember(roomName) { mutableStateOf(false) }
@@ -2101,6 +2116,7 @@ private fun VideoLiveRoomScreen(
                 broadcastOwnerId = profile.id
                 broadcastOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "مستخدم" } }
                 broadcastOwnerAvatar = profile.avatarUrl
+                broadcastOwnerCreatorLevel = profile.creatorLevel
                 giftReceiverId = profile.id
                 giftOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "صاحب البث" } }
             }
@@ -2343,6 +2359,12 @@ private fun VideoLiveRoomScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(broadcastOwnerName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Box(
+                        Modifier.padding(start = 5.dp).clip(RoundedCornerShape(7.dp))
+                            .background(Color(0x663B2C14)).padding(horizontal = 5.dp, vertical = 2.dp)
+                    ) {
+                        Text("LV. $broadcastOwnerCreatorLevel", color = Color(0xFFFFDA85), fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    }
                     if (broadcastOwnerId == DESIGNATED_OWNER_PROFILE_ID) {
                         Icon(Icons.Default.Verified, contentDescription = "حساب موثق", tint = Color(0xFF168BFA),
                             modifier = Modifier.padding(start = 4.dp).size(16.dp))
@@ -3973,6 +3995,9 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 supportPoints = supportPoints,
                 onClick = { supportLevelsOpen = true }
             )
+            CreatorLevelCard(
+                receivedSupportPoints = profile?.optLong("received_support_points", 0L)?.coerceAtLeast(0L) ?: 0L
+            )
 
             if (supportLevelsOpen) {
                 SupportLevelsDialog(
@@ -4365,6 +4390,56 @@ private fun SupportLevelCard(
             )
             Text("كل المستويات  ›", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+
+@Composable
+private fun CreatorLevelCard(receivedSupportPoints: Long) {
+    val level = supportLevelFor(receivedSupportPoints)
+    val currentStart = supportLevelStart(level)
+    val nextStart = if (level < 40) supportLevelStart(level + 1) else SUPPORT_LEVEL_40_TARGET
+    val progress = if (level >= 40) 1f else {
+        ((receivedSupportPoints - currentStart).toFloat() /
+            (nextStart - currentStart).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+    }
+    val remaining = (nextStart - receivedSupportPoints).coerceAtLeast(0L)
+    val title = when (level) {
+        in 1..10 -> "المضيف الصاعد"
+        in 11..20 -> "المضيف الفضي"
+        in 21..30 -> "المضيف الذهبي"
+        in 31..39 -> "المضيف الماسي"
+        else -> "أسطورة البث"
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(17.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF17384B), Color(0xFF28788A))))
+            .padding(horizontal = 15.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("مستوى المضيف", color = Color.White.copy(alpha = .82f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
+            }
+            Box(
+                Modifier.clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = .17f))
+                    .border(1.dp, Color.White.copy(alpha = .35f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+            ) {
+                Text("LV. $level", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            }
+        }
+        Text("💎 ${formatSupportDiamonds(receivedSupportPoints)} صافي الماسات المستلمة", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color.Black.copy(alpha = .22f))) {
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color.White))
+        }
+        Text(
+            if (level >= 40) "وصلت إلى لفل 40 كمضيف" else "باقي ${formatSupportDiamonds(remaining)} ماسة مستلمة للفل ${level + 1}",
+            color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold
+        )
     }
 }
 
