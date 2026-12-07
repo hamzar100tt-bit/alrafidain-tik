@@ -247,6 +247,16 @@ private fun GiftCelebrationOverlay(event: LiveGiftEvent, modifier: Modifier = Mo
         animationSpec = infiniteRepeatable(tween(480), repeatMode = RepeatMode.Reverse),
         label = "gift-sparkle"
     )
+    val isRoaringGift = event.giftKey in setOf("lion", "golden_lion", "dragon")
+    val heroShake by motion.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(if (isRoaringGift) 105 else 560, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "gift-hero-shake"
+    )
 
     if (isEpicGift) {
         // Large gifts use a transparent cinematic layer over the live video,
@@ -355,7 +365,9 @@ private fun GiftCelebrationOverlay(event: LiveGiftEvent, modifier: Modifier = Mo
                         modifier = Modifier.graphicsLayer {
                             scaleX = pulse
                             scaleY = pulse
-                            rotationZ = -2f + (pulse - 1f) * 20f
+                            translationX = if (isRoaringGift) heroShake * 4.2f else 0f
+                            rotationZ = -2f + (pulse - 1f) * 20f +
+                                if (isRoaringGift) heroShake * 1.6f else 0f
                         }
                     )
                 }
@@ -414,12 +426,129 @@ private fun GiftCelebrationOverlay(event: LiveGiftEvent, modifier: Modifier = Mo
 }
 
 private fun playLiveGiftSound(giftKey: String, totalCost: Int) {
-    runCatching {
-        val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 72)
-        val duration = if (totalCost >= 1000) 340 else 150
-        val type = if (totalCost >= 1000 || giftKey in setOf("lion", "dragon", "golden_lion")) android.media.ToneGenerator.TONE_PROP_BEEP2 else android.media.ToneGenerator.TONE_PROP_ACK
-        tone.startTone(type, duration)
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tone.release() }, duration.toLong() + 40L)
+    // Build original, device-generated gift sound effects so they work offline
+    // and do not depend on a remote MP3 or on notification-tone playback.
+    val key = giftKey.lowercase()
+    val family = when {
+        key == "lion" || key == "golden_lion" -> 0
+        key == "dragon" || key == "phoenix" -> 1
+        totalCost >= 1000 || key in setOf("sports_car", "galaxy", "castle") -> 2
+        else -> 3
+    }
+    val sampleRate = 24000
+    val durationMs = when (family) {
+        0 -> 1850
+        1 -> 1450
+        2 -> 1050
+        else -> 460
+    }
+
+    Thread({
+        var player: android.media.AudioTrack? = null
+        try {
+            val durationSeconds = durationMs / 1000.0
+            val samples = ShortArray(sampleRate * durationMs / 1000)
+            var seed = 0x5F3759DF
+            var filteredNoise = 0.0
+            var phase = 0.0
+
+            fun nextNoise(): Double {
+                seed = seed * 1103515245 + 12345
+                return ((seed ushr 16) and 0x7fff) / 16383.5 - 1.0
+            }
+
+            for (index in samples.indices) {
+                val t = index.toDouble() / sampleRate
+                val white = nextNoise()
+                filteredNoise = filteredNoise * 0.86 + white * 0.14
+                val airyNoise = white - filteredNoise
+                val attack = (t / if (family == 0) 0.075 else 0.035).coerceIn(0.0, 1.0)
+                val release = ((durationSeconds - t) / if (family == 0) 0.30 else 0.22).coerceIn(0.0, 1.0)
+
+                val raw = when (family) {
+                    0 -> {
+                        // Three overlapping throaty bursts make a short lion-like roar.
+                        fun burst(center: Double, width: Double): Double {
+                            val distance = (t - center) / width
+                            return kotlin.math.exp(-0.5 * distance * distance)
+                        }
+                        val roarEnvelope = maxOf(
+                            burst(0.34, 0.24),
+                            burst(0.94, 0.29) * 0.92,
+                            burst(1.49, 0.22) * 0.74
+                        ) * attack * release
+                        val growlFrequency = 72.0 +
+                            15.0 * kotlin.math.sin(2.0 * Math.PI * 1.35 * t) +
+                            7.0 * kotlin.math.sin(2.0 * Math.PI * 4.6 * t)
+                        phase += 2.0 * Math.PI * growlFrequency / sampleRate
+                        val growl = kotlin.math.sin(phase) * 0.48 +
+                            kotlin.math.sin(phase * 2.08 + 0.4) * 0.20 +
+                            filteredNoise * 0.48 +
+                            airyNoise * 0.10
+                        growl * roarEnvelope * 0.88
+                    }
+                    1 -> {
+                        // A descending rumble and airy sweep for dragon/phoenix gifts.
+                        val progress = (t / durationSeconds).coerceIn(0.0, 1.0)
+                        val sweepFrequency = 205.0 - 145.0 * progress
+                        phase += 2.0 * Math.PI * sweepFrequency / sampleRate
+                        (kotlin.math.sin(phase) * 0.32 +
+                            filteredNoise * 0.35 +
+                            airyNoise * 0.55) * attack * release * 0.78
+                    }
+                    2 -> {
+                        // A short rising cinematic shimmer for other large gifts.
+                        val progress = (t / durationSeconds).coerceIn(0.0, 1.0)
+                        val frequency = 260.0 + 760.0 * progress
+                        phase += 2.0 * Math.PI * frequency / sampleRate
+                        (kotlin.math.sin(phase) * 0.50 +
+                            kotlin.math.sin(phase * 1.5) * 0.16 +
+                            airyNoise * 0.20) * attack * release * 0.62
+                    }
+                    else -> {
+                        // A light two-note sparkle for ordinary gifts.
+                        val bell = kotlin.math.sin(2.0 * Math.PI * 880.0 * t) *
+                            kotlin.math.exp(-4.0 * t) * 0.55 +
+                            kotlin.math.sin(2.0 * Math.PI * 1320.0 * t) *
+                            kotlin.math.exp(-5.2 * t) * 0.32
+                        bell * attack * release
+                    }
+                }
+                samples[index] = (raw.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+            }
+
+            val audioAttributes = android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_GAME)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val audioFormat = android.media.AudioFormat.Builder()
+                .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(sampleRate)
+                .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+            player = android.media.AudioTrack.Builder()
+                .setAudioAttributes(audioAttributes)
+                .setAudioFormat(audioFormat)
+                .setBufferSizeInBytes(samples.size * 2)
+                .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+                .build()
+
+            val written = player.write(
+                samples, 0, samples.size, android.media.AudioTrack.WRITE_BLOCKING
+            )
+            if (written > 0) {
+                player.play()
+                Thread.sleep(durationMs.toLong() + 120L)
+            }
+        } catch (_: Exception) {
+            // Gift animations must never interrupt the live room if audio is unavailable.
+        } finally {
+            runCatching { player?.stop() }
+            runCatching { player?.release() }
+        }
+    }, "live-gift-sfx").apply {
+        isDaemon = true
+        start()
     }
 }
 
