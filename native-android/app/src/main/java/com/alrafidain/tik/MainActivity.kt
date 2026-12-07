@@ -4813,7 +4813,7 @@ private fun NotificationsScreen(repository: SupabaseRepository, onBack: () -> Un
                             else -> Icons.Default.Notifications
                         }, null, tint = if (item.kind == "wallet_withdrawal") Color(0xFFB7791F) else Brand, modifier = Modifier.size(34.dp))
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(item.title.ifBlank { if (walletEvent) item.actorName else item.actorName }, color = Ink, fontWeight = FontWeight.Bold)
+                            Text(item.title.ifBlank { item.actorName }, color = Ink, fontWeight = FontWeight.Bold)
                             Text(item.body.ifBlank { "@${item.actorUsername} $action" }, color = Muted, fontSize = 13.sp)
                             Text(item.createdAt.replace("T", " ").take(16), color = Muted, fontSize = 10.sp)
                         }
