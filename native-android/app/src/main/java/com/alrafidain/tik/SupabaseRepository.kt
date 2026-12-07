@@ -253,8 +253,8 @@ class SupabaseRepository(private val context: Context) {
                     row.optInt("quantity", 1).coerceIn(1, 20),
                     row.optInt("unit_cost", 0).coerceAtLeast(0),
                     row.optString("created_at"),
-                    row.optInt("sender_level", 1).coerceIn(1, 90),
-                    row.optInt("receiver_level", 1).coerceIn(1, 90)
+                    row.optInt("sender_level", 1).coerceIn(1, 40),
+                    row.optInt("receiver_level", 1).coerceIn(1, 40)
                 )
             }
         }
@@ -281,7 +281,7 @@ class SupabaseRepository(private val context: Context) {
                     avatarUrl = row.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" },
                     diamonds = row.optLong("diamonds", 0L).coerceAtLeast(0L),
                     giftCount = row.optLong("gift_count", 0L).coerceAtLeast(0L),
-                    accountLevel = row.optInt("account_level", 1).coerceIn(1, 90)
+                    accountLevel = row.optInt("account_level", 1).coerceIn(1, 40)
                 )
             }
             return LiveGiftRoomStats(
@@ -466,7 +466,7 @@ class SupabaseRepository(private val context: Context) {
 
     fun loadProfile(): JSONObject {
         val userId = currentUserId() ?: throw IOException("تعذر تحديد الحساب")
-        val request = authedRequest("$base/rest/v1/profiles?id=eq.$userId&select=username,display_name,bio,avatar_url,support_points,level_points,account_level,received_support_points,creator_level")
+        val request = authedRequest("$base/rest/v1/profiles?id=eq.$userId&select=username,display_name,bio,avatar_url,public_id,support_points,level_points,account_level,received_support_points,creator_level")
             .get().build()
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
@@ -539,12 +539,79 @@ class SupabaseRepository(private val context: Context) {
         return TikProfileStats(posts, following, followers, likes)
     }
 
-    fun updateProfile(displayName: String, username: String, bio: String) {
+    fun isSuperAdmin(): Boolean {
+        val request = authedRequest("$base/rest/v1/rpc/is_super_admin")
+            .addHeader("Content-Type", "application/json")
+            .post("{}".toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر التحقق من صلاحيات الإدارة")
+            return body.trim().equals("true", ignoreCase = true)
+        }
+    }
+
+    data class AdminWalletAccount(
+        val publicId: Long,
+        val username: String,
+        val displayName: String,
+        val coinBalance: Long
+    )
+
+    fun loadAdminWalletByPublicId(publicId: Long): AdminWalletAccount {
+        val payload = JSONObject().put("p_public_id", publicId)
+        val request = authedRequest("$base/rest/v1/rpc/admin_get_wallet_by_public_id")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر العثور على الحساب: $body")
+            val rows = JSONArray(body)
+            if (rows.length() == 0) throw IOException("لا يوجد حساب بهذا الـ ID")
+            val row = rows.getJSONObject(0)
+            return AdminWalletAccount(
+                row.optLong("public_id", publicId),
+                row.optString("username"),
+                row.optString("display_name"),
+                row.optLong("coin_balance", 0L)
+            )
+        }
+    }
+
+    fun adjustAdminWalletByPublicId(publicId: Long, amount: Long, action: String, note: String): Long {
+        val payload = JSONObject()
+            .put("p_public_id", publicId)
+            .put("p_amount", amount)
+            .put("p_action", action)
+            .put("p_note", note)
+        val request = authedRequest("$base/rest/v1/rpc/admin_adjust_coins_by_public_id")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تعديل الماسات: $body")
+            return body.trim().trim('"').toLongOrNull()
+                ?: throw IOException("تم إرسال الطلب لكن تعذر قراءة الرصيد الجديد")
+        }
+    }
+
+    fun updateMyPublicId(publicId: Long) {
+        val payload = JSONObject().put("p_public_id", publicId)
+        val request = authedRequest("$base/rest/v1/rpc/update_my_public_id")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحديث ID الحساب: $body")
+        }
+    }
+
+    fun updateProfile(displayName: String, username: String, bio: String, publicId: Long) {
         val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
         if (displayName.isBlank()) throw IOException("اكتب اسم العرض")
         if (!username.matches(Regex("[A-Za-z0-9_]{3,24}"))) {
             throw IOException("اسم المستخدم يجب أن يكون 3-24 حرفاً إنجليزياً أو رقماً أو _")
         }
+        if (publicId !in 10000000L..99999999L) throw IOException("ID الحساب يجب أن يكون 8 أرقام")
         val payload = JSONObject().put("display_name", displayName.trim())
             .put("username", username.trim()).put("bio", bio.trim())
         val request = authedRequest("$base/rest/v1/profiles?id=eq.$userId")
@@ -557,6 +624,7 @@ class SupabaseRepository(private val context: Context) {
                 throw IOException(if (response.code == 409) "اسم المستخدم مستخدم من شخص آخر" else "تعذر حفظ الملف الشخصي: ${response.code} $body")
             }
         }
+        updateMyPublicId(publicId)
     }
 
     fun uploadAvatar(uri: Uri): String {
@@ -737,7 +805,7 @@ class SupabaseRepository(private val context: Context) {
 
     data class DiscoverProfile(
         val id: String, val username: String, val displayName: String, val avatarUrl: String?,
-        val accountLevel: Int = 1, val creatorLevel: Int = 1
+        val accountLevel: Int = 1, val creatorLevel: Int = 1, val publicId: Long = 0L
     )
     data class InboxConversation(val userId: String, val username: String, val displayName: String, val avatarUrl: String?, val lastMessage: String)
     data class DirectMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
@@ -756,27 +824,29 @@ class SupabaseRepository(private val context: Context) {
     fun loadPublicProfiles(userIds: List<String>): List<DiscoverProfile> {
         val ids = userIds.distinct().filter { it.matches(Regex("[A-Fa-f0-9-]{16,}")) }
         if (ids.isEmpty()) return emptyList()
-        val rows = publicRows("profiles?id=in.(${ids.joinToString(",")})&select=id,username,display_name,avatar_url,account_level,creator_level")
+        val rows = publicRows("profiles?id=in.(${ids.joinToString(",")})&select=id,public_id,username,display_name,avatar_url,account_level,creator_level")
         return (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
             DiscoverProfile(row.optString("id"), row.optString("username"),
                 row.optString("display_name").ifBlank { row.optString("username").ifBlank { "مستخدم" } },
                 row.optString("avatar_url").takeIf { it.isNotBlank() },
                 row.optInt("account_level", 1).coerceIn(1, 90),
-                row.optInt("creator_level", 1).coerceIn(1, 90)
+                row.optInt("creator_level", 1).coerceIn(1, 40),
+                row.optLong("public_id", 0L)
             )
         }
     }
 
     fun loadPublicProfile(userId: String): DiscoverProfile {
-        val rows = publicRows("profiles?id=eq.$userId&select=id,username,display_name,avatar_url,account_level,creator_level&limit=1")
+        val rows = publicRows("profiles?id=eq.$userId&select=id,public_id,username,display_name,avatar_url,account_level,creator_level&limit=1")
         if (rows.length() == 0) throw IOException("الحساب غير موجود")
         val row = rows.getJSONObject(0)
         return DiscoverProfile(row.optString("id"), row.optString("username"),
             row.optString("display_name").ifBlank { row.optString("username") },
             row.optString("avatar_url").takeIf { it.isNotBlank() },
             row.optInt("account_level", 1).coerceIn(1, 90),
-            row.optInt("creator_level", 1).coerceIn(1, 90)
+            row.optInt("creator_level", 1).coerceIn(1, 40),
+            row.optLong("public_id", 0L)
         )
     }
 
