@@ -2081,24 +2081,52 @@ private fun PublicCommentProfileScreen(repository: SupabaseRepository, userId: S
             Text(error!!, color = Muted)
         } else {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                val publicOwnerStyle = profile?.username?.trim()?.trimStart('@')?.equals("hamza", ignoreCase = true) == true
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     Box(Modifier.padding(top = 35.dp).fillMaxWidth().height(110.dp)
                         .background(Brush.verticalGradient(listOf(Color(0xFF281047), Color(0xFF080D24)))))
                     val avatar = profile?.avatarUrl
-                    if (!avatar.isNullOrBlank()) AsyncImage(
-                        model = avatar, contentDescription = profile?.displayName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(112.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape)
-                    ) else Box(Modifier.size(112.dp).clip(CircleShape).background(Brand), contentAlignment = Alignment.Center) {
+                    if (!avatar.isNullOrBlank()) {
+                        if (publicOwnerStyle) {
+                            val publicFrameTransition = rememberInfiniteTransition(label = "public-profile-frame")
+                            val publicFrameRotation by publicFrameTransition.animateFloat(
+                                initialValue = 0f, targetValue = 360f,
+                                animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart),
+                                label = "public-frame-rotation"
+                            )
+                            Box(Modifier.size(132.dp).drawBehind {
+                                rotate(publicFrameRotation) {
+                                    drawCircle(Brush.sweepGradient(listOf(Color(0xFFFFD700), Color(0xFFFF4FD8), Color(0xFF6A5CFF), Color(0xFF27D9FF), Color(0xFFFFD700))), style = Stroke(5.dp.toPx()))
+                                }
+                            }, contentAlignment = Alignment.Center) {
+                                AsyncImage(model = avatar, contentDescription = profile?.displayName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(108.dp).clip(CircleShape).border(3.dp, Color.White, CircleShape))
+                                Text("👑", fontSize = 25.sp, modifier = Modifier.align(Alignment.TopCenter).offset(y = (-5).dp))
+                            }
+                        } else AsyncImage(
+                            model = avatar, contentDescription = profile?.displayName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(112.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape)
+                        )
+                    } else Box(Modifier.size(112.dp).clip(CircleShape).background(Brand), contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(58.dp))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text(profile?.displayName.orEmpty(), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Text(profile?.displayName.orEmpty(), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    if (profile?.username?.trim()?.trimStart('@')?.equals("hamza", ignoreCase = true) == true) {
+                        Icon(Icons.Default.Verified, contentDescription = "شارة تصميمية", tint = Color(0xFF168BFA), modifier = Modifier.padding(start = 4.dp).size(19.dp))
+                    }
+                }
                 Text("@${profile?.username.orEmpty()}", color = Muted, fontSize = 14.sp,
                     modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                if (profile?.username?.trim()?.trimStart('@')?.equals("hamza", ignoreCase = true) == true) {
+                    Text("LV.100  •  وكيل شحن", color = Color(0xFF8A5AE8), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
+                }
                 Text("ID: $userId", color = Color(0xFF9A9AA3), fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
                 Spacer(Modifier.height(20.dp))
