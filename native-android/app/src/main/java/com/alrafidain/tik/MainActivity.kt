@@ -1421,11 +1421,19 @@ private fun VideoLiveRoomScreen(
                         if (cameraGranted) {
                             CameraCrashDiagnostics.begin(context, "startup_camera_enable")
                             cameraEnabled = liveRoom.localParticipant.setCameraEnabled(true)
-                            localVideoTrack = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                            var publishedTrack: VideoTrack? = null
+                            repeat(12) {
+                                publishedTrack = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                                if (publishedTrack != null) return@repeat
+                                delay(150)
+                            }
+                            localVideoTrack = publishedTrack
                             (localVideoTrack as? LocalVideoTrack)?.let { track ->
                                 val processor = LiveYuvFilterProcessor().also { it.look = selectedLiveLook }
                                 track.restartTrack(options = track.options, videoProcessor = processor)
                                 liveFilterProcessor = processor
+                            } ?: run {
+                                connectionError = "الكاميرا اشتغلت لكن مسار الفيديو لم يظهر. أعد تشغيل الكاميرا."
                             }
                             CameraCrashDiagnostics.complete(context, "startup_camera_enable")
                         }
@@ -1441,15 +1449,24 @@ private fun VideoLiveRoomScreen(
                             val next = !cameraEnabled
                             if (next) CameraCrashDiagnostics.begin(context, "manual_camera_enable")
                             cameraEnabled = liveRoom.localParticipant.setCameraEnabled(next)
-                            localVideoTrack = if (cameraEnabled) liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack else null
-                            if (next) {
+                            if (next && cameraEnabled) {
+                                var publishedTrack: VideoTrack? = null
+                                repeat(12) {
+                                    publishedTrack = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                                    if (publishedTrack != null) return@repeat
+                                    delay(150)
+                                }
+                                localVideoTrack = publishedTrack
                                 (localVideoTrack as? LocalVideoTrack)?.let { track ->
                                     val processor = LiveYuvFilterProcessor().also { it.look = selectedLiveLook }
                                     track.restartTrack(options = track.options, videoProcessor = processor)
                                     liveFilterProcessor = processor
+                                } ?: run {
+                                    connectionError = "الكاميرا اشتغلت لكن مسار الفيديو لم يظهر. أعد تشغيل الكاميرا."
                                 }
                                 CameraCrashDiagnostics.complete(context, "manual_camera_enable")
                             } else {
+                                localVideoTrack = null
                                 liveFilterProcessor = null
                             }
                         }
@@ -1898,11 +1915,18 @@ private fun VideoLiveRoomScreen(
                             sendingChat = true
                             try {
                                 withContext(Dispatchers.IO) { repository.sendLiveChatMessage(roomName, text) }
-                                chatItems = withContext(Dispatchers.IO) {
-                                    repository.loadLiveChatMessages(roomName).map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl) }
-                                }
                                 message = ""
+                                chatItems = chatItems + LiveChatMessage("", text, "أنت", null)
                                 chatError = null
+                                // Refresh server history separately so a slow profile lookup doesn't block the composer.
+                                scope.launch {
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            repository.loadLiveChatMessages(roomName).map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl) }
+                                        }
+                                    }.onSuccess { chatItems = it }
+                                      .onFailure { chatError = it.message ?: "تم إرسال التعليق لكن تعذر تحديث القائمة" }
+                                }
                             } catch (e: Exception) { chatError = e.message ?: "تعذر إرسال التعليق" }
                             finally { sendingChat = false }
                         }
