@@ -2902,17 +2902,17 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
 
     Column(Modifier.fillMaxSize().background(Color(0xFF09070A)).padding(bottom = 82.dp)) {
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 1.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onEdit) {
-                Icon(Icons.Default.Edit, contentDescription = "تعديل الملف الشخصي", tint = Color.White, modifier = Modifier.size(27.dp))
+                Icon(Icons.Default.Edit, contentDescription = "تعديل الملف الشخصي", tint = Color.White, modifier = Modifier.size(24.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Default.Menu, contentDescription = "القائمة", tint = Color.White, modifier = Modifier.size(27.dp))
+                        Icon(Icons.Default.Menu, contentDescription = "القائمة", tint = Color.White, modifier = Modifier.size(24.dp))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
@@ -2924,7 +2924,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     }
                 }
                 IconButton(onClick = { settingsOpen = true }) {
-                    Icon(Icons.Default.PersonAddAlt, contentDescription = "الإعدادات", tint = Color.White, modifier = Modifier.size(27.dp))
+                    Icon(Icons.Default.PersonAddAlt, contentDescription = "الإعدادات", tint = Color.White, modifier = Modifier.size(24.dp))
                 }
             }
         }
@@ -2935,14 +2935,14 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
             }
         } else {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                     Text(displayName, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1)
                     Text("@${username.ifBlank { "user" }}", fontSize = 14.sp, color = Muted)
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         ProfileStat(stats?.following ?: 0, "أتابعه", Modifier.clickable { peopleType = "following"; peopleLoading = true; scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), false) }; peopleLoading = false } })
                         ProfileStat(stats?.followers ?: 0, "متابعين", Modifier.clickable { peopleType = "followers"; peopleLoading = true; scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), true) }; peopleLoading = false } })
@@ -2955,12 +2955,12 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                         contentDescription = "الصورة الشخصية - اضغط للتغيير",
                         contentScale = ContentScale.Crop,
                         onError = { avatarLoadFailed = true },
-                        modifier = Modifier.size(112.dp).clip(CircleShape)
+                        modifier = Modifier.size(82.dp).clip(CircleShape)
                             .background(Color(0xFF211B24)).clickable { onEdit() }
                     )
                 } else {
                     Box(
-                        Modifier.size(112.dp).clip(CircleShape).background(Color(0xFF211B24))
+                        Modifier.size(82.dp).clip(CircleShape).background(Color(0xFF211B24))
                             .clickable { onEdit() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -2970,14 +2970,14 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
             }
             Text(
                 bio.ifBlank { "أضف نبذة عنك حتى يعرفك الناس" },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 13.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 fontSize = 15.sp,
                 color = if (bio.isBlank()) Color(0xFF8F8794) else Color.White,
                 textAlign = TextAlign.Start
             )
 
             Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
+                Modifier.fillMaxWidth().padding(top = 2.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -3061,7 +3061,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                                 Box(Modifier.align(Alignment.Center).size(34.dp)
                                     .background(Color.Black.copy(alpha = 0.42f), CircleShape),
                                     contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(27.dp))
+                                    Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(24.dp))
                                 }
                             }
                             Row(Modifier.align(Alignment.BottomEnd).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
