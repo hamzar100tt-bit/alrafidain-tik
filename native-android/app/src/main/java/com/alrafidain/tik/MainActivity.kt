@@ -49,6 +49,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
@@ -4130,3 +4131,473 @@ private fun LiveBroadcastSetupScreen(
 }
 
 // Build verification trigger: live room connection error UI.
+
+
+private fun liveGiftArtwork(key: String): Int? = when (key) {
+    "rose" -> R.drawable.gift_rose
+    "clap" -> R.drawable.gift_clap
+    "heart" -> R.drawable.gift_heart
+    "balloon" -> R.drawable.gift_balloon
+    "gift_box" -> R.drawable.gift_gift_box
+    "butterfly" -> R.drawable.gift_butterfly
+    "giraffe" -> R.drawable.gift_giraffe
+    "horse" -> R.drawable.gift_horse
+    "eagle" -> R.drawable.gift_eagle
+    "bouquet" -> R.drawable.gift_bouquet
+    "crown" -> R.drawable.gift_crown
+    "tiger" -> R.drawable.gift_tiger
+    "lion", "golden_lion" -> R.drawable.gift_lion
+    "dragon" -> R.drawable.gift_dragon
+    "sports_car" -> R.drawable.gift_sports_car
+    "phoenix" -> R.drawable.gift_eagle
+    "castle" -> R.drawable.gift_castle
+    else -> null
+}
+
+@Composable
+private fun LiveGiftStoreDialog(
+    repository: SupabaseRepository,
+    roomKey: String,
+    receiverId: String?,
+    receiverName: String,
+    currentUserId: String,
+    quickGift: Boolean,
+    onDismiss: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var catalog by remember(roomKey) { mutableStateOf<List<LiveGiftItem>>(emptyList()) }
+    var balance by remember(roomKey) { mutableLongStateOf(0L) }
+    var loading by remember(roomKey) { mutableStateOf(true) }
+    var sending by remember(roomKey) { mutableStateOf(false) }
+    var selectedKey by remember(roomKey) { mutableStateOf(if (quickGift) "rose" else "rose") }
+    var category by remember(roomKey) { mutableStateOf("الكل") }
+    var quantity by remember(roomKey) { mutableIntStateOf(1) }
+    var message by remember(roomKey) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(roomKey) {
+        loading = true
+        message = null
+        try {
+            val result = withContext(Dispatchers.IO) {
+                Pair(repository.loadLiveGiftCatalog(), repository.loadWalletDiamondBalance())
+            }
+            catalog = result.first.filter { it.coinCost in 1..10000 }
+            balance = result.second
+            if (catalog.none { it.key == selectedKey }) selectedKey = catalog.firstOrNull()?.key.orEmpty()
+        } catch (e: Exception) {
+            message = e.message ?: "تعذر تحميل متجر الهدايا"
+        } finally {
+            loading = false
+        }
+    }
+
+    fun matchesCategory(gift: LiveGiftItem): Boolean = when (category) {
+        "خفيفة" -> gift.coinCost <= 100
+        "حيوانات" -> gift.key in setOf("giraffe", "horse", "eagle", "tiger", "lion", "golden_lion", "phoenix", "dragon")
+        "ملكية" -> gift.key in setOf("crown", "sports_car", "rocket", "castle")
+        "أسطورية" -> gift.coinCost >= 2000
+        else -> true
+    }
+
+    val visibleGifts = catalog.filter(::matchesCategory)
+    val selectedGift = catalog.firstOrNull { it.key == selectedKey }
+    val totalCost = (selectedGift?.coinCost ?: 0).toLong() * quantity.toLong()
+    val isSelfGift = !receiverId.isNullOrBlank() && receiverId == currentUserId
+
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { if (!sending) onDismiss() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().fillMaxHeight(0.94f).padding(horizontal = 8.dp, vertical = 8.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF181225), Color(0xFF080A15))))
+                .border(1.dp, Color(0xFF8058B5), RoundedCornerShape(28.dp))
+                .padding(horizontal = 13.dp, vertical = 12.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("متجر هدايا الرافدين", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black)
+                    Text("اختَر هديتك وخلي دعمك يظهر على شاشة البث", color = Color(0xFFB9B0C9), fontSize = 10.sp)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("رصيدك", color = Color(0xFFC7BBD8), fontSize = 10.sp)
+                    Text("💎 ${balance}", color = Color(0xFFFFD783), fontWeight = FontWeight.Black, fontSize = 16.sp)
+                }
+                Spacer(Modifier.width(5.dp))
+                IconButton(onClick = { if (!sending) onDismiss() }, enabled = !sending) {
+                    Icon(Icons.Default.Close, "إغلاق المتجر", tint = Color.White)
+                }
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("الكل", "خفيفة", "حيوانات", "ملكية", "أسطورية").forEach { name ->
+                    FilterChip(
+                        selected = category == name,
+                        onClick = {
+                            category = name
+                            val first = catalog.firstOrNull { gift ->
+                                when (name) {
+                                    "خفيفة" -> gift.coinCost <= 100
+                                    "حيوانات" -> gift.key in setOf("giraffe", "horse", "eagle", "tiger", "lion", "golden_lion", "phoenix", "dragon")
+                                    "ملكية" -> gift.key in setOf("crown", "sports_car", "rocket", "castle")
+                                    "أسطورية" -> gift.coinCost >= 2000
+                                    else -> true
+                                }
+                            }
+                            if (first != null) {
+                                selectedKey = first.key
+                                quantity = 1
+                            }
+                        },
+                        label = { Text(name, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Color(0xFF8B43D8),
+                            selectedLabelColor = Color.White,
+                            containerColor = Color(0xFF292238),
+                            labelColor = Color(0xFFE9DDF5)
+                        )
+                    )
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+            when {
+                loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Color(0xFFD18CFF))
+                }
+                catalog.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(message ?: "ماكو هدايا متاحة حالياً", color = Color.White)
+                }
+                else -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        contentPadding = PaddingValues(bottom = 5.dp)
+                    ) {
+                        items(visibleGifts.size) { index ->
+                            val gift = visibleGifts[index]
+                            val selected = gift.key == selectedKey
+                            Column(
+                                Modifier.fillMaxWidth().height(106.dp)
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .background(if (selected) Color(0xFF38264C) else Color(0xFF211C2D))
+                                    .border(
+                                        if (selected) 1.7.dp else 1.dp,
+                                        if (selected) Color(0xFFFFD17B) else Color(0xFF393047),
+                                        RoundedCornerShape(15.dp)
+                                    )
+                                    .clickable(enabled = !sending) {
+                                        selectedKey = gift.key
+                                        quantity = 1
+                                        message = null
+                                    }
+                                    .padding(horizontal = 5.dp, vertical = 5.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                val art = liveGiftArtwork(gift.key)
+                                if (art != null) {
+                                    AsyncImage(
+                                        model = art,
+                                        contentDescription = gift.name,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.size(58.dp)
+                                    )
+                                } else {
+                                    Text(gift.emoji, fontSize = 40.sp)
+                                }
+                                Text(gift.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
+                                Text("💎 ${gift.coinCost}", color = Color(0xFFFFD77C), fontSize = 11.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
+                    }
+                    if (selectedGift != null) {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp))
+                                .background(Color(0xFF242034)).padding(horizontal = 11.dp, vertical = 8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val art = liveGiftArtwork(selectedGift.key)
+                                if (art != null) AsyncImage(
+                                    model = art, contentDescription = selectedGift.name,
+                                    contentScale = ContentScale.Fit, modifier = Modifier.size(43.dp)
+                                ) else Text(selectedGift.emoji, fontSize = 31.sp)
+                                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                    Text(selectedGift.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                                    Text("💎 ${selectedGift.coinCost} ماسة للهدية الواحدة", color = Color(0xFFFFD783), fontSize = 10.sp)
+                                }
+                                Text("إلى: ${receiverName.ifBlank { "صاحب البث" }}", color = Color(0xFFC7BBD8), fontSize = 10.sp, maxLines = 1)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                listOf(1, 5, 10, 20).forEach { amount ->
+                                    FilterChip(
+                                        selected = quantity == amount,
+                                        onClick = { if (!sending) quantity = amount },
+                                        enabled = !sending,
+                                        modifier = Modifier.weight(1f),
+                                        label = { Text("×$amount", fontWeight = FontWeight.Black, fontSize = 12.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = Color(0xFFFFC45E),
+                                            selectedLabelColor = Color(0xFF261B09),
+                                            containerColor = Color(0xFF343047),
+                                            labelColor = Color.White
+                                        )
+                                    )
+                                }
+                            }
+                            Text("الإجمالي: 💎 ${totalCost} ماسة", color = Color(0xFFFFD783),
+                                fontWeight = FontWeight.Black, fontSize = 14.sp,
+                                modifier = Modifier.align(Alignment.End).padding(top = 5.dp))
+                        }
+                    }
+                }
+            }
+            val warning = when {
+                receiverId.isNullOrBlank() -> "تعذر تحديد صاحب البث حالياً"
+                isSelfGift -> "ما تگدر ترسل هدية لنفسك"
+                selectedGift != null && balance < totalCost -> "رصيدك غير كافٍ؛ تحتاج ${totalCost - balance} ماسة إضافية"
+                else -> null
+            }
+            if (warning != null) Text(warning, color = Color(0xFFFFA3B4), fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+            message?.let { Text(it, color = Color(0xFFFFA3B4), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp)) }
+            Spacer(Modifier.height(8.dp))
+            Button(
+                enabled = !loading && !sending && selectedGift != null && receiverId != null &&
+                    receiverId != currentUserId && balance >= totalCost && totalCost > 0,
+                onClick = {
+                    val gift = selectedGift ?: return@Button
+                    val target = receiverId ?: return@Button
+                    sending = true
+                    message = null
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                repository.sendLiveGift(roomKey, target, gift.key, quantity)
+                            }
+                            balance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
+                            onDismiss()
+                        } catch (e: Exception) {
+                            message = e.message ?: "تعذر إرسال الهدية. حاول مرة ثانية"
+                        } finally {
+                            sending = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(51.dp),
+                shape = RoundedCornerShape(26.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFDA2E70),
+                    disabledContainerColor = Color(0xFF4A4055)
+                )
+            ) {
+                if (sending) CircularProgressIndicator(Modifier.size(19.dp), color = Color.White, strokeWidth = 2.dp)
+                else {
+                    Text("إرسال الهدية", color = Color.White, fontWeight = FontWeight.Black)
+                    Spacer(Modifier.width(8.dp))
+                    Text("💎 ${totalCost}", color = Color.White, fontWeight = FontWeight.Black)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveGiftEffectsLayer(repository: SupabaseRepository, roomKey: String, enabled: Boolean) {
+    val context = LocalContext.current
+    var activeGift by remember(roomKey) { mutableStateOf<LiveGiftEvent?>(null) }
+    var queuedGifts by remember(roomKey) { mutableStateOf<List<LiveGiftEvent>>(emptyList()) }
+    val seenIds = remember(roomKey) { mutableSetOf<String>() }
+
+    LaunchedEffect(roomKey, enabled) {
+        if (!enabled) return@LaunchedEffect
+        var since = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }.format(java.util.Date(System.currentTimeMillis() - 35_000L))
+
+        while (true) {
+            try {
+                val events = withContext(Dispatchers.IO) {
+                    repository.loadLiveGiftEvents(roomKey, since)
+                }
+                events.sortedBy { it.createdAt }.forEach { gift ->
+                    if (seenIds.add(gift.id)) {
+                        if (activeGift == null && queuedGifts.isEmpty()) activeGift = gift
+                        else queuedGifts = (queuedGifts + gift).takeLast(20)
+                    }
+                }
+                events.lastOrNull()?.createdAt?.takeIf { it.isNotBlank() }?.let { since = it }
+                if (seenIds.size > 1000) {
+                    seenIds.clear()
+                    seenIds.addAll(events.map { it.id })
+                }
+            } catch (_: Exception) {
+                // Keep the live room running; the next poll retries the transaction feed.
+            }
+            delay(1800)
+        }
+    }
+
+    LaunchedEffect(activeGift?.id) {
+        val gift = activeGift ?: return@LaunchedEffect
+        playLiveGiftSound(context, gift)
+        val duration = when {
+            gift.diamondCost >= 5000 -> 7200L
+            gift.diamondCost >= 1000 -> 5900L
+            gift.diamondCost >= 100 -> 4300L
+            else -> 3000L
+        }
+        delay(duration)
+        if (activeGift?.id == gift.id) activeGift = null
+    }
+
+    LaunchedEffect(activeGift?.id, queuedGifts.size) {
+        if (activeGift == null && queuedGifts.isNotEmpty()) {
+            activeGift = queuedGifts.first()
+            queuedGifts = queuedGifts.drop(1)
+        }
+    }
+
+    activeGift?.let { LiveGiftCelebrationOverlay(it) }
+}
+
+@Composable
+private fun LiveGiftCelebrationOverlay(gift: LiveGiftEvent) {
+    val transition = rememberInfiniteTransition(label = "live-gift-effects")
+    val scale by transition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(580), RepeatMode.Reverse),
+        label = "gift-scale"
+    )
+    val tilt by transition.animateFloat(
+        initialValue = -5f,
+        targetValue = 5f,
+        animationSpec = infiniteRepeatable(tween(850), RepeatMode.Reverse),
+        label = "gift-tilt"
+    )
+    val orbit by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(5200, easing = LinearEasing)),
+        label = "gift-orbit"
+    )
+    val major = gift.diamondCost >= 1000
+    val size = if (major) 264.dp else if (gift.diamondCost >= 100) 214.dp else 176.dp
+    Box(
+        Modifier.fillMaxSize().zIndex(70f)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, Color(0x3310061F), Color(0x770A0714), Color.Transparent)
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("✦   ✧   ✦   ✧   ✦", color = Color(0xFFFFD77D), fontSize = if (major) 25.sp else 18.sp)
+            Box(
+                Modifier.size(size)
+                    .drawBehind {
+                        rotate(orbit) {
+                            drawCircle(
+                                color = Color(0xFFFFD47B).copy(alpha = if (major) .82f else .48f),
+                                style = Stroke(width = if (major) 4.dp.toPx() else 2.dp.toPx()),
+                                radius = size.minDimension * .46f
+                            )
+                        }
+                        drawCircle(
+                            color = Color(0xFFCE8DFF).copy(alpha = .30f),
+                            style = Stroke(width = 2.dp.toPx()),
+                            radius = size.minDimension * .37f
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.size(size * .78f).clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    Color(0xFFFFD97C).copy(alpha = if (major) .55f else .32f),
+                                    Color(0xFFB14DFF).copy(alpha = .22f),
+                                    Color.Transparent
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val art = liveGiftArtwork(gift.giftKey)
+                    if (art != null) {
+                        AsyncImage(
+                            model = art,
+                            contentDescription = gift.giftName,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(.90f)
+                                .graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = tilt)
+                        )
+                    } else {
+                        Text(
+                            gift.giftEmoji,
+                            fontSize = if (major) 112.sp else 78.sp,
+                            modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = tilt)
+                        )
+                    }
+                }
+            }
+            Text("✦  ${gift.giftName}  ✦", color = Color(0xFFFFE6A6),
+                fontSize = if (major) 24.sp else 19.sp, fontWeight = FontWeight.Black)
+            Text("إلى ${gift.receiverName}", color = Color.White.copy(alpha = .92f), fontSize = 13.sp)
+            Spacer(Modifier.height(9.dp))
+            Row(
+                Modifier.clip(RoundedCornerShape(25.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xE6111325), Color(0xE6422457), Color(0xE6111325))))
+                    .border(1.5.dp, if (major) Color(0xFFFFD47B) else Color(0xFFCE8DFF), RoundedCornerShape(25.dp))
+                    .padding(horizontal = 13.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!gift.senderAvatar.isNullOrBlank()) {
+                    AsyncImage(
+                        model = gift.senderAvatar,
+                        contentDescription = gift.senderName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(38.dp).clip(CircleShape)
+                    )
+                } else {
+                    Text("⭐", fontSize = 24.sp)
+                }
+                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    Text(gift.senderName, color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                    Text("أرسل ${gift.giftName}", color = Color(0xFFFFE4B5), fontSize = 11.sp)
+                }
+                Text("×${gift.quantity}", color = Color(0xFFFFD77C), fontSize = 21.sp, fontWeight = FontWeight.Black)
+            }
+            Text("💎 ${gift.diamondCost}", color = Color(0xFFFFE5A7), fontWeight = FontWeight.Black,
+                fontSize = 15.sp, modifier = Modifier.padding(top = 7.dp))
+        }
+    }
+}
+
+private fun playLiveGiftSound(context: android.content.Context, gift: LiveGiftEvent) {
+    val sound = when (gift.giftKey) {
+        "lion", "golden_lion", "tiger" -> R.raw.gift_roar
+        "dragon" -> R.raw.gift_dragon
+        "sports_car", "rocket", "castle", "phoenix", "galaxy" -> R.raw.gift_legendary
+        "rose", "heart", "bouquet", "butterfly" -> R.raw.gift_chime
+        else -> R.raw.gift_coins
+    }
+    runCatching {
+        val player = MediaPlayer.create(context.applicationContext, sound) ?: return
+        player.setVolume(if (gift.diamondCost >= 1000) 1f else .72f, if (gift.diamondCost >= 1000) 1f else .72f)
+        player.setOnCompletionListener { it.release() }
+        player.start()
+    }
+}
+
