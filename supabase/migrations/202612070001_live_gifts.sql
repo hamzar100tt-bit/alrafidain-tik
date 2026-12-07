@@ -38,6 +38,13 @@ on conflict (code) do update set
   sort_order = excluded.sort_order,
   active = true;
 
+alter table public.live_gift_catalog enable row level security;
+drop policy if exists "Active live gift catalog is publicly readable" on public.live_gift_catalog;
+create policy "Active live gift catalog is publicly readable"
+  on public.live_gift_catalog for select to anon, authenticated using (active = true);
+revoke all on public.live_gift_catalog from public, anon, authenticated;
+grant select on public.live_gift_catalog to anon, authenticated;
+
 create table if not exists public.live_gift_events (
   id uuid primary key default gen_random_uuid(),
   room_id uuid not null references public.live_rooms(id) on delete cascade,
@@ -62,8 +69,8 @@ drop policy if exists "Live gift events are publicly readable" on public.live_gi
 create policy "Live gift events are publicly readable"
   on public.live_gift_events for select to anon, authenticated using (true);
 
+revoke all on public.live_gift_events from public, anon, authenticated;
 grant select on public.live_gift_events to anon, authenticated;
-revoke insert, update, delete on public.live_gift_events from anon, authenticated;
 
 alter table public.live_gift_events replica identity full;
 
