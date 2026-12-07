@@ -329,6 +329,11 @@ private fun LiveRoomsScreen(
                 openedVideoRoom = null
                 openedVideoRoomIsHost = false
                 onRoomExpanded(false)
+                scope.launch {
+                    runCatching { withContext(Dispatchers.IO) { repository.loadLiveRooms() } }
+                        .onSuccess { rooms = it; roomsError = null }
+                        .onFailure { roomsError = it.message ?: "تعذر تحديث قائمة البثوث" }
+                }
             },
             onRequireLogin = onRequireLogin
         )
@@ -355,6 +360,9 @@ private fun LiveRoomsScreen(
                         }
                         showCreateVideoRoom = false
                         videoCoverUri = null
+                        // Refresh the directory so the newly uploaded cover is visible immediately.
+                        rooms = withContext(Dispatchers.IO) { repository.loadLiveRooms() }
+                        roomsError = null
                         onRoomExpanded(true)
                         openedVideoRoom = roomKey
                         openedVideoRoomIsHost = true
