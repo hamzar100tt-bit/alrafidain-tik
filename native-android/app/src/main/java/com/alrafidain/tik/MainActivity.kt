@@ -1446,9 +1446,18 @@ private fun LiveGiftArtwork(
     val drawableId = remember(giftKey) {
         context.resources.getIdentifier("gift_$resourceKey", "drawable", context.packageName)
     }
-    if (drawableId != 0) {
+    // Decode WebP through BitmapFactory. painterResource assumes BitmapDrawable
+    // and can crash on animated WebP resources on some Android versions.
+    val giftBitmap = remember(drawableId) {
+        if (drawableId != 0) {
+            runCatching {
+                android.graphics.BitmapFactory.decodeResource(context.resources, drawableId)?.asImageBitmap()
+            }.getOrNull()
+        } else null
+    }
+    if (giftBitmap != null) {
         Image(
-            painter = painterResource(drawableId),
+            bitmap = giftBitmap,
             contentDescription = fallbackEmoji,
             modifier = modifier.size(size.dp),
             contentScale = ContentScale.Fit
