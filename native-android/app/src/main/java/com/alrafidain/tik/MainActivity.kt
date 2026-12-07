@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.net.Uri
 import android.content.Intent
 import android.media.MediaMetadataRetriever
-import android.media.MediaPlayer
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import coil.compose.AsyncImage
@@ -4586,18 +4585,86 @@ private fun LiveGiftCelebrationOverlay(gift: LiveGiftEvent) {
 }
 
 private fun playLiveGiftSound(context: android.content.Context, gift: LiveGiftEvent) {
-    val sound = when (gift.giftKey) {
-        "lion", "golden_lion", "tiger" -> R.raw.gift_roar
-        "dragon" -> R.raw.gift_dragon
-        "sports_car", "rocket", "castle", "phoenix", "galaxy" -> R.raw.gift_legendary
-        "rose", "heart", "bouquet", "butterfly" -> R.raw.gift_chime
-        else -> R.raw.gift_coins
+    val sampleRate = 22050
+    val durationMs = when {
+        gift.diamondCost >= 7500 -> 1750
+        gift.diamondCost >= 2000 -> 1450
+        gift.diamondCost >= 500 -> 1050
+        else -> 620
     }
-    runCatching {
-        val player = MediaPlayer.create(context.applicationContext, sound) ?: return
-        player.setVolume(if (gift.diamondCost >= 1000) 1f else .72f, if (gift.diamondCost >= 1000) 1f else .72f)
-        player.setOnCompletionListener { it.release() }
-        player.start()
-    }
+    Thread {
+        var track: android.media.AudioTrack? = null
+        try {
+            val count = sampleRate * durationMs / 1000
+            val random = java.util.Random()
+            val samples = ShortArray(count) { i ->
+                val t = i.toDouble() / sampleRate
+                val p = i.toDouble() / count
+                val fadeIn = (p / .035).coerceIn(0.0, 1.0)
+                val fadeOut = (1.0 - ((p - .70) / .30).coerceIn(0.0, 1.0))
+                val env = fadeIn * fadeOut
+                val noise = random.nextDouble() * 2.0 - 1.0
+                val f = when (gift.giftKey) {
+                    "lion", "golden_lion", "tiger" -> 88.0
+                    "dragon" -> 68.0
+                    "sports_car" -> 125.0
+                    "rocket" -> 170.0
+                    "eagle", "phoenix", "butterfly" -> 760.0
+                    "castle", "galaxy" -> 520.0
+                    "rose", "heart", "bouquet" -> 880.0
+                    else -> 620.0
+                }
+                val wave = when (gift.giftKey) {
+                    "lion", "golden_lion", "tiger" ->
+                        kotlin.math.sin(2.0 * Math.PI * f * t) * (0.62 + 0.2 * kotlin.math.sin(2.0 * Math.PI * 7.0 * t)) +
+                            kotlin.math.sin(2.0 * Math.PI * f * 1.9 * t) * .22 + noise * .15
+                    "dragon" ->
+                        kotlin.math.sin(2.0 * Math.PI * (f + 45.0 * kotlin.math.sin(2.0 * Math.PI * 2.4 * t)) * t) * .48 +
+                            kotlin.math.sin(2.0 * Math.PI * 28.0 * t) * .24 + noise * .26
+                    "sports_car", "rocket" ->
+                        kotlin.math.sin(2.0 * Math.PI * (f + 900.0 * p) * t) * .48 + noise * .28
+                    "eagle", "phoenix", "butterfly" ->
+                        kotlin.math.sin(2.0 * Math.PI * (f + 300.0 * kotlin.math.sin(2.0 * Math.PI * 4.0 * t)) * t) * .65 +
+                            kotlin.math.sin(2.0 * Math.PI * 1480.0 * t) * .14
+                    "castle", "galaxy" ->
+                        kotlin.math.sin(2.0 * Math.PI * f * t) * .42 +
+                            kotlin.math.sin(2.0 * Math.PI * f * 1.25 * t) * .28 +
+                            kotlin.math.sin(2.0 * Math.PI * f * 1.5 * t) * .18 + noise * .05
+                    "rose", "heart", "bouquet" ->
+                        kotlin.math.sin(2.0 * Math.PI * f * t) * .5 * kotlin.math.exp(-t / .8) +
+                            kotlin.math.sin(2.0 * Math.PI * f * 1.5 * t) * .24 * kotlin.math.exp(-t / .55)
+                    else ->
+                        kotlin.math.sin(2.0 * Math.PI * f * t) * .54 +
+                            kotlin.math.sin(2.0 * Math.PI * f * 1.5 * t) * .22 + noise * .08
+                }
+                (wave * env * .25 * Short.MAX_VALUE).toInt()
+                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+            track = android.media.AudioTrack.Builder()
+                .setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_GAME)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .setAudioFormat(
+                    android.media.AudioFormat.Builder()
+                        .setSampleRate(sampleRate)
+                        .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(samples.size * 2)
+                .build()
+            track.write(samples, 0, samples.size, android.media.AudioTrack.WRITE_BLOCKING)
+            track.play()
+            Thread.sleep(durationMs.toLong() + 100L)
+        } catch (_: Exception) {
+        } finally {
+            runCatching { track?.stop() }
+            track?.release()
+        }
+    }.apply { isDaemon = true }.start()
 }
 
