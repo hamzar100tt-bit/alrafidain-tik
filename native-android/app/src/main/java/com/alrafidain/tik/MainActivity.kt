@@ -160,6 +160,7 @@ private fun AlrafidainApp() {
     var signedIn by remember { mutableStateOf(repository.hasSession()) }
     var showAuth by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
+    var pendingChatUserId by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableIntStateOf(0) }
     var replaySignal by remember { mutableIntStateOf(0) }
     var videos by remember { mutableStateOf<List<TikVideo>>(emptyList()) }
@@ -207,9 +208,10 @@ private fun AlrafidainApp() {
             NotificationsScreen(repository, onBack = { showNotifications = false })
         } else when (selected) {
             0 -> FeedScreen(videos, loading, error, ::refreshFeed, replaySignal, repository, signedIn) { showAuth = true }
-            1 -> DiscoverScreen(repository)
+            1 -> DiscoverScreen(repository, onOpenMessage = { targetId -> pendingChatUserId = targetId; selected = 3 })
             2 -> LiveRoomsScreen(repository, onBack = { selected = 0 }, onStartVideoPost = { if (signedIn) selected = 5 else showAuth = true }, onRequireLogin = { showAuth = true }, onRoomExpanded = { liveRoomExpanded = it })
-            3 -> if (signedIn) MessagesScreen(repository) else GuestGate { showAuth = true }
+            3 -> if (signedIn) MessagesScreen(repository, initialPeerId = pendingChatUserId,
+                onInitialPeerHandled = { pendingChatUserId = null }) else GuestGate { showAuth = true }
             4 -> if (signedIn) ProfileScreen(repository, onSignOut = { repository.signOut(); signedIn = false; selected = 0 }) else GuestGate { showAuth = true }
             5 -> if (signedIn) NativeCameraScreen(repository, onBack = { selected = 2 }, onUploaded = { refreshFeed(); selected = 0 }) else GuestGate { showAuth = true }
             6 -> UploadScreen(repository, onBack = { selected = 0 }, onUploaded = { refreshFeed(); selected = 0 })
@@ -2806,7 +2808,12 @@ private fun LiveKitRemoteVideo(room: Room, track: VideoTrack?, modifier: Modifie
 }
 
 @Composable
-private fun PublicCommentProfileScreen(repository: SupabaseRepository, userId: String, onBack: () -> Unit) {
+private fun PublicCommentProfileScreen(
+    repository: SupabaseRepository,
+    userId: String,
+    onBack: () -> Unit,
+    onMessage: ((String) -> Unit)? = null
+) {
     val scope = rememberCoroutineScope()
     var profile by remember(userId) { mutableStateOf<SupabaseRepository.DiscoverProfile?>(null) }
     var stats by remember(userId) { mutableStateOf<TikProfileStats?>(null) }
@@ -2915,8 +2922,17 @@ private fun PublicCommentProfileScreen(repository: SupabaseRepository, userId: S
                     ) {
                         Text(if (followBusy) "..." else if (following) "متابَع ✓" else "＋ متابعة", fontWeight = FontWeight.Bold)
                     }
-                    OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f).height(48.dp),
-                        shape = RoundedCornerShape(25.dp)) { Text("إغلاق الملف") }
+                    if (onMessage != null) {
+                        OutlinedButton(onClick = { onMessage.invoke(userId) }, modifier = Modifier.weight(1f).height(48.dp),
+                            shape = RoundedCornerShape(25.dp)) {
+                            Icon(Icons.Default.Chat, null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("مراسلة")
+                        }
+                    } else {
+                        OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f).height(48.dp),
+                            shape = RoundedCornerShape(25.dp)) { Text("إغلاق الملف") }
+                    }
                 }
                 Spacer(Modifier.height(18.dp))
                 HorizontalDivider(color = Color(0xFFEAEAEA))
@@ -4781,12 +4797,24 @@ private fun NotificationsScreen(repository: SupabaseRepository, onBack: () -> Un
             items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("ما عندك إشعارات حالياً", color = Muted) }
             else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 items(items, key = { it.id }) { item ->
-                    val action = when (item.kind) { "follow" -> "بدأ بمتابعتك"; "like" -> "أعجب بالفيديو الخاص بك"; "comment" -> "علّق على الفيديو الخاص بك"; else -> "تفاعل مع حسابك" }
+                    val action = when (item.kind) {
+                        "follow" -> "بدأ بمتابعتك"
+                        "like" -> "أعجب بالفيديو الخاص بك"
+                        "comment" -> "علّق على الفيديو الخاص بك"
+                        else -> "تفاعل مع حسابك"
+                    }
+                    val walletEvent = item.kind == "wallet_topup" || item.kind == "wallet_withdrawal"
                     Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(when (item.kind) { "follow" -> Icons.Default.PersonAdd; "like" -> Icons.Default.Favorite; "comment" -> Icons.Default.ChatBubble; else -> Icons.Default.Notifications }, null, tint = Brand, modifier = Modifier.size(34.dp))
+                        Icon(when (item.kind) {
+                            "follow" -> Icons.Default.PersonAdd
+                            "like" -> Icons.Default.Favorite
+                            "comment" -> Icons.Default.ChatBubble
+                            "wallet_topup", "wallet_withdrawal" -> Icons.Default.Diamond
+                            else -> Icons.Default.Notifications
+                        }, null, tint = if (item.kind == "wallet_withdrawal") Color(0xFFB7791F) else Brand, modifier = Modifier.size(34.dp))
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(item.actorName, color = Ink, fontWeight = FontWeight.Bold)
-                            Text("@${item.actorUsername} $action", color = Muted, fontSize = 13.sp)
+                            Text(item.title.ifBlank { if (walletEvent) item.actorName else item.actorName }, color = Ink, fontWeight = FontWeight.Bold)
+                            Text(item.body.ifBlank { "@${item.actorUsername} $action" }, color = Muted, fontSize = 13.sp)
                             Text(item.createdAt.replace("T", " ").take(16), color = Muted, fontSize = 10.sp)
                         }
                     }
@@ -4797,8 +4825,9 @@ private fun NotificationsScreen(repository: SupabaseRepository, onBack: () -> Un
     }
 }
 @Composable
-private fun DiscoverScreen(repository: SupabaseRepository) {
+private fun DiscoverScreen(repository: SupabaseRepository, onOpenMessage: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
+    var selectedProfileId by remember { mutableStateOf<String?>(null) }
     var profiles by remember { mutableStateOf<List<SupabaseRepository.DiscoverProfile>>(emptyList()) }
     var videos by remember { mutableStateOf<List<TikVideo>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -4849,9 +4878,11 @@ private fun DiscoverScreen(repository: SupabaseRepository) {
                         if (!profile.avatarUrl.isNullOrBlank()) AsyncImage(model = profile.avatarUrl, contentDescription = null,
                             contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp).clip(CircleShape))
                         else Icon(Icons.Default.AccountCircle, null, tint = Brand, modifier = Modifier.size(48.dp))
-                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)
+                            .clickable { selectedProfileId = profile.id }) {
                             Text(profile.displayName, color = Ink, fontWeight = FontWeight.Bold)
                             Text("@${profile.username}", color = Muted, fontSize = 12.sp)
+                            Text("عرض الحساب", color = Brand, fontSize = 10.sp)
                         }
                         var following by remember(profile.id) { mutableStateOf(false) }
                         var followBusy by remember(profile.id) { mutableStateOf(false) }
@@ -4895,8 +4926,30 @@ private fun DiscoverScreen(repository: SupabaseRepository) {
     }
 }
 
+    selectedProfileId?.let { profileId ->
+        ModalBottomSheet(
+            onDismissRequest = { selectedProfileId = null },
+            containerColor = Color.White
+        ) {
+            PublicCommentProfileScreen(
+                repository = repository,
+                userId = profileId,
+                onBack = { selectedProfileId = null },
+                onMessage = { targetId ->
+                    selectedProfileId = null
+                    onOpenMessage(targetId)
+                }
+            )
+        }
+    }
+}
+
 @Composable
-private fun MessagesScreen(repository: SupabaseRepository) {
+private fun MessagesScreen(
+    repository: SupabaseRepository,
+    initialPeerId: String? = null,
+    onInitialPeerHandled: () -> Unit = {}
+) {
     var conversations by remember { mutableStateOf<List<SupabaseRepository.InboxConversation>>(emptyList()) }
     var selectedChat by remember { mutableStateOf<SupabaseRepository.InboxConversation?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -4911,7 +4964,31 @@ private fun MessagesScreen(repository: SupabaseRepository) {
             finally { loading = false }
         }
     }
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(initialPeerId) {
+        val targetId = initialPeerId?.takeIf { it.isNotBlank() }
+        if (targetId == null) {
+            refresh()
+        } else {
+            loading = true
+            error = null
+            try {
+                if (targetId == repository.currentUserId()) throw IllegalArgumentException("ما تكدر تراسل نفسك")
+                val profile = withContext(Dispatchers.IO) { repository.loadPublicProfile(targetId) }
+                selectedChat = SupabaseRepository.InboxConversation(
+                    userId = profile.id,
+                    username = profile.username,
+                    displayName = profile.displayName,
+                    avatarUrl = profile.avatarUrl,
+                    lastMessage = ""
+                )
+            } catch (e: Exception) {
+                error = e.message ?: "تعذر فتح المحادثة"
+            } finally {
+                loading = false
+                onInitialPeerHandled()
+            }
+        }
+    }
 
     if (selectedChat != null) {
         DirectChatScreen(repository, selectedChat!!, onBack = { selectedChat = null; refresh() })
@@ -4965,6 +5042,16 @@ private fun DirectChatScreen(repository: SupabaseRepository, chat: SupabaseRepos
         }
     }
     LaunchedEffect(chat.userId) { refresh() }
+    LaunchedEffect(chat.userId) {
+        while (true) {
+            delay(3000)
+            if (!sending) {
+                runCatching { withContext(Dispatchers.IO) { repository.loadConversation(chat.userId) } }
+                    .onSuccess { messages = it; error = null }
+                    .onFailure { error = it.message ?: "تعذر تحديث الرسائل" }
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(Color(0xFFF7F7F8)).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 8.dp, vertical = 8.dp),
@@ -4985,8 +5072,8 @@ private fun DirectChatScreen(repository: SupabaseRepository, chat: SupabaseRepos
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp)) }
         Row(Modifier.fillMaxWidth().background(Color.White).imePadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
-                placeholder = { Text("اكتب رسالة...") }, maxLines = 4)
+            OutlinedTextField(value = draft, onValueChange = { draft = it.take(2000) }, modifier = Modifier.weight(1f),
+                placeholder = { Text("اكتب رسالة نصية...") }, maxLines = 4)
             IconButton(enabled = draft.isNotBlank() && !sending, onClick = {
                 val text = draft.trim()
                 scope.launch {
