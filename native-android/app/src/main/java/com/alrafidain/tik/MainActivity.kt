@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.LinearEasing
@@ -116,7 +117,7 @@ private fun LiveGiftPicker(
 ) {
     val selected = catalog.firstOrNull { it.giftKey == selectedGiftKey } ?: catalog.firstOrNull()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("اختَر هديتك", fontWeight = FontWeight.Bold, color = Ink)
+        Text("اختَر هديتك", fontWeight = FontWeight.Bold, color = Color.White)
         if (catalog.isEmpty()) {
             Text("جاري تحميل قائمة الهدايا...", color = Muted, fontSize = 12.sp)
         } else {
@@ -126,7 +127,10 @@ private fun LiveGiftPicker(
                         val isSelected = gift.giftKey == (selected?.giftKey ?: selectedGiftKey)
                         Column(
                             Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
-                                .background(if (isSelected) Color(0xFFECE2FF) else Color(0xFFF5F2FA))
+                                .background(Brush.linearGradient(
+                                    if (isSelected) listOf(Color(0xFF6A2850), Color(0xFF321A43))
+                                    else listOf(Color(0xFF2A2035), Color(0xFF18131F))
+                                ))
                                 .border(if (isSelected) 1.5.dp else 1.dp,
                                     if (isSelected) Color(0xFF8B45D5) else Color(0xFFE5DFEE),
                                     RoundedCornerShape(13.dp))
@@ -135,10 +139,10 @@ private fun LiveGiftPicker(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text(gift.emoji, fontSize = 29.sp)
+                            LiveGiftArtwork(gift.giftKey, gift.emoji, size = 58)
                             Text(gift.displayName, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                color = Ink, maxLines = 1)
-                            Text("\${gift.coinCost} ماسة", fontSize = 9.sp, color = Color(0xFF6E568A),
+                                color = Color.White, maxLines = 1)
+                            Text("\${gift.coinCost} ماسة", fontSize = 9.sp, color = Color(0xFFFFD36B), fontWeight = FontWeight.Bold,
                                 maxLines = 1)
                         }
                     }
@@ -146,7 +150,7 @@ private fun LiveGiftPicker(
                 }
             }
         }
-        Text("الكمية", fontWeight = FontWeight.Bold, color = Ink, fontSize = 12.sp)
+        Text("الكمية", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 12.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(1, 5, 10, 20).forEach { count ->
                 FilterChip(
@@ -159,13 +163,37 @@ private fun LiveGiftPicker(
         }
         Text(
             "المجموع: \${(selected?.coinCost?.toLong() ?: 0L) * quantity} ماسة",
-            color = Color(0xFF7041A0), fontWeight = FontWeight.Bold, fontSize = 13.sp
+            color = Color(0xFFFFD36B), fontWeight = FontWeight.Bold, fontSize = 13.sp
         )
     }
 }
 
 @Composable
+private fun LiveGiftArtwork(giftKey: String, fallbackEmoji: String, size: Int, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val resourceKey = when (giftKey) {
+        "golden_lion", "tiger" -> "lion"
+        "phoenix" -> "dragon"
+        else -> giftKey
+    }
+    val drawableId = remember(giftKey) {
+        context.resources.getIdentifier("gift_$resourceKey", "drawable", context.packageName)
+    }
+    if (drawableId != 0) {
+        Image(
+            painter = painterResource(drawableId),
+            contentDescription = fallbackEmoji,
+            modifier = modifier.size(size.dp),
+            contentScale = ContentScale.Fit
+        )
+    } else {
+        Text(fallbackEmoji, fontSize = (size * 0.72f).sp, modifier = modifier)
+    }
+}
+
+@Composable
 private fun GiftCelebrationOverlay(event: LiveGiftEvent, modifier: Modifier = Modifier) {
+    LaunchedEffect(event.id) { playLiveGiftSound(event.giftKey, event.totalCost) }
     val pulse = rememberInfiniteTransition()
     val scale by pulse.animateFloat(
         initialValue = 0.985f,
@@ -194,10 +222,20 @@ private fun GiftCelebrationOverlay(event: LiveGiftEvent, modifier: Modifier = Mo
             Text("العدد ×\${event.quantity}   •   \${event.totalCost} ماسة",
                 color = Color(0xFFFFDDA0), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
         }
-        Text(event.emoji, fontSize = 43.sp)
+        LiveGiftArtwork(event.giftKey, event.emoji, size = 82)
     }
 }
 
+
+private fun playLiveGiftSound(giftKey: String, totalCost: Int) {
+    runCatching {
+        val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 72)
+        val duration = if (totalCost >= 1000) 340 else 150
+        val type = if (totalCost >= 1000 || giftKey in setOf("lion", "dragon", "golden_lion")) android.media.ToneGenerator.TONE_PROP_BEEP2 else android.media.ToneGenerator.TONE_PROP_ACK
+        tone.startTone(type, duration)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tone.release() }, duration.toLong() + 40L)
+    }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
