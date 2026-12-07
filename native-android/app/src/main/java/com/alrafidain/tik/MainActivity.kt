@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.net.Uri
 import android.content.Intent
 import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import coil.compose.AsyncImage
@@ -25,6 +26,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -1303,71 +1305,14 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
         )
     }
     if (giftsOpen) {
-        AlertDialog(
-            onDismissRequest = { if (!giftBusy) giftsOpen = false },
-            title = { Text(if (quickGift) "إرسال وردة سريعة 🌹" else "إرسال هدية 🎁") },
-            text = {
-                Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
-                    Text("اختر المستلم:")
-                    (viewerProfiles + seatProfiles).distinctBy { it.id }.filter { it.id != repository.currentUserId() }.forEach { person ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { selectedGiftReceiverId = person.id }
-                                .background(if (selectedGiftReceiverId == person.id) Color(0xFFEDE5FF) else Color.Transparent,
-                                    RoundedCornerShape(10.dp)).padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (!person.avatarUrl.isNullOrBlank()) AsyncImage(
-                                model = person.avatarUrl, contentDescription = person.displayName,
-                                modifier = Modifier.size(34.dp).clip(CircleShape), contentScale = ContentScale.Crop
-                            ) else Icon(Icons.Default.AccountCircle, null, tint = Brand)
-                            Text(person.displayName, modifier = Modifier.padding(start = 8.dp))
-                            Spacer(Modifier.weight(1f))
-                            if (selectedGiftReceiverId == person.id) Icon(Icons.Default.CheckCircle, null, tint = Brand)
-                        }
-                    }
-                    if ((viewerProfiles + seatProfiles).none { it.id != repository.currentUserId() }) {
-                        Text("لا يوجد مستلم ظاهر حالياً. انتظر دخول شخص إلى الغرفة.")
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        TextButton(enabled = !giftBusy && selectedGiftReceiverId != null, onClick = {
-                            giftBusy = true
-                            scope.launch {
-                                try {
-                                    withContext(Dispatchers.IO) { repository.sendLiveGift(roomName, selectedGiftReceiverId!!, "rose") }
-                                    giftsOpen = false
-                                    error = "تم إرسال الوردة 🌹"
-                                } catch (e: Exception) { error = e.message ?: "تعذر إرسال الوردة" }
-                                finally { giftBusy = false }
-                            }
-                        }) { Text("🌹 وردة") }
-                        if (!quickGift) TextButton(enabled = !giftBusy && selectedGiftReceiverId != null, onClick = {
-                            giftBusy = true
-                            scope.launch {
-                                try {
-                                    withContext(Dispatchers.IO) { repository.sendLiveGift(roomName, selectedGiftReceiverId!!, "gift_box") }
-                                    giftsOpen = false
-                                    error = "تم إرسال الهدية 🎁"
-                                } catch (e: Exception) { error = e.message ?: "تعذر إرسال الهدية" }
-                                finally { giftBusy = false }
-                            }
-                        }) { Text("🎁 صندوق") }
-                        if (!quickGift) TextButton(enabled = !giftBusy && selectedGiftReceiverId != null, onClick = {
-                            giftBusy = true
-                            scope.launch {
-                                try {
-                                    withContext(Dispatchers.IO) { repository.sendLiveGift(roomName, selectedGiftReceiverId!!, "clap") }
-                                    giftsOpen = false
-                                    error = "تم إرسال التصفيق 👏"
-                                } catch (e: Exception) { error = e.message ?: "تعذر إرسال الهدية" }
-                                finally { giftBusy = false }
-                            }
-                        }) { Text("👏 تصفيق") }
-                    }
-                    Text("الهدايا تُسجّل داخل البث؛ لا يوجد حالياً شحن عملات أو خصم رصيد.")
-                }
-            },
-            confirmButton = { TextButton(onClick = { giftsOpen = false }) { Text("إغلاق") } }
+        LiveGiftStoreDialog(
+            repository = repository,
+            roomKey = roomName,
+            receiverId = host?.ownerId,
+            receiverName = host?.ownerName ?: "صاحب البث",
+            currentUserId = repository.currentUserId().orEmpty(),
+            quickGift = quickGift,
+            onDismiss = { giftsOpen = false }
         )
     }
     if (giftHistoryOpen) AlertDialog(
@@ -1426,6 +1371,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
         text = { Text("شارك اسم الغرفة مع أصدقائك: $roomName") },
         confirmButton = { TextButton(onClick = { val clip = android.content.ClipData.newPlainText("room", roomName); (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip); inviteOpen = false }) { Text("نسخ") } },
         dismissButton = { TextButton(onClick = { inviteOpen = false }) { Text("إغلاق") } })
+    LiveGiftEffectsLayer(repository = repository, roomKey = roomName, enabled = connected)
 }
 
 @Composable
@@ -1582,11 +1528,10 @@ private fun VideoLiveRoomScreen(
     var showMenu by remember(roomName) { mutableStateOf(false) }
     var showViewersDialog by remember(roomName) { mutableStateOf(false) }
     var showGiftsDialog by remember(roomName) { mutableStateOf(false) }
+    var quickGift by remember(roomName) { mutableStateOf(false) }
     var giftReceiverId by remember(roomName) { mutableStateOf<String?>(null) }
     var isFollowingHost by remember(roomName) { mutableStateOf(false) }
     var followHostBusy by remember(roomName) { mutableStateOf(false) }
-    var giftSending by remember(roomName) { mutableStateOf(false) }
-    var giftMessage by remember(roomName) { mutableStateOf<String?>(null) }
     var giftOwnerName by remember(roomName) { mutableStateOf("صاحب البث") }
     var broadcastOwnerName by remember(roomName) { mutableStateOf(if (isHost) "حسابك" else "صاحب البث") }
     var broadcastOwnerAvatar by remember(roomName) { mutableStateOf<String?>(null) }
@@ -1649,7 +1594,7 @@ private fun VideoLiveRoomScreen(
             }.onSuccess { room ->
                 giftReceiverId = room?.ownerId?.takeIf { it.isNotBlank() }
                 giftOwnerName = room?.ownerName?.ifBlank { "صاحب البث" } ?: "صاحب البث"
-            }.onFailure { giftMessage = it.message ?: "تعذر تحميل بيانات صاحب البث" }
+            }.onFailure { connectionError = it.message ?: "تعذر تحميل بيانات صاحب البث" }
         }
     }
     LaunchedEffect(giftReceiverId, connected) {
@@ -1683,52 +1628,15 @@ private fun VideoLiveRoomScreen(
             }
         }
     }
-    fun sendLiveGiftFromDialog(giftKey: String, successText: String) {
-        val receiverId = giftReceiverId ?: return
-        giftSending = true
-        giftMessage = null
-        scope.launch {
-            try {
-                withContext(Dispatchers.IO) { repository.sendLiveGift(roomName, receiverId, giftKey) }
-                giftMessage = successText
-            } catch (e: Exception) {
-                giftMessage = e.message ?: "تعذر إرسال الهدية"
-            } finally {
-                giftSending = false
-            }
-        }
-    }
     if (showGiftsDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!giftSending) { showGiftsDialog = false; giftMessage = null } },
-            title = { Text("إرسال هدية إلى $giftOwnerName") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("اختار الهدية اللي تريد ترسلها:")
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            modifier = Modifier.weight(1f),
-                            enabled = !giftSending && giftReceiverId != null,
-                            onClick = { sendLiveGiftFromDialog("rose", "تم إرسال الوردة 🌹") }
-                        ) { Text("🌹 وردة") }
-                        OutlinedButton(
-                            modifier = Modifier.weight(1f),
-                            enabled = !giftSending && giftReceiverId != null,
-                            onClick = { sendLiveGiftFromDialog("gift_box", "تم إرسال صندوق الهدية 🎁") }
-                        ) { Text("🎁 صندوق") }
-                    }
-                    OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !giftSending && giftReceiverId != null,
-                        onClick = { sendLiveGiftFromDialog("clap", "تم إرسال التصفيق 👏") }
-                    ) { Text("👏 تصفيق") }
-                    if (giftReceiverId == null) Text("جاري تحميل بيانات صاحب البث أو تعذر العثور عليه.", color = Brand)
-                    giftMessage?.let { Text(it, color = Brand) }
-                    if (giftSending) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Brand)
-                    Text("الهدايا تُسجّل داخل البث حالياً؛ لا يوجد خصم رصيد أو شحن عملات.", fontSize = 12.sp, color = Muted)
-                }
-            },
-            confirmButton = { TextButton(enabled = !giftSending, onClick = { showGiftsDialog = false; giftMessage = null }) { Text("إغلاق") } }
+        LiveGiftStoreDialog(
+            repository = repository,
+            roomKey = roomName,
+            receiverId = giftReceiverId,
+            receiverName = giftOwnerName.ifBlank { broadcastOwnerName },
+            currentUserId = repository.currentUserId().orEmpty(),
+            quickGift = quickGift,
+            onDismiss = { showGiftsDialog = false }
         )
     }
     if (showReportDialog) {
@@ -2089,8 +1997,8 @@ private fun VideoLiveRoomScreen(
                         modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
                         Icon(Icons.Default.CardGiftcard, "إرسال هدية", tint = Color(0xFFFFB1CF))
                     }
-                    IconButton(enabled = !giftSending && giftReceiverId != null,
-                        onClick = { sendLiveGiftFromDialog("rose", "تم إرسال الوردة 🌹") },
+                    IconButton(enabled = giftReceiverId != null,
+                        onClick = { quickGift = true; showGiftsDialog = true },
                         modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
                         Text("🌹", fontSize = 22.sp)
                     }
@@ -2194,6 +2102,7 @@ private fun VideoLiveRoomScreen(
             )
         }
     }
+    LiveGiftEffectsLayer(repository = repository, roomKey = roomName, enabled = connected)
 }
 
 @Composable
