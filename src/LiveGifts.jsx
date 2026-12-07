@@ -190,7 +190,7 @@ export function useLiveGifts(roomKey, user, enabled) {
     };
   }, [enabled, roomKey, receiveRows, decorateRows, loadBalance]);
 
-  const sendGift = useCallback(async (gift) => {
+  const sendGift = useCallback(async (gift, quantity = 1, roomRef = null) => {
     if (!user?.id) {
       setSendError("سجّل الدخول حتى ترسل هدية.");
       return false;
@@ -203,7 +203,7 @@ export function useLiveGifts(roomKey, user, enabled) {
       setSendError("ما تگدر ترسل هدية لحسابك وأنت صاحب البث.");
       return false;
     }
-
+    const safeQuantity = Math.max(1, Math.min(20, Number(quantity) || 1));
     setSendingCode(gift.gift_key);
     setSendError("");
     try {
@@ -211,9 +211,35 @@ export function useLiveGifts(roomKey, user, enabled) {
         p_room_key: roomKey,
         p_receiver_id: recipientId,
         p_gift_key: gift.gift_key,
-        p_quantity: 1
+        p_quantity: safeQuantity
       });
       if (error) throw error;
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("display_name,username,avatar_url")
+        .eq("id", user.id)
+        .maybeSingle();
+      const notice = {
+        type: "live_gift",
+        id: crypto.randomUUID(),
+        sender_name: profile?.display_name || profile?.username || user.user_metadata?.display_name || "مستخدم الرافدين",
+        sender_avatar: profile?.avatar_url || "",
+        gift_name: gift.display_name,
+        gift_emoji: gift.emoji,
+        quantity: safeQuantity,
+        diamond_cost: Number(gift.coin_cost || 0) * safeQuantity
+      };
+      try {
+        const currentRoom = roomRef?.current;
+        if (currentRoom?.localParticipant) {
+          await currentRoom.localParticipant.publishData(
+            new TextEncoder().encode(JSON.stringify(notice)),
+            { reliable: true, topic: "rafidain.live.gift" }
+          );
+        }
+      } catch {
+        // The database realtime stream still delivers the gift to web viewers.
+      }
       await loadBalance();
       return true;
     } catch (error) {
@@ -222,7 +248,7 @@ export function useLiveGifts(roomKey, user, enabled) {
     } finally {
       setSendingCode("");
     }
-  }, [user?.id, roomId, recipientId, roomKey, loadBalance]);
+  }, [user?.id, user?.user_metadata, roomId, recipientId, roomKey, loadBalance]);
 
   const supporters = useMemo(() => {
     const totals = new Map();
@@ -250,79 +276,160 @@ export function useLiveGifts(roomKey, user, enabled) {
 
 export function LiveGiftStage({ gift }) {
   if (!gift) return null;
+  const major = Number(gift.points || 0) >= 500;
+  const art = {
+    rose: "🌹", lion: "🦁", golden_lion: "🦁", dragon: "🐉",
+    giraffe: "🦒", horse: "🐎", tiger: "🐅", crown: "👑",
+    sports_car: "🏎️", castle: "🏰", rocket: "🚀", phoenix: "🦅",
+    galaxy: "🌌"
+  }[gift.gift_code] || gift.gift_emoji || "🎁";
   return (
-    <div className="live-gift-stage" aria-live="polite" aria-atomic="true">
-      <div className="live-gift-announcement" key={gift.id}>
-        <div className="live-gift-halo"><span>{gift.gift_emoji || "🎁"}</span></div>
-        <div className="live-gift-announcement-copy">
-          <b>{gift.sender_name || "مستخدم الرافدين"}</b>
-          <span>أرسل {gift.gift_name || "هدية"}{gift.quantity > 1 ? " × " + gift.quantity : ""}</span>
-          <small>دعم بقيمة {Number(gift.points || 0).toLocaleString("en-US")} عملة</small>
+    <div className={`live-gift-stage ${major ? "is-major" : "is-small"}`} aria-live="polite" aria-atomic="true">
+      <div className="live-gift-burst" key={gift.id}>
+        <div className="live-gift-rays"/>
+        <div className="live-gift-orbit orbit-one"/>
+        <div className="live-gift-orbit orbit-two"/>
+        <div className="live-gift-art-wrap">
+          <span className="live-gift-art" role="img" aria-label={gift.gift_name}>{art}</span>
+          <span className="live-gift-art-spark spark-a">✦</span>
+          <span className="live-gift-art-spark spark-b">✧</span>
+          <span className="live-gift-art-spark spark-c">✦</span>
         </div>
+        <div className="live-gift-toast">
+          {gift.sender_avatar_url
+            ? <img src={gift.sender_avatar_url} alt="" />
+            : <span className="live-gift-toast-avatar">⭐</span>}
+          <div>
+            <b>{gift.sender_name || "مستخدم الرافدين"}</b>
+            <small>أرسل {gift.gift_name || "هدية"}</small>
+          </div>
+          <strong>×{gift.quantity || 1}</strong>
+        </div>
+        <div className="live-gift-toast-cost">💎 {Number(gift.points || 0).toLocaleString("en-US")}</div>
       </div>
     </div>
   );
 }
 
-export function LiveGiftsPanel({ user, giftState }) {
+export function LiveGiftsPanel({ user, giftState, roomRef }) {
   const [isOpen, setIsOpen] = useState(false);
   const [category, setCategory] = useState("all");
+  const [selectedGiftKey, setSelectedGiftKey] = useState("rose");
+  const [quantity, setQuantity] = useState(1);
+  const [localError, setLocalError] = useState("");
   const gifts = useMemo(
     () => giftState.catalog.filter(gift => category === "all" || categoryFor(gift) === category),
     [giftState.catalog, category]
   );
+  const selectedGift = giftState.catalog.find(gift => gift.gift_key === selectedGiftKey) || gifts[0] || null;
+  const totalCost = Number(selectedGift?.coin_cost || 0) * quantity;
+
+  const openShop = () => {
+    setSelectedGiftKey(giftState.catalog.find(gift => gift.gift_key === "rose")?.gift_key || giftState.catalog[0]?.gift_key || "");
+    setQuantity(1);
+    setLocalError("");
+    setIsOpen(true);
+  };
+
+  const submitGift = async () => {
+    if (!selectedGift) return;
+    setLocalError("");
+    const sent = await giftState.sendGift(selectedGift, quantity, roomRef);
+    if (sent) setIsOpen(false);
+    else setLocalError(giftState.sendError || "تعذر إرسال الهدية.");
+  };
 
   return (
     <section className="live-gifts-panel" dir="rtl">
-      <div className="live-gifts-heading">
-        <div>
-          <strong><Gift size={18} /> هدايا الرافدين</strong>
-          <small>أرسل هدية ويظهر دعمك مباشرة على شاشة البث</small>
-        </div>
-        <button type="button" className="live-gift-toggle" onClick={() => setIsOpen(value => !value)}>
-          {isOpen ? <X size={16} /> : <Sparkles size={16} />}
-          {isOpen ? "إغلاق" : "اختيار هدية"}
+      <div className="live-gift-launchbar">
+        <button type="button" className="live-gift-launch" onClick={openShop}>
+          <Gift size={19}/>
+          <span>الهدايا</span>
+        </button>
+        {user?.id && giftState.balance !== null && (
+          <div className="live-gift-balance"><span>💎</span><b>{giftState.balance.toLocaleString("en-US")}</b></div>
+        )}
+        <button type="button" className="live-gift-support-open" onClick={() => setIsOpen(value => !value)}>
+          <Trophy size={16}/> الداعمين
         </button>
       </div>
 
-      {user?.id && giftState.balance !== null && (
-        <div className="live-gift-balance"><Coins size={15} /> رصيدك المتاح: <b>{giftState.balance.toLocaleString("en-US")}</b> عملة</div>
-      )}
-
       {isOpen && (
-        <div className="live-gift-picker">
-          <div className="live-gift-categories">
-            {CATEGORIES.map(item => (
-              <button
-                type="button"
-                key={item.id}
-                className={category === item.id ? "active" : ""}
-                onClick={() => setCategory(item.id)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-          <div className="live-gift-grid">
-            {gifts.map(gift => (
-              <article className="live-gift-card" key={gift.gift_key}>
-                <span className="live-gift-card-emoji">{gift.emoji}</span>
-                <b>{gift.display_name}</b>
-                <small>{Number(gift.coin_cost).toLocaleString("en-US")} عملة</small>
+        <div className="live-gift-shop-backdrop" onClick={() => setIsOpen(false)}>
+          <section className="live-gift-shop" onClick={event => event.stopPropagation()}>
+            <div className="live-gift-shop-header">
+              <div>
+                <b>متجر هدايا الرافدين</b>
+                <small>اختَر هدية وأرسلها مباشرة إلى صاحب البث</small>
+              </div>
+              <div className="live-gift-shop-wallet">💎 {Number(giftState.balance || 0).toLocaleString("en-US")}</div>
+              <button type="button" aria-label="إغلاق متجر الهدايا" onClick={() => setIsOpen(false)}>×</button>
+            </div>
+
+            <div className="live-gift-categories">
+              {CATEGORIES.map(item => (
                 <button
                   type="button"
-                  disabled={!user?.id || !!giftState.sendingCode || user.id === giftState.recipientId}
-                  onClick={() => giftState.sendGift(gift)}
+                  key={item.id}
+                  className={category === item.id ? "active" : ""}
+                  onClick={() => setCategory(item.id)}
                 >
-                  {giftState.sendingCode === gift.gift_key ? "جاري الإرسال..." : "إرسال"}
+                  {item.label}
                 </button>
-              </article>
-            ))}
-            {!gifts.length && <p className="live-gift-empty">ماكو هدايا بهذا التصنيف حالياً.</p>}
-          </div>
-          {!user?.id && <p className="live-gift-error">سجّل الدخول حتى تقدر ترسل هدية.</p>}
-          {giftState.sendError && <p className="live-gift-error" role="alert">{giftState.sendError}</p>}
-          <p className="live-gift-note">يتم خصم قيمة الهدية من محفظتك بعد تأكيد الخادم، وتُسجّل ضمن دعم البث.</p>
+              ))}
+            </div>
+
+            <div className="live-gift-grid">
+              {gifts.map(gift => {
+                const chosen = selectedGift?.gift_key === gift.gift_key;
+                return (
+                  <button
+                    type="button"
+                    className={`live-gift-card ${chosen ? "selected" : ""}`}
+                    key={gift.gift_key}
+                    onClick={() => { setSelectedGiftKey(gift.gift_key); setQuantity(1); setLocalError(""); }}
+                  >
+                    <span className="live-gift-card-emoji">{gift.emoji}</span>
+                    <b>{gift.display_name}</b>
+                    <small><span>💎</span> {Number(gift.coin_cost || 0).toLocaleString("en-US")}</small>
+                  </button>
+                );
+              })}
+              {!gifts.length && <p className="live-gift-empty">ماكو هدايا بهذا التصنيف حالياً.</p>}
+            </div>
+
+            {selectedGift && (
+              <div className="live-gift-selected">
+                <div className="live-gift-selected-name">
+                  <span>{selectedGift.emoji}</span>
+                  <div><b>{selectedGift.display_name}</b><small>💎 {Number(selectedGift.coin_cost).toLocaleString("en-US")} لكل هدية</small></div>
+                </div>
+                <div className="live-gift-quantity">
+                  <button type="button" disabled={quantity <= 1} onClick={() => setQuantity(value => Math.max(1, value - 1))}>−</button>
+                  <b>{quantity}</b>
+                  <button type="button" disabled={quantity >= 20} onClick={() => setQuantity(value => Math.min(20, value + 1))}>+</button>
+                </div>
+                <strong>💎 {totalCost.toLocaleString("en-US")}</strong>
+              </div>
+            )}
+
+            {(localError || giftState.sendError) && <p className="live-gift-error" role="alert">{localError || giftState.sendError}</p>}
+            {!user?.id && <p className="live-gift-error">سجّل الدخول حتى تقدر ترسل هدية.</p>}
+            {user?.id && giftState.recipientId === user.id && <p className="live-gift-error">أنت صاحب البث، ما تگدر ترسل هدية لنفسك.</p>}
+            {user?.id && giftState.balance !== null && giftState.balance < totalCost && (
+              <p className="live-gift-error">رصيدك غير كافٍ. تحتاج { (totalCost - giftState.balance).toLocaleString("en-US") } ماسة إضافية.</p>
+            )}
+
+            <button
+              type="button"
+              className="live-gift-send"
+              disabled={!user?.id || !selectedGift || !!giftState.sendingCode || user.id === giftState.recipientId || Number(giftState.balance || 0) < totalCost}
+              onClick={submitGift}
+            >
+              {giftState.sendingCode ? "جاري إرسال الهدية..." : <>إرسال الهدية <span>💎 {totalCost.toLocaleString("en-US")}</span></>}
+            </button>
+            <p className="live-gift-footnote">يُخصم السعر من محفظة الماسات، ويظهر تأثير الهدية لجميع الموجودين بالبث</p>
+          </section>
         </div>
       )}
 
@@ -333,14 +440,12 @@ export function LiveGiftsPanel({ user, giftState }) {
             {giftState.supporters.map((supporter, index) => (
               <div className="live-gift-supporter" key={supporter.id}>
                 <span className={"live-gift-rank rank-" + (index + 1)}>{index + 1}</span>
-                {supporter.avatar
-                  ? <img src={supporter.avatar} alt="" />
-                  : <span className="live-gift-avatar-fallback">⭐</span>}
+                {supporter.avatar ? <img src={supporter.avatar} alt="" /> : <span className="live-gift-avatar-fallback">⭐</span>}
                 <div className="live-gift-supporter-info">
                   <b>{supporter.name}</b>
                   <small>{supporter.gifts} هدية</small>
                 </div>
-                <strong>{supporter.points.toLocaleString("en-US")}</strong>
+                <strong>💎 {supporter.points.toLocaleString("en-US")}</strong>
               </div>
             ))}
           </div>
@@ -356,7 +461,7 @@ export function LiveGiftsPanel({ user, giftState }) {
             <div key={event.id}>
               <span>{event.gift_emoji || "🎁"}</span>
               <small><strong>{event.sender_name || "مستخدم"}</strong> أرسل {event.gift_name || "هدية"}</small>
-              <b>+{Number(event.points || 0).toLocaleString("en-US")}</b>
+              <b>💎 {Number(event.points || 0).toLocaleString("en-US")}</b>
             </div>
           ))}
         </div>
