@@ -87,6 +87,8 @@ import io.livekit.android.room.track.Track
 import io.livekit.android.util.flow
 import io.livekit.android.compose.ui.VideoTrackView
 
+private const val DESIGNATED_OWNER_PROFILE_ID = "b4bc6de4-5df5-4f8c-a22b-d4a03797fddd"
+
 private val Brand = Color(0xFFFF3157)
 private val Ink = Color(0xFF17171B)
 private val Muted = Color(0xFF777780)
@@ -2178,7 +2180,7 @@ private fun PublicCommentProfileScreen(repository: SupabaseRepository, userId: S
             Text(error!!, color = Muted)
         } else {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                val publicOwnerStyle = profile?.username?.trim()?.trimStart('@')?.equals("hamza", ignoreCase = true) == true
+                val publicOwnerStyle = userId == DESIGNATED_OWNER_PROFILE_ID
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     Box(Modifier.padding(top = 35.dp).fillMaxWidth().height(110.dp)
@@ -2201,7 +2203,7 @@ private fun PublicCommentProfileScreen(repository: SupabaseRepository, userId: S
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Text(profile?.displayName.orEmpty(), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                    if (profile?.username?.trim()?.trimStart('@')?.equals("hamza", ignoreCase = true) == true) {
+                    if (userId == DESIGNATED_OWNER_PROFILE_ID) {
                         Icon(Icons.Default.Verified, contentDescription = "شارة تصميمية", tint = Color(0xFF168BFA), modifier = Modifier.padding(start = 4.dp).size(19.dp))
                     }
                 }
@@ -2404,6 +2406,7 @@ private fun VideoFeedPage(video: TikVideo, repository: SupabaseRepository, activ
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var viewCount by remember(video.id) { mutableIntStateOf(0) }
     var menuBusy by remember { mutableStateOf(false) }
+    var selectedCreatorProfileId by remember(video.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(video.id, signedIn, active) {
         withContext(Dispatchers.IO) {
             likeCount = runCatching { repository.videoLikeCount(video.id) }.getOrDefault(0)
@@ -2430,7 +2433,7 @@ private fun VideoFeedPage(video: TikVideo, repository: SupabaseRepository, activ
         ) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF292929)).clickable {
-                    if (!signedIn) onLogin() else actionError = "افتح الحساب من اسم الناشر"
+                    if (video.userId.isNotBlank()) selectedCreatorProfileId = video.userId
                 }, contentAlignment = Alignment.Center) {
                     if (!video.creatorAvatar.isNullOrBlank()) AsyncImage(
                         model = video.creatorAvatar, contentDescription = "صورة صاحب الحساب",
@@ -2577,7 +2580,14 @@ private fun VideoFeedPage(video: TikVideo, repository: SupabaseRepository, activ
         }
         Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 78.dp, bottom = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("@${video.creatorName.ifBlank { "مستخدم" }}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Column(Modifier.clickable {
+                    if (video.userId.isNotBlank()) selectedCreatorProfileId = video.userId
+                }) {
+                    Text(video.creatorName.ifBlank { "مستخدم" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    if (video.creatorUsername.isNotBlank()) {
+                        Text("@${video.creatorUsername}", color = Color.White.copy(alpha = .78f), fontSize = 11.sp)
+                    }
+                }
                 if (video.userId != repository.currentUserId()) {
                     Text(if (following) " ✓" else "  متابعة +", color = Color.White, fontSize = 12.sp,
                         modifier = Modifier.padding(start = 9.dp).clip(RoundedCornerShape(14.dp))
@@ -2606,6 +2616,18 @@ private fun VideoFeedPage(video: TikVideo, repository: SupabaseRepository, activ
         commentsOpen = false
         scope.launch { commentCount = withContext(Dispatchers.IO) { repository.videoCommentCount(video.id) } }
     })
+    selectedCreatorProfileId?.let { creatorId ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { selectedCreatorProfileId = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            PublicCommentProfileScreen(
+                repository = repository,
+                userId = creatorId,
+                onBack = { selectedCreatorProfileId = null }
+            )
+        }
+    }
 }
 
 @Composable
@@ -3192,7 +3214,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     val bio = profile?.optString("bio").orEmpty()
     val avatar = profile?.optString("avatar_url")?.takeIf { it.isNotBlank() }
     // Special profile styling is restricted to the owner's account only.
-    val isDesignatedAgentAccount = username.trim().trim('@').equals("hamza", ignoreCase = true)
+    val isDesignatedAgentAccount = repository.currentUserId() == DESIGNATED_OWNER_PROFILE_ID
     var avatarLoadFailed by remember(avatar) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(Color.White).padding(bottom = 82.dp)) {
