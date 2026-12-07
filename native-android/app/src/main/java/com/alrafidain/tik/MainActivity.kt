@@ -3106,7 +3106,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                                 scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), true) }; peopleLoading = false }
                             }
                         })
-                        ProfileStat(if (isDesignatedAgentAccount) "100 ألف مليون" else (stats?.likes ?: 0).toString(), "تسجيلات الإعجاب", Modifier.weight(1f))
+                        ProfileStat(if (isDesignatedAgentAccount) "100 مليون" else (stats?.likes ?: 0).toString(), "تسجيلات الإعجاب", Modifier.weight(1f))
                     }
                     if (isDesignatedAgentAccount) {
                         Text("المتابعون شخصيات افتراضية", color = Color(0xFF8A6B20), fontSize = 10.sp,
@@ -3371,16 +3371,23 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
         androidx.compose.ui.window.Dialog(onDismissRequest = { selectedProfilePost = null },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(Color.Black)) {
-                if (post.mediaType == "image") {
-                    AsyncImage(model = post.videoUrl, contentDescription = post.caption,
-                        contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                } else {
-                    NativeVideoPlayer(url = post.videoUrl, active = true, replaySignal = 0, muted = false)
-                }
-                IconButton(onClick = { selectedProfilePost = null }, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+                VideoFeedPage(
+                    video = post,
+                    repository = repository,
+                    active = true,
+                    replaySignal = 0,
+                    signedIn = repository.hasSession(),
+                    onLogin = {},
+                    onVideoDeleted = {
+                        selectedProfilePost = null
+                        load()
+                    }
+                )
+                IconButton(onClick = { selectedProfilePost = null },
+                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(10.dp)
+                        .background(Color.Black.copy(alpha = .35f), CircleShape)) {
                     Icon(Icons.Default.Close, "إغلاق", tint = Color.White)
                 }
-                Text(post.caption, color = Color.White, modifier = Modifier.align(Alignment.BottomCenter).padding(18.dp))
             }
         }
     }
@@ -3422,8 +3429,10 @@ private fun VideoPostThumbnail(
 @Composable
 private fun ProfileStat(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = if (value.length > 8) 14.sp else if (value.length > 5) 17.sp else 20.sp,
-            fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, softWrap = false)
+        Text(value, fontSize = if (value.length > 7) 14.sp else if (value.length > 5) 16.sp else 20.sp,
+            fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Clip, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth())
         Text(label, fontSize = 11.sp, color = Muted, maxLines = 1)
     }
 }
