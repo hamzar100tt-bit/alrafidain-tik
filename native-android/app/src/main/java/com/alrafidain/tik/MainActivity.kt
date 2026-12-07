@@ -1871,9 +1871,9 @@ private fun VideoLiveRoomScreen(
             onDismissRequest = { if (!giftSending) { showGiftsDialog = false; giftMessage = null } },
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("متجر الهدايا")
-                    Text("إلى $giftOwnerName", color = Muted, fontSize = 12.sp)
-                    Text("رصيدك: 💎 $giftWalletBalance", color = Color(0xFFB77B00), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("متجر الهدايا", color = Color.White, fontWeight = FontWeight.Black)
+                    Text("إلى $giftOwnerName", color = Color(0xFFBFB4CB), fontSize = 12.sp)
+                    Text("رصيدك: 💎 $giftWalletBalance", color = Color(0xFFFFD36B), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             },
             text = {
@@ -1887,7 +1887,13 @@ private fun VideoLiveRoomScreen(
                                 FilterChip(
                                     selected = giftCategory == category,
                                     onClick = { giftCategory = category },
-                                    label = { Text(category, fontSize = 10.sp) }
+                                    label = { Text(category, fontSize = 10.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = Color(0xFF2A2035),
+                                        selectedContainerColor = Color(0xFF77305C),
+                                        labelColor = Color(0xFFD8CDE2),
+                                        selectedLabelColor = Color.White
+                                    )
                                 )
                             }
                         }
@@ -1911,19 +1917,27 @@ private fun VideoLiveRoomScreen(
                                 rowItems.forEach { item ->
                                     val selectedItem = selectedGiftKey == item.key
                                     Column(
-                                        Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
-                                            .background(if (selectedItem) Color(0xFFFFE7EF) else Color(0xFFF4F1F5))
-                                            .border(if (selectedItem) 2.dp else 1.dp,
-                                                if (selectedItem) Brand else Color(0xFFE5DFE8), RoundedCornerShape(13.dp))
+                                        Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
+                                            .background(
+                                                Brush.linearGradient(
+                                                    if (selectedItem) listOf(Color(0xFF642748), Color(0xFF311A3D))
+                                                    else listOf(Color(0xFF2A2035), Color(0xFF191321))
+                                                )
+                                            )
+                                            .border(
+                                                if (selectedItem) 2.dp else 1.dp,
+                                                if (selectedItem) Color(0xFFFF4D87) else Color(0xFF493A56),
+                                                RoundedCornerShape(15.dp)
+                                            )
                                             .clickable {
                                                 selectedGiftKey = item.key
                                                 selectedGiftQuantity = 1
                                             }.padding(vertical = 9.dp, horizontal = 3.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        Text(item.emoji, fontSize = 29.sp)
-                                        Text(item.name, fontSize = 10.sp, maxLines = 1, fontWeight = FontWeight.Bold)
-                                        Text("💎 ${item.coinCost}", fontSize = 10.sp, color = Color(0xFF9B6900))
+                                        LiveGiftArtwork(item.key, item.emoji, size = 58)
+                                        Text(item.name, fontSize = 10.sp, maxLines = 1, fontWeight = FontWeight.Bold, color = Color.White)
+                                        Text("💎 ${item.coinCost}", fontSize = 10.sp, color = Color(0xFFFFD36B), fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
@@ -1932,25 +1946,35 @@ private fun VideoLiveRoomScreen(
                     }
                     val selected = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey }
                     if (selected != null) {
-                        Text("الكمية", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text("الكمية", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(1,5,10,20).forEach { qty ->
                                 FilterChip(
                                     selected = selectedGiftQuantity == qty,
                                     onClick = { selectedGiftQuantity = qty },
                                     label = { Text("×$qty") },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = Color(0xFF2A2035),
+                                        selectedContainerColor = Color(0xFF77305C),
+                                        labelColor = Color(0xFFD8CDE2),
+                                        selectedLabelColor = Color.White
+                                    )
                                 )
                             }
                         }
                         Text("الإجمالي: 💎 ${selected.coinCost.toLong() * selectedGiftQuantity} ماسة",
-                            color = Color(0xFF9B6900), fontWeight = FontWeight.Black)
+                            color = Color(0xFFFFD36B), fontWeight = FontWeight.Black)
                     }
                     if (giftReceiverId == null) Text("جاري تحميل بيانات صاحب البث...", color = Brand)
                     giftMessage?.let { Text(it, color = Brand, fontSize = 12.sp) }
                     if (giftSending) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Brand)
                 }
             },
+            containerColor = Color(0xFF170F22),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFE8E0EF),
+            shape = RoundedCornerShape(26.dp),
             confirmButton = {
                 val selected = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey }
                 val total = (selected?.coinCost ?: 0).toLong() * selectedGiftQuantity
@@ -1958,10 +1982,20 @@ private fun VideoLiveRoomScreen(
                     enabled = !giftSending && !giftCatalogLoading && giftReceiverId != null &&
                         selected != null && total > 0L && total <= giftWalletBalance,
                     onClick = { sendLiveGiftFromDialog() }
-                ) { Text(if (giftSending) "جارٍ الإرسال..." else "إرسال الهدية") }
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFE62E78),
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF493A50),
+                        disabledContentColor = Color(0xFFB7AEBE)
+                    )
+                ) { Text(if (giftSending) "جارٍ الإرسال..." else "إرسال الهدية", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(enabled = !giftSending, onClick = { showGiftsDialog = false; giftMessage = null }) { Text("إغلاق") }
+                TextButton(
+                    enabled = !giftSending,
+                    onClick = { showGiftsDialog = false; giftMessage = null },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFFF6B9D))
+                ) { Text("إغلاق") }
             }
         )
     }
