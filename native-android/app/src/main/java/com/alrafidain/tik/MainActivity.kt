@@ -304,15 +304,8 @@ private fun LiveRoomsScreen(
     var openedAudioRoom by remember { mutableStateOf<String?>(null) }
     var showCreateAudioRoom by remember { mutableStateOf(false) }
     var showCreateVideoRoom by remember { mutableStateOf(false) }
-    var videoRoomTitle by remember { mutableStateOf("بث الرافدين المباشر") }
     var pendingLiveLook by remember { mutableStateOf(LiveYuvFilterProcessor.Look.NATURAL) }
-    var videoCoverUri by remember { mutableStateOf<Uri?>(null) }
-    var creatingVideoRoom by remember { mutableStateOf(false) }
-    var videoRoomError by remember { mutableStateOf<String?>(null) }
-    var audioRoomTitle by remember { mutableStateOf("غرفة الرافدين الصوتية") }
     var selectedAudioBackground by remember { mutableIntStateOf(0) }
-    var creatingAudioRoom by remember { mutableStateOf(false) }
-    var audioRoomError by remember { mutableStateOf<String?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var rooms by remember { mutableStateOf<List<LiveRoomInfo>>(emptyList()) }
@@ -366,68 +359,30 @@ private fun LiveRoomsScreen(
     }
 
     if (showCreateVideoRoom) {
-        LiveBroadcastSetupScreen(
-            title = videoRoomTitle,
-            onTitleChange = { videoRoomTitle = it },
-            busy = creatingVideoRoom,
-            error = videoRoomError,
-            coverUri = videoCoverUri,
-            onCoverSelected = { videoCoverUri = it },
-            onCancel = { if (!creatingVideoRoom) showCreateVideoRoom = false },
-            onStart = { selectedLook ->
+        LiveRoomVideoSetupRoute(
+            repository = repository,
+            onCancel = { showCreateVideoRoom = false },
+            onCreated = { roomKey, selectedLook ->
                 pendingLiveLook = selectedLook
-                creatingVideoRoom = true
-                videoRoomError = null
-                scope.launch {
-                    try {
-                        val roomKey = withContext(Dispatchers.IO) {
-                            repository.createLiveRoom(videoRoomTitle.trim(), "video", videoCoverUri)
-                        }
-                        showCreateVideoRoom = false
-                        videoCoverUri = null
-                        // Refresh the directory so the newly uploaded cover is visible immediately.
-                        rooms = withContext(Dispatchers.IO) { repository.loadLiveRooms() }
-                        roomsError = null
-                        onRoomExpanded(true)
-                        openedVideoRoom = roomKey
-                        openedVideoRoomIsHost = true
-                    } catch (e: Exception) {
-                        videoRoomError = e.message ?: "تعذر إنشاء بث الفيديو"
-                    } finally {
-                        creatingVideoRoom = false
-                    }
-                }
+                showCreateVideoRoom = false
+                onRoomExpanded(true)
+                openedVideoRoom = roomKey
+                openedVideoRoomIsHost = true
             }
         )
         return
     }
 
     if (showCreateAudioRoom) {
-        AudioRoomSetupScreen(
-            title = audioRoomTitle,
-            onTitleChange = { audioRoomTitle = it },
-            selectedBackground = selectedAudioBackground,
-            onBackgroundChange = { selectedAudioBackground = it },
-            busy = creatingAudioRoom,
-            error = audioRoomError,
-            onCancel = { if (!creatingAudioRoom) showCreateAudioRoom = false },
-            onCreate = {
-                creatingAudioRoom = true
-                audioRoomError = null
-                scope.launch {
-                    try {
-                        val roomKey = withContext(Dispatchers.IO) {
-                            repository.createLiveRoom(audioRoomTitle.trim(), "audio")
-                        }
-                        showCreateAudioRoom = false
-                        onRoomExpanded(true)
-                        openedAudioRoom = roomKey
-                    } catch (e: Exception) {
-                        audioRoomError = e.message ?: "تعذر إنشاء الغرفة الصوتية"
-                    } finally {
-                        creatingAudioRoom = false
-                    }
-                }
+        LiveRoomAudioSetupRoute(
+            repository = repository,
+            initialBackground = selectedAudioBackground,
+            onCancel = { showCreateAudioRoom = false },
+            onCreated = { roomKey, chosenBackground ->
+                selectedAudioBackground = chosenBackground
+                showCreateAudioRoom = false
+                onRoomExpanded(true)
+                openedAudioRoom = roomKey
             }
         )
         return
@@ -461,13 +416,93 @@ private fun LiveRoomsScreen(
         onCreateVideo = { showCreateVideoRoom = true },
         onCreateAudio = { showCreateAudioRoom = true },
         onOpenRoom = { room ->
-            // Hide the app's bottom navigation as soon as a viewer enters any live room.
             onRoomExpanded(true)
             if (room.roomType == "video") {
                 openedVideoRoom = room.roomKey
                 openedVideoRoomIsHost = false
             } else {
                 openedAudioRoom = room.roomKey
+            }
+        }
+    )
+}
+
+@Composable
+private fun LiveRoomVideoSetupRoute(
+    repository: SupabaseRepository,
+    onCancel: () -> Unit,
+    onCreated: (String, LiveYuvFilterProcessor.Look) -> Unit
+) {
+    var title by remember { mutableStateOf("بث الرافدين المباشر") }
+    var pendingLook by remember { mutableStateOf(LiveYuvFilterProcessor.Look.NATURAL) }
+    var coverUri by remember { mutableStateOf<Uri?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LiveBroadcastSetupScreen(
+        title = title,
+        onTitleChange = { title = it },
+        busy = creating,
+        error = error,
+        coverUri = coverUri,
+        onCoverSelected = { coverUri = it },
+        onCancel = { if (!creating) onCancel() },
+        onStart = { selectedLook ->
+            pendingLook = selectedLook
+            creating = true
+            error = null
+            scope.launch {
+                try {
+                    val roomKey = withContext(Dispatchers.IO) {
+                        repository.createLiveRoom(title.trim(), "video", coverUri)
+                    }
+                    onCreated(roomKey, pendingLook)
+                } catch (e: Exception) {
+                    error = e.message ?: "تعذر إنشاء بث الفيديو"
+                } finally {
+                    creating = false
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun LiveRoomAudioSetupRoute(
+    repository: SupabaseRepository,
+    initialBackground: Int,
+    onCancel: () -> Unit,
+    onCreated: (String, Int) -> Unit
+) {
+    var title by remember { mutableStateOf("غرفة الرافدين الصوتية") }
+    var selectedBackground by remember(initialBackground) { mutableIntStateOf(initialBackground) }
+    var creating by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    AudioRoomSetupScreen(
+        title = title,
+        onTitleChange = { title = it },
+        selectedBackground = selectedBackground,
+        onBackgroundChange = { selectedBackground = it },
+        busy = creating,
+        error = error,
+        onCancel = { if (!creating) onCancel() },
+        onCreate = {
+            creating = true
+            error = null
+            scope.launch {
+                try {
+                    val roomKey = withContext(Dispatchers.IO) {
+                        repository.createLiveRoom(title.trim(), "audio")
+                    }
+                    onCreated(roomKey, selectedBackground)
+                } catch (e: Exception) {
+                    error = e.message ?: "تعذر إنشاء الغرفة الصوتية"
+                } finally {
+                    creating = false
+                }
             }
         }
     )
