@@ -24,6 +24,7 @@ data class LiveGiftEvent(
     val senderName: String,
     val senderAvatarUrl: String?,
     val receiverId: String,
+    val receiverName: String,
     val giftKey: String,
     val giftName: String,
     val emoji: String,
@@ -209,8 +210,9 @@ class SupabaseRepository(private val context: Context) {
         val rows = fetchAuthedRows(
             "live_gift_transactions?room_id=eq.$roomId&select=id,sender_id,receiver_id,gift_key,quantity,created_at,live_gift_catalog!live_gift_transactions_gift_key_fkey(display_name,emoji,coin_cost)&order=created_at.desc&limit=30"
         )
-        val senderIds = (0 until rows.length()).map { rows.getJSONObject(it).optString("sender_id") }.distinct()
-        val profiles = loadPublicProfiles(senderIds).associateBy { it.id }
+        val senderIds = (0 until rows.length()).map { rows.getJSONObject(it).optString("sender_id") }
+        val receiverIds = (0 until rows.length()).map { rows.getJSONObject(it).optString("receiver_id") }
+        val profiles = loadPublicProfiles((senderIds + receiverIds).distinct()).associateBy { it.id }
         return (0 until rows.length()).mapNotNull { i ->
             val row = rows.getJSONObject(i)
             val senderId = row.optString("sender_id")
@@ -235,6 +237,7 @@ class SupabaseRepository(private val context: Context) {
                 senderName = profile?.displayName?.ifBlank { profile.username } ?: "مستخدم",
                 senderAvatarUrl = profile?.avatarUrl,
                 receiverId = row.optString("receiver_id"),
+                receiverName = profiles[row.optString("receiver_id")]?.displayName ?: "صاحب البث",
                 giftKey = giftKey,
                 giftName = gift?.optString("display_name")?.takeIf { it.isNotBlank() } ?: fallback.second,
                 emoji = gift?.optString("emoji")?.takeIf { it.isNotBlank() } ?: fallback.first,
