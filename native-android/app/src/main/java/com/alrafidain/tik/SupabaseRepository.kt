@@ -378,17 +378,30 @@ class SupabaseRepository(private val context: Context) {
         val token = accessToken ?: throw IOException("سجّل الدخول أولاً")
         val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
         if (!mime.startsWith("image/")) throw IOException("اختَر صورة")
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        val sourceBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw IOException("تعذرت قراءة الصورة")
-        if (bytes.size > 5 * 1024 * 1024) throw IOException("حجم الصورة أكبر من 5 ميغابايت")
-        val extension = when (mime.substringAfter("/", "jpeg")) {
-            "png" -> "png"; "webp" -> "webp"; else -> "jpg"
-        }
-        val path = "$userId/avatar.$extension"
+        if (sourceBytes.size > 15 * 1024 * 1024) throw IOException("حجم الصورة أكبر من 15 ميغابايت")
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("ملف الصورة غير صالح")
+        val sample = Integer.highestOneBit((minOf(bounds.outWidth, bounds.outHeight) / 1024).coerceAtLeast(1))
+        val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = android.graphics.BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, options)
+            ?: throw IOException("تعذر تجهيز الصورة")
+        val side = minOf(decoded.width, decoded.height)
+        val left = (decoded.width - side) / 2
+        val top = (decoded.height - side) / 2
+        val square = android.graphics.Bitmap.createBitmap(decoded, left, top, side, side)
+        val output = java.io.ByteArrayOutputStream()
+        square.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, output)
+        if (square !== decoded) square.recycle()
+        decoded.recycle()
+        val bytes = output.toByteArray()
+        val path = "$userId/avatar.jpg"
         val upload = Request.Builder().url("$base/storage/v1/object/avatars/$path")
             .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
-            .addHeader("Content-Type", mime).addHeader("x-upsert", "true")
-            .put(bytes.toRequestBody(mime.toMediaType())).build()
+            .addHeader("Content-Type", "image/jpeg").addHeader("x-upsert", "true")
+            .put(bytes.toRequestBody("image/jpeg".toMediaType())).build()
         client.newCall(upload).execute().use { response ->
             if (!response.isSuccessful) throw IOException("فشل رفع الصورة (${response.code})")
         }
