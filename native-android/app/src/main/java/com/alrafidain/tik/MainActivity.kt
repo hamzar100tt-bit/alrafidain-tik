@@ -222,7 +222,10 @@ private fun GiftCelebrationOverlay(event: LiveGiftEvent, modifier: Modifier = Mo
             Text("العدد ×\${event.quantity}   •   \${event.totalCost} ماسة",
                 color = Color(0xFFFFDDA0), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
         }
-        LiveGiftArtwork(event.giftKey, event.emoji, size = 82)
+        LiveGiftArtwork(
+            event.giftKey, event.emoji, size = if (event.totalCost >= 1000) 104 else 82,
+            modifier = Modifier.graphicsLayer(rotationZ = if (event.totalCost >= 1000) scale * 3f else 0f)
+        )
     }
 }
 
@@ -1917,6 +1920,10 @@ private fun VideoLiveRoomScreen(
                     Text("يُخصم سعر الهدية من رصيدك، وتصل حصة الدعم إلى صاحب البث.", fontSize = 11.sp, color = Muted)
                 }
             },
+            containerColor = Color(0xFF170F22),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFE8E0EF),
+            shape = RoundedCornerShape(26.dp),
             confirmButton = {
                 Button(
                     enabled = !giftSending && giftReceiverId != null && selectedGift != null,
