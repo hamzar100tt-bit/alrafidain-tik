@@ -2087,29 +2087,16 @@ private fun PublicCommentProfileScreen(repository: SupabaseRepository, userId: S
                     Box(Modifier.padding(top = 35.dp).fillMaxWidth().height(110.dp)
                         .background(Brush.verticalGradient(listOf(Color(0xFF281047), Color(0xFF080D24)))))
                     val avatar = profile?.avatarUrl
-                    if (!avatar.isNullOrBlank()) {
-                        if (publicOwnerStyle) {
-                            val publicFrameTransition = rememberInfiniteTransition(label = "public-profile-frame")
-                            val publicFrameRotation by publicFrameTransition.animateFloat(
-                                initialValue = 0f, targetValue = 360f,
-                                animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart),
-                                label = "public-frame-rotation"
-                            )
-                            Box(Modifier.size(132.dp).drawBehind {
-                                rotate(publicFrameRotation) {
-                                    drawCircle(Brush.sweepGradient(listOf(Color(0xFFFFD700), Color(0xFFFF4FD8), Color(0xFF6A5CFF), Color(0xFF27D9FF), Color(0xFFFFD700))), style = Stroke(5.dp.toPx()))
-                                }
-                            }, contentAlignment = Alignment.Center) {
-                                AsyncImage(model = avatar, contentDescription = profile?.displayName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(108.dp).clip(CircleShape).border(3.dp, Color.White, CircleShape))
-                                Text("👑", fontSize = 25.sp, modifier = Modifier.align(Alignment.TopCenter).offset(y = (-5).dp))
-                            }
-                        } else AsyncImage(
-                            model = avatar, contentDescription = profile?.displayName,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(112.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape)
+                    if (publicOwnerStyle) {
+                        AnimatedWingedProfileAvatar(
+                            avatarUrl = avatar,
+                            frameWidth = 198.dp,
+                            contentDescription = profile?.displayName
                         )
+                    } else if (!avatar.isNullOrBlank()) {
+                        AsyncImage(model = avatar, contentDescription = profile?.displayName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(112.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape))
                     } else Box(Modifier.size(112.dp).clip(CircleShape).background(Brand), contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(58.dp))
                     }
@@ -2966,6 +2953,81 @@ private fun RechargePackagesScreen(onBack: () -> Unit) {
 
 
 @Composable
+private fun AnimatedWingedProfileAvatar(
+    avatarUrl: String?,
+    frameWidth: androidx.compose.ui.unit.Dp,
+    contentDescription: String?,
+    onClick: (() -> Unit)? = null
+) {
+    val transition = rememberInfiniteTransition(label = "winged-profile-frame")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "winged-frame-rotation"
+    )
+    val glow by transition.animateFloat(
+        initialValue = 0.42f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "winged-frame-glow"
+    )
+    val frameModifier = Modifier
+        .width(frameWidth)
+        .height(frameWidth * 0.877f)
+        .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+    Box(frameModifier, contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxSize().drawBehind {
+                rotate(rotation) {
+                    drawCircle(
+                        brush = Brush.sweepGradient(
+                            listOf(
+                                Color(0x00FFD700),
+                                Color(0xFF27D9FF).copy(alpha = glow),
+                                Color(0xFFFFD15C).copy(alpha = glow),
+                                Color(0x00FFD700)
+                            )
+                        ),
+                        style = Stroke(width = 5.dp.toPx()),
+                        radius = size.minDimension * 0.47f
+                    )
+                }
+            }
+        )
+        if (!avatarUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = avatarUrl,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(frameWidth * 0.445f)
+                    .offset(y = (-1).dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF171A20))
+            )
+        } else {
+            Box(
+                Modifier.size(frameWidth * 0.445f).clip(CircleShape).background(Color(0xFF171A20)),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Default.Person, null, tint = Color.White) }
+        }
+        AsyncImage(
+            model = R.drawable.profile_frame_gold_wings,
+            contentDescription = "إطار ذهبي مجنح متحرك",
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
 private fun ProfileScreen(repository: SupabaseRepository, onSignOut: () -> Unit) {
     var editing by remember { mutableStateOf(false) }
     if (editing) {
@@ -3114,47 +3176,22 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
-                        if (isDesignatedAgentAccount) {
-                            val frameTransition = rememberInfiniteTransition(label = "profile-frame")
-                            val frameRotation by frameTransition.animateFloat(
-                                initialValue = 0f, targetValue = 360f,
-                                animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart),
-                                label = "frame-rotation"
-                            )
-                            Box(
-                                Modifier.size(106.dp).drawBehind {
-                                    rotate(frameRotation) {
-                                        drawCircle(
-                                            brush = Brush.sweepGradient(
-                                                listOf(Color(0xFFFFD700), Color(0xFFFF4FD8), Color(0xFF6A5CFF), Color(0xFF27D9FF), Color(0xFFFFD700))
-                                            ),
-                                            style = Stroke(width = 5.dp.toPx())
-                                        )
-                                    }
-                                    drawCircle(color = Color(0xFFFFD700).copy(alpha = 0.32f), style = Stroke(width = 1.5.dp.toPx()), radius = size.minDimension / 2 - 2.dp.toPx())
-                                }.clickable { onEdit() },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                AsyncImage(
-                                    model = avatar, contentDescription = "الصورة الشخصية",
-                                    contentScale = ContentScale.Crop, onError = { avatarLoadFailed = true },
-                                    modifier = Modifier.size(82.dp).clip(CircleShape).background(Color(0xFF211B24))
-                                )
-                                Text("👑", fontSize = 23.sp, modifier = Modifier.align(Alignment.TopCenter).offset(y = (-8).dp))
-                                Text("✦", color = Color(0xFFFFD700), fontSize = 17.sp, modifier = Modifier.align(Alignment.CenterStart).offset(x = 1.dp))
-                                Text("✦", color = Color(0xFFFF4FD8), fontSize = 17.sp, modifier = Modifier.align(Alignment.CenterEnd).offset(x = (-1).dp))
-                            }
-                        } else {
-                            AsyncImage(
-                                model = avatar,
-                                contentDescription = "الصورة الشخصية - اضغط للتغيير",
-                                contentScale = ContentScale.Crop,
-                                onError = { avatarLoadFailed = true },
-                                modifier = Modifier.size(82.dp).clip(CircleShape)
-                                    .background(Color(0xFF211B24)).clickable { onEdit() }
-                            )
-                        }
+                    if (isDesignatedAgentAccount && !avatar.isNullOrBlank() && !avatarLoadFailed) {
+                        AnimatedWingedProfileAvatar(
+                            avatarUrl = avatar,
+                            frameWidth = 126.dp,
+                            contentDescription = "الصورة الشخصية",
+                            onClick = onEdit
+                        )
+                    } else if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
+                        AsyncImage(
+                            model = avatar,
+                            contentDescription = "الصورة الشخصية - اضغط للتغيير",
+                            contentScale = ContentScale.Crop,
+                            onError = { avatarLoadFailed = true },
+                            modifier = Modifier.size(82.dp).clip(CircleShape)
+                                .background(Color(0xFF211B24)).clickable { onEdit() }
+                        )
                     } else {
                         Box(
                             Modifier.size(82.dp).clip(CircleShape).background(Color(0xFF211B24))
