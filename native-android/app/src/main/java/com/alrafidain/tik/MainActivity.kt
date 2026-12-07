@@ -1867,7 +1867,7 @@ private fun VideoLiveRoomScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x8821162B))
-                    .clickable { menuOpen = true }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    .clickable { showMenu = true }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
                     Text("تفاصيل البث", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x882F1458))
