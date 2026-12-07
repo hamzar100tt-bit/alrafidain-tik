@@ -26,7 +26,7 @@ export default function LiveStudio({ user, onClose }) {
   const roomRef = useRef(null);
   const videoRef = useRef(null);
   const audioElementsRef = useRef([]);
-  const giftState = useLiveGifts(roomName.trim(), user, status === "live", roomRef);
+  const giftState = useLiveGifts(roomName.trim(), user, status === "live");
 
   const clearMedia = () => {
     audioElementsRef.current.forEach(element => {
