@@ -2994,6 +2994,8 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     val username = profile?.optString("username").orEmpty()
     val bio = profile?.optString("bio").orEmpty()
     val avatar = profile?.optString("avatar_url")?.takeIf { it.isNotBlank() }
+    // Special profile styling is restricted to the owner's account only.
+    val isDesignatedAgentAccount = username.trim().trim('@').equals("hamza", ignoreCase = true)
     var avatarLoadFailed by remember(avatar) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(Color.White).padding(bottom = 82.dp)) {
@@ -3036,8 +3038,26 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text(displayName, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF171717), maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(displayName, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF171717), maxLines = 1)
+                        if (isDesignatedAgentAccount) {
+                            Icon(Icons.Default.Verified, contentDescription = "حساب موثق", tint = Color(0xFF168BFA), modifier = Modifier.size(20.dp))
+                        }
+                    }
                     Text("@${username.ifBlank { "user" }}", fontSize = 14.sp, color = Muted)
+                    if (isDesignatedAgentAccount) {
+                        Spacer(Modifier.height(5.dp))
+                        Row(
+                            Modifier.clip(RoundedCornerShape(50)).background(
+                                Brush.horizontalGradient(listOf(Color(0xFF6A11CB), Color(0xFF2575FC), Color(0xFFFFB547)))
+                            ).padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Default.Verified, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            Text("وكيل شحن معتمد", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         ProfileStat(stats?.following ?: 0, "أتابعه", Modifier.clickable { peopleType = "following"; peopleLoading = true; scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), false) }; peopleLoading = false } })
@@ -3052,7 +3072,13 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                         contentScale = ContentScale.Crop,
                         onError = { avatarLoadFailed = true },
                         modifier = Modifier.size(82.dp).clip(CircleShape)
-                            .background(Color(0xFF211B24)).clickable { onEdit() }
+                            .background(Color(0xFF211B24)).then(
+                                if (isDesignatedAgentAccount) Modifier.border(
+                                    3.dp,
+                                    Brush.sweepGradient(listOf(Color(0xFFFFD700), Color(0xFFFF4FD8), Color(0xFF6A5CFF), Color(0xFFFFD700))),
+                                    CircleShape
+                                ) else Modifier
+                            ).clickable { onEdit() }
                     )
                 } else {
                     Box(
