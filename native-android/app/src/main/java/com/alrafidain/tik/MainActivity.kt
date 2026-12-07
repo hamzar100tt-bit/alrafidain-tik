@@ -4923,23 +4923,21 @@ private fun DiscoverScreen(repository: SupabaseRepository, onOpenMessage: (Strin
                 }
             }
         }
-    }
-}
-
-    selectedProfileId?.let { profileId ->
-        ModalBottomSheet(
-            onDismissRequest = { selectedProfileId = null },
-            containerColor = Color.White
-        ) {
-            PublicCommentProfileScreen(
-                repository = repository,
-                userId = profileId,
-                onBack = { selectedProfileId = null },
-                onMessage = { targetId ->
-                    selectedProfileId = null
-                    onOpenMessage(targetId)
-                }
-            )
+        selectedProfileId?.let { profileId ->
+            ModalBottomSheet(
+                onDismissRequest = { selectedProfileId = null },
+                containerColor = Color.White
+            ) {
+                PublicCommentProfileScreen(
+                    repository = repository,
+                    userId = profileId,
+                    onBack = { selectedProfileId = null },
+                    onMessage = { targetId ->
+                        selectedProfileId = null
+                        onOpenMessage(targetId)
+                    }
+                )
+            }
         }
     }
 }
