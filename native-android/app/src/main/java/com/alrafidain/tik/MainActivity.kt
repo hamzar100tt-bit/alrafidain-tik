@@ -4874,7 +4874,8 @@ private fun DiscoverScreen(repository: SupabaseRepository, onOpenMessage: (Strin
             Text("الحسابات", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(vertical = 8.dp))
             LazyColumn(Modifier.weight(1f, fill = false)) {
                 items(profiles, key = { it.id }) { profile ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                        .clickable { selectedProfileId = profile.id }, verticalAlignment = Alignment.CenterVertically) {
                         if (!profile.avatarUrl.isNullOrBlank()) AsyncImage(model = profile.avatarUrl, contentDescription = null,
                             contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp).clip(CircleShape))
                         else Icon(Icons.Default.AccountCircle, null, tint = Brand, modifier = Modifier.size(48.dp))
@@ -4962,6 +4963,17 @@ private fun MessagesScreen(
             finally { loading = false }
         }
     }
+    LaunchedEffect(selectedChat == null, initialPeerId) {
+        if (selectedChat == null && initialPeerId.isNullOrBlank()) {
+            while (true) {
+                delay(6000)
+                runCatching { withContext(Dispatchers.IO) { repository.loadInbox() } }
+                    .onSuccess { conversations = it; error = null }
+                    .onFailure { error = it.message ?: "تعذر تحديث صندوق الرسائل" }
+            }
+        }
+    }
+
     LaunchedEffect(initialPeerId) {
         val targetId = initialPeerId?.takeIf { it.isNotBlank() }
         if (targetId == null) {
