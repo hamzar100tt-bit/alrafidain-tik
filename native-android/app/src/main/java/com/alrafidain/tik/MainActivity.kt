@@ -1507,7 +1507,12 @@ private fun LionGiftVideo(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun LiveGiftCelebrationOverlay(gift: LiveGiftEvent) {
+private fun LiveGiftCelebrationOverlay(
+    gift: LiveGiftEvent,
+    recipientRoom: Room,
+    recipientTrack: VideoTrack?,
+    recipientMirror: Boolean
+) {
     val context = LocalContext.current
     LaunchedEffect(gift.id) { playLiveGiftSound(context, gift.giftKey, gift.unitCost * gift.quantity) }
     val transition = rememberInfiniteTransition(label = "live-gift")
@@ -1525,8 +1530,30 @@ private fun LiveGiftCelebrationOverlay(gift: LiveGiftEvent) {
     val isEpic = gift.unitCost * gift.quantity >= 1000
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (isLion) {
-            // TikTok-style gift animation: edge-to-edge video, no card or panel.
-            LionGiftVideo(modifier = Modifier.fillMaxSize())
+            // Split-screen lion celebration: lion on the left, live recipient video on the right.
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().background(Color.Black),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LionGiftVideo(modifier = Modifier.fillMaxSize())
+                }
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().background(Color.Black),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LiveKitRemoteVideo(
+                        room = recipientRoom,
+                        track = recipientTrack,
+                        modifier = Modifier.fillMaxSize(),
+                        mirror = recipientMirror
+                    )
+                }
+            }
+            Box(
+                Modifier.align(Alignment.Center).width(2.dp).fillMaxHeight(0.82f)
+                    .background(Color.White.copy(alpha = 0.78f))
+            )
         } else {
             LiveGiftArtwork(
                 giftKey = gift.giftKey,
@@ -2467,7 +2494,14 @@ private fun VideoLiveRoomScreen(
                 ) { Icon(Icons.Default.Send, "إرسال التعليق", tint = Color.White) }
             }
         }
-        liveGiftFlash?.let { LiveGiftCelebrationOverlay(it) }
+        liveGiftFlash?.let {
+            LiveGiftCelebrationOverlay(
+                gift = it,
+                recipientRoom = liveRoom,
+                recipientTrack = if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack,
+                recipientMirror = isHost && cameraEnabled
+            )
+        }
         if (!connected) {
             if (connectionError != null) {
                 Column(
