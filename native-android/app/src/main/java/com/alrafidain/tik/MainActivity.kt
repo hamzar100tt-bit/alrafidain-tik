@@ -3991,14 +3991,12 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                             Icon(Icons.Default.AddAPhoto, "أضف صورة شخصية", tint = Brand, modifier = Modifier.size(42.dp))
                         }
                     }
-                    if (isDesignatedAgentAccount) {
-                        Box(
-                            Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50))
-                                .background(Brush.horizontalGradient(listOf(Color(0xFFFFD700), Color(0xFFFF4FD8), Color(0xFF6A5CFF))))
-                                .padding(horizontal = 9.dp, vertical = 3.dp)
-                        ) {
-                            Text("LV. $donorLevel", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
-                        }
+                    Box(
+                        Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF6A5CFF), Color(0xFF16B7D2))))
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                    ) {
+                        Text("LV. $donorLevel", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
                     }
                 }
             }
