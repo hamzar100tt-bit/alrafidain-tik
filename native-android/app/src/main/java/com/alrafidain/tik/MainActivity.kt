@@ -3458,6 +3458,11 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var peopleLoading by remember { mutableStateOf(false) }
     var selectedPerson by remember { mutableStateOf<String?>(null) }
     var rechargeOpen by remember { mutableStateOf(false) }
+    var adminPanelOpen by remember { mutableStateOf(false) }
+    var adminTargetId by remember { mutableStateOf("") }
+    var adminCoinAmount by remember { mutableStateOf("") }
+    var adminBusy by remember { mutableStateOf(false) }
+    var adminMessage by remember { mutableStateOf<String?>(null) }
     var selectedProfilePost by remember { mutableStateOf<TikVideo?>(null) }
 
     fun load() {
@@ -3631,6 +3636,24 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 Text("شحن الماسات", color = Color(0xFF171717), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFFD7A64A))
             }
+            if (isDesignatedAgentAccount) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF2C174F), Color(0xFF6B2FA0), Color(0xFFB27A28))))
+                        .clickable {
+                            adminMessage = null
+                            adminPanelOpen = true
+                        }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.AdminPanelSettings, null, tint = Color.White, modifier = Modifier.size(25.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("لوحة إدارة الرافدين تيك", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ChevronRight, null, tint = Color.White)
+                }
+            }
+
             Row(
                 Modifier.fillMaxWidth().padding(top = 2.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -3741,6 +3764,89 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
         Surface(Modifier.fillMaxSize(), color = Color.Black) {
             RechargePackagesScreen(onBack = { rechargeOpen = false })
         }
+    }
+    if (adminPanelOpen && isDesignatedAgentAccount) {
+        AlertDialog(
+            onDismissRequest = { if (!adminBusy) adminPanelOpen = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AdminPanelSettings, null, tint = Color(0xFF8C55D8))
+                    Spacer(Modifier.width(8.dp))
+                    Text("إضافة رصيد لحساب")
+                }
+            },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().imePadding(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("هذه اللوحة خاصة بحساب الإدارة العليا. اكتب آيدي الحساب ثم كمية الماسات المراد إضافتها.", color = Muted, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = adminTargetId,
+                        onValueChange = { adminTargetId = it.trim() },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("آيدي الحساب") },
+                        placeholder = { Text("UUID الخاص بالحساب") }
+                    )
+                    OutlinedTextField(
+                        value = adminCoinAmount,
+                        onValueChange = { adminCoinAmount = it.filter(Char::isDigit).take(7) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("كمية الماسات") },
+                        placeholder = { Text("مثلاً 5000") },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                        )
+                    )
+                    Text("الحد الأعلى للعملية الواحدة: 1,000,000 ماسة", color = Muted, fontSize = 11.sp)
+                    adminMessage?.let {
+                        Text(
+                            it,
+                            color = if (it.startsWith("تم")) Color(0xFF178A54) else MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !adminBusy,
+                    onClick = {
+                        val target = adminTargetId.trim()
+                        val coins = adminCoinAmount.toLongOrNull()
+                        if (runCatching { java.util.UUID.fromString(target) }.isFailure) {
+                            adminMessage = "آيدي الحساب غير صحيح؛ أدخل UUID الكامل"
+                        } else if (coins == null || coins !in 1L..1_000_000L) {
+                            adminMessage = "أدخل كمية من 1 إلى مليون ماسة"
+                        } else {
+                            scope.launch {
+                                adminBusy = true
+                                adminMessage = null
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        repository.adminGrantCoins(target, coins, "إضافة من لوحة إدارة الرافدين تيك")
+                                    }
+                                    adminMessage = "تم إضافة $coins ماسة للحساب بنجاح"
+                                    adminCoinAmount = ""
+                                } catch (e: Exception) {
+                                    adminMessage = e.message ?: "تعذرت إضافة الرصيد"
+                                } finally {
+                                    adminBusy = false
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    if (adminBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text("تأكيد إضافة الرصيد")
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !adminBusy, onClick = { adminPanelOpen = false }) { Text("إغلاق") }
+            }
+        )
     }
     if (settingsOpen) AlertDialog(
         onDismissRequest = { settingsOpen = false },
