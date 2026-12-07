@@ -2845,6 +2845,44 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
     }
 }
 
+
+@Composable
+private fun RechargePackagesScreen(onBack: () -> Unit, onSelectPackage: () -> Unit) {
+    val packages = listOf(100 to 2000, 1000 to 20000, 2000 to 40000, 3000 to 60000, 4000 to 80000, 5000 to 100000, 6000 to 120000, 7000 to 140000)
+    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White) }
+            Spacer(Modifier.weight(1f))
+            Text("💎 شحن الماسات", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(48.dp))
+        }
+        Text("اختر الباقة المناسبة لحسابك", color = Color.LightGray, fontSize = 17.sp,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), textAlign = TextAlign.Center)
+        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(packages.size) { index ->
+                val (diamonds, price) = packages[index]
+                Column(Modifier.fillMaxWidth().height(166.dp).clip(RoundedCornerShape(22.dp))
+                    .border(1.dp, Color(0xFF252525), RoundedCornerShape(22.dp)).background(Color.Black).padding(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("💎", fontSize = 29.sp); Spacer(Modifier.width(8.dp))
+                        Text("%,d".format(diamonds), color = Color(0xFF16B7D2), fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("%,d".format(price), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text("دينار عراقي", color = Color.LightGray, fontSize = 15.sp)
+                    TextButton(onClick = onSelectPackage, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF16C76A)),
+                        modifier = Modifier.background(Color(0xFF062A17), RoundedCornerShape(24.dp))) {
+                        Text("شحن", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ProfileScreen(repository: SupabaseRepository, onSignOut: () -> Unit) {
     var editing by remember { mutableStateOf(false) }
@@ -2872,6 +2910,8 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var people by remember { mutableStateOf<List<SupabaseRepository.DiscoverProfile>>(emptyList()) }
     var peopleLoading by remember { mutableStateOf(false) }
     var selectedPerson by remember { mutableStateOf<String?>(null) }
+    var rechargeOpen by remember { mutableStateOf(false) }
+    var rechargeNotice by remember { mutableStateOf(false) }
 
     fun load() {
         scope.launch {
@@ -2989,6 +3029,17 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
             )
 
             Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0xFF17131B))
+                    .clickable { rechargeOpen = true }.padding(horizontal = 16.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("💎", fontSize = 23.sp)
+                Spacer(Modifier.width(10.dp))
+                Text("شحن الماسات", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFFD7A64A))
+            }
+            Row(
                 Modifier.fillMaxWidth().padding(top = 2.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
@@ -3091,6 +3142,20 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
         }
     }
 
+    if (rechargeOpen) androidx.compose.ui.window.Dialog(
+        onDismissRequest = { rechargeOpen = false },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(Modifier.fillMaxSize(), color = Color.Black) {
+            RechargePackagesScreen(onBack = { rechargeOpen = false }, onSelectPackage = { rechargeNotice = true })
+        }
+    }
+    if (rechargeNotice) AlertDialog(
+        onDismissRequest = { rechargeNotice = false },
+        title = { Text("شحن الماسات") },
+        text = { Text("تم اختيار الباقة. خدمة الدفع والشحن الفعلي سيتم تفعيلها لاحقاً.") },
+        confirmButton = { TextButton(onClick = { rechargeNotice = false }) { Text("حسناً") } }
+    )
     if (settingsOpen) AlertDialog(
         onDismissRequest = { settingsOpen = false },
         title = { Text("الإعدادات والحساب") },
