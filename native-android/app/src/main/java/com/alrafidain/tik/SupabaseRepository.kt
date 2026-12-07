@@ -830,7 +830,7 @@ class SupabaseRepository(private val context: Context) {
             DiscoverProfile(row.optString("id"), row.optString("username"),
                 row.optString("display_name").ifBlank { row.optString("username").ifBlank { "مستخدم" } },
                 row.optString("avatar_url").takeIf { it.isNotBlank() },
-                row.optInt("account_level", 1).coerceIn(1, 90),
+                row.optInt("account_level", 1).coerceIn(1, 40),
                 row.optInt("creator_level", 1).coerceIn(1, 40),
                 row.optLong("public_id", 0L)
             )
@@ -844,7 +844,7 @@ class SupabaseRepository(private val context: Context) {
         return DiscoverProfile(row.optString("id"), row.optString("username"),
             row.optString("display_name").ifBlank { row.optString("username") },
             row.optString("avatar_url").takeIf { it.isNotBlank() },
-            row.optInt("account_level", 1).coerceIn(1, 90),
+            row.optInt("account_level", 1).coerceIn(1, 40),
             row.optInt("creator_level", 1).coerceIn(1, 40),
             row.optLong("public_id", 0L)
         )
