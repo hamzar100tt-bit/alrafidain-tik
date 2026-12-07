@@ -1587,12 +1587,54 @@ private fun VideoLiveRoomScreen(
     var followHostBusy by remember(roomName) { mutableStateOf(false) }
     var giftSending by remember(roomName) { mutableStateOf(false) }
     var giftMessage by remember(roomName) { mutableStateOf<String?>(null) }
+    var liveGiftCatalog by remember(roomName) { mutableStateOf<List<LiveGiftItem>>(emptyList()) }
+    var giftCatalogLoading by remember(roomName) { mutableStateOf(false) }
+    var giftWalletBalance by remember(roomName) { mutableLongStateOf(0L) }
+    var selectedGiftKey by remember(roomName) { mutableStateOf("rose") }
+    var selectedGiftQuantity by remember(roomName) { mutableIntStateOf(1) }
+    var giftCategory by remember(roomName) { mutableStateOf("الكل") }
+    var liveGiftFlash by remember(roomName) { mutableStateOf<LiveGiftEvent?>(null) }
+    var liveGiftQueue by remember(roomName) { mutableStateOf<List<LiveGiftEvent>>(emptyList()) }
+    var seenGiftIds by remember(roomName) { mutableStateOf<Set<String>>(emptySet()) }
+    var lastGiftEventAt by remember(roomName) { mutableStateOf(java.time.Instant.now().minusSeconds(5).toString()) }
     var giftOwnerName by remember(roomName) { mutableStateOf("صاحب البث") }
     var broadcastOwnerName by remember(roomName) { mutableStateOf(if (isHost) "حسابك" else "صاحب البث") }
     var broadcastOwnerAvatar by remember(roomName) { mutableStateOf<String?>(null) }
     var broadcastOwnerId by remember(roomName) { mutableStateOf<String?>(repository.currentUserId().takeIf { isHost }) }
     var selectedBroadcastProfileId by remember(roomName) { mutableStateOf<String?>(null) }
     var showReportDialog by remember(roomName) { mutableStateOf(false) }
+    LaunchedEffect(roomName, connected) {
+        if (connected) {
+            while (true) {
+                try {
+                    val events = withContext(Dispatchers.IO) {
+                        repository.loadLiveGiftEvents(roomName, lastGiftEventAt)
+                    }
+                    events.forEach { event ->
+                        if (event.id.isNotBlank() && event.id !in seenGiftIds) {
+                            seenGiftIds = (seenGiftIds + event.id).takeLastSet(160)
+                            if (liveGiftFlash == null) liveGiftFlash = event
+                            else liveGiftQueue = (liveGiftQueue + event).takeLast(20)
+                        }
+                    }
+                    events.maxByOrNull { it.createdAt }?.createdAt?.let { latest ->
+                        if (latest > lastGiftEventAt) lastGiftEventAt = latest
+                    }
+                } catch (e: Exception) {
+                    giftMessage = e.message ?: "تعذر تحديث هدايا البث"
+                }
+                delay(1200)
+            }
+        }
+    }
+    LaunchedEffect(liveGiftFlash?.id) {
+        val currentId = liveGiftFlash?.id ?: return@LaunchedEffect
+        delay(5200)
+        if (liveGiftFlash?.id == currentId) {
+            liveGiftFlash = liveGiftQueue.firstOrNull()
+            liveGiftQueue = liveGiftQueue.drop(1)
+        }
+    }
     LaunchedEffect(roomName, connected, chatRefreshKey, showChat) {
         if (connected && showChat) {
             while (true) {
@@ -1683,52 +1725,145 @@ private fun VideoLiveRoomScreen(
             }
         }
     }
-    fun sendLiveGiftFromDialog(giftKey: String, successText: String) {
+    fun openLiveGiftShop() {
+        showGiftsDialog = true
+        if (liveGiftCatalog.isEmpty()) {
+            giftCatalogLoading = true
+            scope.launch {
+                try {
+                    val loaded = withContext(Dispatchers.IO) { repository.loadLiveGiftCatalog() }
+                    liveGiftCatalog = loaded
+                    if (loaded.none { it.key == selectedGiftKey }) selectedGiftKey = loaded.firstOrNull()?.key ?: "rose"
+                    giftWalletBalance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
+                    giftMessage = null
+                } catch (e: Exception) {
+                    giftMessage = e.message ?: "تعذر تحميل متجر الهدايا"
+                } finally { giftCatalogLoading = false }
+            }
+        } else {
+            scope.launch {
+                runCatching { withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() } }
+                    .onSuccess { giftWalletBalance = it }
+            }
+        }
+    }
+    fun sendLiveGiftFromDialog() {
         val receiverId = giftReceiverId ?: return
+        val gift = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey } ?: return
+        val total = gift.coinCost.toLong() * selectedGiftQuantity
+        if (total <= 0 || total > giftWalletBalance) {
+            giftMessage = "رصيد الماسات غير كافٍ"
+            return
+        }
         giftSending = true
         giftMessage = null
         scope.launch {
             try {
-                withContext(Dispatchers.IO) { repository.sendLiveGift(roomName, receiverId, giftKey) }
-                giftMessage = successText
+                withContext(Dispatchers.IO) {
+                    repository.sendLiveGift(roomName, receiverId, gift.key, selectedGiftQuantity)
+                }
+                giftWalletBalance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
+                giftMessage = "تم إرسال ${gift.name} × $selectedGiftQuantity"
             } catch (e: Exception) {
                 giftMessage = e.message ?: "تعذر إرسال الهدية"
-            } finally {
-                giftSending = false
-            }
+            } finally { giftSending = false }
         }
     }
     if (showGiftsDialog) {
         AlertDialog(
             onDismissRequest = { if (!giftSending) { showGiftsDialog = false; giftMessage = null } },
-            title = { Text("إرسال هدية إلى $giftOwnerName") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("اختار الهدية اللي تريد ترسلها:")
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            modifier = Modifier.weight(1f),
-                            enabled = !giftSending && giftReceiverId != null,
-                            onClick = { sendLiveGiftFromDialog("rose", "تم إرسال الوردة 🌹") }
-                        ) { Text("🌹 وردة") }
-                        OutlinedButton(
-                            modifier = Modifier.weight(1f),
-                            enabled = !giftSending && giftReceiverId != null,
-                            onClick = { sendLiveGiftFromDialog("gift_box", "تم إرسال صندوق الهدية 🎁") }
-                        ) { Text("🎁 صندوق") }
-                    }
-                    OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !giftSending && giftReceiverId != null,
-                        onClick = { sendLiveGiftFromDialog("clap", "تم إرسال التصفيق 👏") }
-                    ) { Text("👏 تصفيق") }
-                    if (giftReceiverId == null) Text("جاري تحميل بيانات صاحب البث أو تعذر العثور عليه.", color = Brand)
-                    giftMessage?.let { Text(it, color = Brand) }
-                    if (giftSending) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Brand)
-                    Text("الهدايا تُسجّل داخل البث حالياً؛ لا يوجد خصم رصيد أو شحن عملات.", fontSize = 12.sp, color = Muted)
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("متجر الهدايا")
+                    Text("إلى $giftOwnerName", color = Muted, fontSize = 12.sp)
+                    Text("رصيدك: 💎 $giftWalletBalance", color = Color(0xFFB77B00), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             },
-            confirmButton = { TextButton(enabled = !giftSending, onClick = { showGiftsDialog = false; giftMessage = null }) { Text("إغلاق") } }
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 490.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf("الكل", "خفيفة", "حيوانات", "ملكية", "أسطورية").forEach { category ->
+                            FilterChip(
+                                selected = giftCategory == category,
+                                onClick = { giftCategory = category },
+                                label = { Text(category, fontSize = 10.sp) }
+                            )
+                        }
+                    }
+                    if (giftCatalogLoading) {
+                        Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = Brand)
+                        }
+                    } else {
+                        val visible = liveGiftCatalog.filter { item ->
+                            item.coinCost in 1..10000 && when (giftCategory) {
+                                "خفيفة" -> item.coinCost <= 100
+                                "حيوانات" -> item.key in setOf("horse","giraffe","eagle","tiger","lion","golden_lion","dragon","phoenix")
+                                "ملكية" -> item.key in setOf("crown","sports_car","rocket","castle","galaxy")
+                                "أسطورية" -> item.coinCost >= 2000
+                                else -> true
+                            }
+                        }
+                        visible.chunked(3).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                rowItems.forEach { item ->
+                                    val selectedItem = selectedGiftKey == item.key
+                                    Column(
+                                        Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                                            .background(if (selectedItem) Color(0xFFFFE7EF) else Color(0xFFF4F1F5))
+                                            .border(if (selectedItem) 2.dp else 1.dp,
+                                                if (selectedItem) Brand else Color(0xFFE5DFE8), RoundedCornerShape(13.dp))
+                                            .clickable {
+                                                selectedGiftKey = item.key
+                                                selectedGiftQuantity = 1
+                                            }.padding(vertical = 9.dp, horizontal = 3.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(item.emoji, fontSize = 29.sp)
+                                        Text(item.name, fontSize = 10.sp, maxLines = 1, fontWeight = FontWeight.Bold)
+                                        Text("💎 ${item.coinCost}", fontSize = 10.sp, color = Color(0xFF9B6900))
+                                    }
+                                }
+                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                    val selected = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey }
+                    if (selected != null) {
+                        Text("الكمية", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(1,5,10,20).forEach { qty ->
+                                FilterChip(
+                                    selected = selectedGiftQuantity == qty,
+                                    onClick = { selectedGiftQuantity = qty },
+                                    label = { Text("×$qty") },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        Text("الإجمالي: 💎 ${selected.coinCost.toLong() * selectedGiftQuantity} ماسة",
+                            color = Color(0xFF9B6900), fontWeight = FontWeight.Black)
+                    }
+                    if (giftReceiverId == null) Text("جاري تحميل بيانات صاحب البث...", color = Brand)
+                    giftMessage?.let { Text(it, color = Brand, fontSize = 12.sp) }
+                    if (giftSending) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Brand)
+                }
+            },
+            confirmButton = {
+                val selected = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey }
+                val total = (selected?.coinCost ?: 0).toLong() * selectedGiftQuantity
+                Button(
+                    enabled = !giftSending && !giftCatalogLoading && giftReceiverId != null &&
+                        selected != null && total in 1..giftWalletBalance,
+                    onClick = { sendLiveGiftFromDialog() }
+                ) { Text(if (giftSending) "جارٍ الإرسال..." else "إرسال الهدية") }
+            },
+            dismissButton = {
+                TextButton(enabled = !giftSending, onClick = { showGiftsDialog = false; giftMessage = null }) { Text("إغلاق") }
+            }
         )
     }
     if (showReportDialog) {
@@ -1926,7 +2061,7 @@ private fun VideoLiveRoomScreen(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(
-                    onClick = { if (isHost) showViewersDialog = true else showGiftsDialog = true },
+                    onClick = { if (isHost) showViewersDialog = true else openLiveGiftShop() },
                     modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)
                 ) {
                     Icon(
@@ -2085,12 +2220,12 @@ private fun VideoLiveRoomScreen(
                     }, modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
                         Icon(Icons.Default.Share, "مشاركة البث", tint = Color.White)
                     }
-                    IconButton(onClick = { showGiftsDialog = true },
+                    IconButton(onClick = { openLiveGiftShop() },
                         modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
                         Icon(Icons.Default.CardGiftcard, "إرسال هدية", tint = Color(0xFFFFB1CF))
                     }
                     IconButton(enabled = !giftSending && giftReceiverId != null,
-                        onClick = { sendLiveGiftFromDialog("rose", "تم إرسال الوردة 🌹") },
+                        onClick = { openLiveGiftShop() },
                         modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
                         Text("🌹", fontSize = 22.sp)
                     }
