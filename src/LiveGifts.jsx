@@ -352,9 +352,6 @@ export function LiveGiftsPanel({ user, giftState, roomRef }) {
         {user?.id && giftState.balance !== null && (
           <div className="live-gift-balance"><span>💎</span><b>{giftState.balance.toLocaleString("en-US")}</b></div>
         )}
-        <button type="button" className="live-gift-support-open" onClick={() => setIsOpen(value => !value)}>
-          <Trophy size={16}/> الداعمين
-        </button>
       </div>
 
       {isOpen && (
