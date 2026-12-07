@@ -1539,6 +1539,8 @@ private fun VideoLiveRoomScreen(
     var giftSending by remember(roomName) { mutableStateOf(false) }
     var giftMessage by remember(roomName) { mutableStateOf<String?>(null) }
     var giftOwnerName by remember(roomName) { mutableStateOf("صاحب البث") }
+    var broadcastOwnerName by remember(roomName) { mutableStateOf(if (isHost) "حسابك" else "صاحب البث") }
+    var broadcastOwnerAvatar by remember(roomName) { mutableStateOf<String?>(null) }
     var showReportDialog by remember(roomName) { mutableStateOf(false) }
     LaunchedEffect(roomName, connected, chatRefreshKey, showChat) {
         if (connected && showChat) {
@@ -1597,6 +1599,25 @@ private fun VideoLiveRoomScreen(
                 giftReceiverId = room?.ownerId?.takeIf { it.isNotBlank() }
                 giftOwnerName = room?.ownerName?.ifBlank { "صاحب البث" } ?: "صاحب البث"
             }.onFailure { giftMessage = it.message ?: "تعذر تحميل بيانات صاحب البث" }
+        }
+    }
+    LaunchedEffect(roomName, connected, isHost) {
+        if (connected) {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    if (isHost) {
+                        val userId = repository.currentUserId() ?: throw IllegalStateException("تعذر تحديد حساب صاحب البث")
+                        repository.loadPublicProfile(userId)
+                    } else {
+                        val ownerId = repository.loadLiveRooms().firstOrNull { it.roomKey == roomName }?.ownerId
+                            ?: throw IllegalStateException("تعذر العثور على صاحب البث")
+                        repository.loadPublicProfile(ownerId)
+                    }
+                }
+            }.onSuccess { profile ->
+                broadcastOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "مستخدم" } }
+                broadcastOwnerAvatar = profile.avatarUrl
+            }
         }
     }
     fun sendLiveGiftFromDialog(giftKey: String, successText: String) {
@@ -1680,11 +1701,20 @@ private fun VideoLiveRoomScreen(
                     Icon(Icons.Default.ArrowBack, "مغادرة البث", tint = Color.White)
                 }
             }
-            Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF484848)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Person, null, tint = Color.White)
+            Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF484848)), contentAlignment = Alignment.Center) {
+                if (!broadcastOwnerAvatar.isNullOrBlank()) {
+                    AsyncImage(
+                        model = broadcastOwnerAvatar,
+                        contentDescription = "صورة صاحب البث",
+                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Icon(Icons.Default.Person, null, tint = Color.White)
+                }
             }
             Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                Text(roomName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(broadcastOwnerName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (isHost) "أنت تبث الآن" else "بث مباشر", color = Color(0xFFFFB6C4), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                     Text("  •  ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}", color = Color.White.copy(alpha = .88f), fontSize = 10.sp)
