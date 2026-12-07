@@ -21,6 +21,7 @@ data class LiveChatItem(val id: String, val userId: String, val body: String, va
 data class LiveKitCredentials(val serverUrl: String, val participantToken: String, val room: String, val role: String)
 
 data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null)
+data class LiveGiftItem(val key: String, val name: String, val emoji: String, val coinCost: Int)
 
 class SupabaseRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("alrafidain_session", Context.MODE_PRIVATE)
@@ -101,6 +102,27 @@ class SupabaseRepository(private val context: Context) {
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("تعذر النزول من المايك (${response.code})")
         }
+    }
+
+    fun loadLiveGiftCatalog(): List<LiveGiftItem> {
+        val rows = fetchAuthedRows("live_gift_catalog?enabled=eq.true&select=gift_key,display_name,emoji,coin_cost&order=coin_cost.asc")
+        return (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            LiveGiftItem(
+                row.optString("gift_key"),
+                row.optString("display_name").ifBlank { "هدية" },
+                row.optString("emoji").ifBlank { "🎁" },
+                row.optInt("coin_cost", 0)
+            )
+        }
+    }
+
+    fun loadWalletDiamondBalance(): Long {
+        val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val rows = fetchAuthedRows("profiles?id=eq.$userId&select=coin_balance,earned_diamond_balance&limit=1")
+        if (rows.length() == 0) return 0L
+        val profile = rows.getJSONObject(0)
+        return profile.optLong("coin_balance", 0L) + profile.optLong("earned_diamond_balance", 0L)
     }
 
     fun sendLiveGift(roomKey: String, receiverId: String, giftKey: String, quantity: Int = 1) {
