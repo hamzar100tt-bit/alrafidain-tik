@@ -69,7 +69,7 @@ Deno.serve(async (request: Request) => {
   if (!roomRow && wantsHost) {
     const { data: created, error: createError } = await supabase
       .from("live_rooms")
-      .insert({ room_key: room, owner_id: authData.user.id, is_live: true })
+      .insert({ room_key: room, title: room, room_type: "video", owner_id: authData.user.id, is_live: true })
       .select("id, owner_id, is_live")
       .single();
     if (createError || !created) {
