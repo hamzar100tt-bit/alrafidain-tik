@@ -237,7 +237,8 @@ private fun AlrafidainApp() {
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(bottom = if (selected == 2) 8.dp else 0.dp)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .height(60.dp),
                 containerColor = when (selected) {
                     1, 3, 4, 5 -> Color.White
                     2 -> Color(0xFF09070D)
@@ -250,8 +251,8 @@ private fun AlrafidainApp() {
                     NavigationBarItem(
                         selected = selected == index,
                         onClick = { selected = index },
-                        icon = { Icon(icons[index], contentDescription = label) },
-                        label = { Text(label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold) },
+                        icon = { Icon(icons[index], contentDescription = label, modifier = Modifier.size(20.dp)) },
+                        label = { Text(label, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Brand,
                             selectedTextColor = Brand,
