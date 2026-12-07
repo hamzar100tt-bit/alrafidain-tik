@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.LinearEasing
@@ -116,7 +117,7 @@ private fun LiveGiftPicker(
 ) {
     val selected = catalog.firstOrNull { it.giftKey == selectedGiftKey } ?: catalog.firstOrNull()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("اختَر هديتك", fontWeight = FontWeight.Bold, color = Ink)
+        Text("اختَر هديتك", fontWeight = FontWeight.Bold, color = Color.White)
         if (catalog.isEmpty()) {
             Text("جاري تحميل قائمة الهدايا...", color = Muted, fontSize = 12.sp)
         } else {
@@ -126,7 +127,10 @@ private fun LiveGiftPicker(
                         val isSelected = gift.giftKey == (selected?.giftKey ?: selectedGiftKey)
                         Column(
                             Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
-                                .background(if (isSelected) Color(0xFFECE2FF) else Color(0xFFF5F2FA))
+                                .background(Brush.linearGradient(
+                                    if (isSelected) listOf(Color(0xFF6A2850), Color(0xFF321A43))
+                                    else listOf(Color(0xFF2A2035), Color(0xFF18131F))
+                                ))
                                 .border(if (isSelected) 1.5.dp else 1.dp,
                                     if (isSelected) Color(0xFF8B45D5) else Color(0xFFE5DFEE),
                                     RoundedCornerShape(13.dp))
@@ -135,10 +139,10 @@ private fun LiveGiftPicker(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text(gift.emoji, fontSize = 29.sp)
+                            LiveGiftArtwork(gift.giftKey, gift.emoji, size = 58)
                             Text(gift.displayName, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                color = Ink, maxLines = 1)
-                            Text("\${gift.coinCost} ماسة", fontSize = 9.sp, color = Color(0xFF6E568A),
+                                color = Color.White, maxLines = 1)
+                            Text("${gift.coinCost} ماسة", fontSize = 9.sp, color = Color(0xFFFFD36B), fontWeight = FontWeight.Bold,
                                 maxLines = 1)
                         }
                     }
@@ -146,7 +150,7 @@ private fun LiveGiftPicker(
                 }
             }
         }
-        Text("الكمية", fontWeight = FontWeight.Bold, color = Ink, fontSize = 12.sp)
+        Text("الكمية", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 12.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(1, 5, 10, 20).forEach { count ->
                 FilterChip(
@@ -158,46 +162,395 @@ private fun LiveGiftPicker(
             }
         }
         Text(
-            "المجموع: \${(selected?.coinCost?.toLong() ?: 0L) * quantity} ماسة",
-            color = Color(0xFF7041A0), fontWeight = FontWeight.Bold, fontSize = 13.sp
+            "المجموع: ${(selected?.coinCost?.toLong() ?: 0L) * quantity} ماسة",
+            color = Color(0xFFFFD36B), fontWeight = FontWeight.Bold, fontSize = 13.sp
         )
     }
 }
 
 @Composable
-private fun GiftCelebrationOverlay(event: LiveGiftEvent, modifier: Modifier = Modifier) {
-    val pulse = rememberInfiniteTransition()
-    val scale by pulse.animateFloat(
-        initialValue = 0.985f,
-        targetValue = 1.025f,
-        animationSpec = infiniteRepeatable(tween(650), repeatMode = RepeatMode.Reverse)
-    )
-    Row(
-        modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF21113F), Color(0xFF693A83), Color(0xFF25144A))))
-            .border(1.5.dp, Color(0xFFFFD477), RoundedCornerShape(22.dp))
-            .padding(horizontal = 13.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFFEEE3FF)),
-            contentAlignment = Alignment.Center) {
-            if (!event.senderAvatarUrl.isNullOrBlank()) {
-                AsyncImage(model = event.senderAvatarUrl, contentDescription = event.senderName,
-                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            } else Text("👤", fontSize = 25.sp)
-        }
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("✨ وصل دعم جديد ✨", color = Color(0xFFFFE29C), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
-            Text(event.senderName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
-            Text("أهدى \${event.giftName} إلى \${event.receiverName}", color = Color.White, fontSize = 11.sp, maxLines = 1)
-            Text("العدد ×\${event.quantity}   •   \${event.totalCost} ماسة",
-                color = Color(0xFFFFDDA0), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Text(event.emoji, fontSize = 43.sp)
+private fun LiveGiftArtwork(giftKey: String, fallbackEmoji: String, size: Int, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val resourceKey = when (giftKey) {
+        "golden_lion", "tiger" -> "lion"
+        "phoenix" -> "dragon"
+        else -> giftKey
+    }
+    val drawableId = remember(giftKey) {
+        context.resources.getIdentifier("gift_$resourceKey", "drawable", context.packageName)
+    }
+    // Decode directly to Bitmap. painterResource assumes a BitmapDrawable and can crash
+    // on some WebP resource variants on Android versions used by our devices.
+    val bitmap = remember(giftKey, drawableId) {
+        if (drawableId != 0) runCatching {
+            android.graphics.BitmapFactory.decodeResource(context.resources, drawableId)
+        }.getOrNull() else null
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = fallbackEmoji,
+            modifier = modifier.size(size.dp),
+            contentScale = ContentScale.Fit
+        )
+    } else {
+        Text(fallbackEmoji, fontSize = (size * 0.72f).sp, modifier = modifier)
     }
 }
 
+@Composable
+private fun GiftCelebrationOverlay(event: LiveGiftEvent, modifier: Modifier = Modifier) {
+    val isEpicGift = event.totalCost >= 1000 ||
+        event.giftKey in setOf("lion", "golden_lion", "dragon", "phoenix", "sports_car", "galaxy", "castle")
+    var entered by remember(event.id) { mutableStateOf(false) }
+    LaunchedEffect(event.id) {
+        playLiveGiftSound(event.giftKey, event.totalCost)
+        entered = true
+    }
+    val entryScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (entered) 1f else 0.58f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.48f,
+            stiffness = 230f
+        ),
+        label = "gift-entry-scale"
+    )
+    val entryAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(260),
+        label = "gift-entry-alpha"
+    )
+    val entryLift by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (entered) 0f else 115f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.62f,
+            stiffness = 210f
+        ),
+        label = "gift-entry-lift"
+    )
+    val motion = rememberInfiniteTransition(label = "gift-celebration-motion")
+    val pulse by motion.animateFloat(
+        initialValue = 0.965f,
+        targetValue = 1.045f,
+        animationSpec = infiniteRepeatable(tween(620), repeatMode = RepeatMode.Reverse),
+        label = "gift-hero-pulse"
+    )
+    val ringRotation by motion.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(5200, easing = LinearEasing)),
+        label = "gift-ring-rotation"
+    )
+    val sparkle by motion.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(480), repeatMode = RepeatMode.Reverse),
+        label = "gift-sparkle"
+    )
+    val isRoaringGift = event.giftKey in setOf("lion", "golden_lion", "dragon")
+    val heroShake by motion.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(if (isRoaringGift) 105 else 560, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "gift-hero-shake"
+    )
+
+    if (isEpicGift) {
+        // Large gifts use a transparent cinematic layer over the live video,
+        // not a dialog/card that hides the broadcast.
+        Box(
+            modifier.fillMaxWidth().height(470.dp)
+                .graphicsLayer { alpha = entryAlpha }
+                .drawBehind {
+                    val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.49f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(
+                                Color(0x99FFD66B),
+                                Color(0x448E4BFF),
+                                Color.Transparent
+                            ),
+                            center = center,
+                            radius = size.minDimension * 0.54f
+                        ),
+                        radius = size.minDimension * 0.54f,
+                        center = center
+                    )
+                    val positions = listOf(
+                        0.12f to 0.30f, 0.21f to 0.18f, 0.78f to 0.20f, 0.88f to 0.38f,
+                        0.10f to 0.64f, 0.86f to 0.68f, 0.24f to 0.82f, 0.74f to 0.84f,
+                        0.50f to 0.10f, 0.52f to 0.91f, 0.05f to 0.46f, 0.95f to 0.52f
+                    )
+                    positions.forEachIndexed { index, point ->
+                        val radius = (2.2f + (index % 3) * 1.1f) * density
+                        drawCircle(
+                            color = Color(0xFFFFE29A).copy(alpha = 0.30f + sparkle * 0.62f),
+                            radius = radius,
+                            center = androidx.compose.ui.geometry.Offset(size.width * point.first, size.height * point.second)
+                        )
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = entryScale
+                    scaleY = entryScale
+                    translationY = entryLift
+                },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    "✦  دعم أسطوري  ✦",
+                    color = Color(0xFFFFE5A1),
+                    fontWeight = FontWeight.Black,
+                    fontSize = 17.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xA8151024))
+                        .border(1.dp, Color(0xAAFFD66B), RoundedCornerShape(50))
+                        .padding(horizontal = 17.dp, vertical = 7.dp)
+                )
+                Text(
+                    event.senderName,
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 22.sp,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 7.dp)
+                )
+                Box(
+                    Modifier.fillMaxWidth().height(330.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        Modifier.size(312.dp).graphicsLayer { rotationZ = ringRotation }
+                            .border(
+                                2.dp,
+                                Brush.sweepGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        Color(0xFFFFE7A0),
+                                        Color(0xFFFFA928),
+                                        Color(0xFF9C58FF),
+                                        Color.Transparent
+                                    )
+                                ),
+                                CircleShape
+                            )
+                    )
+                    Box(
+                        Modifier.size(270.dp)
+                            .border(1.5.dp, Color(0xAAFFE8A0), CircleShape)
+                            .graphicsLayer { rotationZ = -ringRotation * 0.55f }
+                    )
+                    Box(
+                        Modifier.size(236.dp).drawBehind {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    listOf(Color(0x99FFD66B), Color(0x228C4BFF), Color.Transparent)
+                                ),
+                                radius = size.minDimension * 0.52f
+                            )
+                        }
+                    )
+                    LiveGiftArtwork(
+                        event.giftKey,
+                        event.emoji,
+                        size = 286,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = pulse
+                            scaleY = pulse
+                            translationX = if (isRoaringGift) heroShake * 4.2f else 0f
+                            rotationZ = -2f + (pulse - 1f) * 20f +
+                                if (isRoaringGift) heroShake * 1.6f else 0f
+                        }
+                    )
+                }
+                Text(
+                    event.giftName,
+                    color = Color.White,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 26.sp,
+                    maxLines = 1
+                )
+                Text(
+                    "أهدى إلى ${event.receiverName}",
+                    color = Color(0xFFFFE8B5),
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
+                Text(
+                    "×${event.quantity}  •  ${event.totalCost} ماسة",
+                    color = Color(0xFFFFD778),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    } else {
+        Row(
+            modifier.fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = entryScale
+                    scaleY = entryScale
+                    translationY = entryLift
+                    alpha = entryAlpha
+                }
+                .clip(RoundedCornerShape(22.dp))
+                .background(Brush.horizontalGradient(listOf(Color(0xFF21113F), Color(0xFF693A83), Color(0xFF25144A))))
+                .border(1.5.dp, Color(0xFFFFD477), RoundedCornerShape(22.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFFEEE3FF)), contentAlignment = Alignment.Center) {
+                if (!event.senderAvatarUrl.isNullOrBlank()) {
+                    AsyncImage(model = event.senderAvatarUrl, contentDescription = event.senderName,
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else Text("👤", fontSize = 23.sp)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("وصل دعم جديد", color = Color(0xFFFFE29C), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                Text(event.senderName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                Text("أهدى ${event.giftName} إلى ${event.receiverName}", color = Color.White, fontSize = 10.sp, maxLines = 1)
+                Text("×${event.quantity}  •  ${event.totalCost} ماسة", color = Color(0xFFFFDDA0), fontSize = 10.sp)
+            }
+            LiveGiftArtwork(event.giftKey, event.emoji, size = 56)
+        }
+    }
+}
+
+private fun playLiveGiftSound(giftKey: String, totalCost: Int) {
+    // Build original, device-generated gift sound effects so they work offline
+    // and do not depend on a remote MP3 or on notification-tone playback.
+    val key = giftKey.lowercase()
+    val family = when {
+        key == "lion" || key == "golden_lion" -> 0
+        key == "dragon" || key == "phoenix" -> 1
+        totalCost >= 1000 || key in setOf("sports_car", "galaxy", "castle") -> 2
+        else -> 3
+    }
+    val sampleRate = 24000
+    val durationMs = when (family) {
+        0 -> 1850
+        1 -> 1450
+        2 -> 1050
+        else -> 460
+    }
+
+    Thread({
+        var player: android.media.AudioTrack? = null
+        try {
+            val durationSeconds = durationMs / 1000.0
+            val samples = ShortArray(sampleRate * durationMs / 1000)
+            var seed = 0x5F3759DF
+            var filteredNoise = 0.0
+            var phase = 0.0
+
+            fun nextNoise(): Double {
+                seed = seed * 1103515245 + 12345
+                return ((seed ushr 16) and 0x7fff) / 16383.5 - 1.0
+            }
+
+            for (index in samples.indices) {
+                val t = index.toDouble() / sampleRate
+                val white = nextNoise()
+                filteredNoise = filteredNoise * 0.86 + white * 0.14
+                val airyNoise = white - filteredNoise
+                val attack = (t / if (family == 0) 0.075 else 0.035).coerceIn(0.0, 1.0)
+                val release = ((durationSeconds - t) / if (family == 0) 0.30 else 0.22).coerceIn(0.0, 1.0)
+
+                val raw = when (family) {
+                    0 -> {
+                        // Three overlapping throaty bursts make a short lion-like roar.
+                        fun burst(center: Double, width: Double): Double {
+                            val distance = (t - center) / width
+                            return kotlin.math.exp(-0.5 * distance * distance)
+                        }
+                        val roarEnvelope = maxOf(
+                            burst(0.34, 0.24),
+                            burst(0.94, 0.29) * 0.92,
+                            burst(1.49, 0.22) * 0.74
+                        ) * attack * release
+                        val growlFrequency = 72.0 +
+                            15.0 * kotlin.math.sin(2.0 * Math.PI * 1.35 * t) +
+                            7.0 * kotlin.math.sin(2.0 * Math.PI * 4.6 * t)
+                        phase += 2.0 * Math.PI * growlFrequency / sampleRate
+                        val growl = kotlin.math.sin(phase) * 0.48 +
+                            kotlin.math.sin(phase * 2.08 + 0.4) * 0.20 +
+                            filteredNoise * 0.48 +
+                            airyNoise * 0.10
+                        growl * roarEnvelope * 0.88
+                    }
+                    1 -> {
+                        // A descending rumble and airy sweep for dragon/phoenix gifts.
+                        val progress = (t / durationSeconds).coerceIn(0.0, 1.0)
+                        val sweepFrequency = 205.0 - 145.0 * progress
+                        phase += 2.0 * Math.PI * sweepFrequency / sampleRate
+                        (kotlin.math.sin(phase) * 0.32 +
+                            filteredNoise * 0.35 +
+                            airyNoise * 0.55) * attack * release * 0.78
+                    }
+                    2 -> {
+                        // A short rising cinematic shimmer for other large gifts.
+                        val progress = (t / durationSeconds).coerceIn(0.0, 1.0)
+                        val frequency = 260.0 + 760.0 * progress
+                        phase += 2.0 * Math.PI * frequency / sampleRate
+                        (kotlin.math.sin(phase) * 0.50 +
+                            kotlin.math.sin(phase * 1.5) * 0.16 +
+                            airyNoise * 0.20) * attack * release * 0.62
+                    }
+                    else -> {
+                        // A light two-note sparkle for ordinary gifts.
+                        val bell = kotlin.math.sin(2.0 * Math.PI * 880.0 * t) *
+                            kotlin.math.exp(-4.0 * t) * 0.55 +
+                            kotlin.math.sin(2.0 * Math.PI * 1320.0 * t) *
+                            kotlin.math.exp(-5.2 * t) * 0.32
+                        bell * attack * release
+                    }
+                }
+                samples[index] = (raw.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+            }
+
+            val audioAttributes = android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_GAME)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val audioFormat = android.media.AudioFormat.Builder()
+                .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(sampleRate)
+                .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+            player = android.media.AudioTrack.Builder()
+                .setAudioAttributes(audioAttributes)
+                .setAudioFormat(audioFormat)
+                .setBufferSizeInBytes(samples.size * 2)
+                .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+                .build()
+
+            val written = player.write(
+                samples, 0, samples.size, android.media.AudioTrack.WRITE_BLOCKING
+            )
+            if (written > 0) {
+                player.play()
+                Thread.sleep(durationMs.toLong() + 120L)
+            }
+        } catch (_: Exception) {
+            // Gift animations must never interrupt the live room if audio is unavailable.
+        } finally {
+            runCatching { player?.stop() }
+            runCatching { player?.release() }
+        }
+    }, "live-gift-sfx").apply {
+        isDaemon = true
+        start()
+    }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -235,6 +588,7 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) applyImmersiveNavigation()
     }
 }
+
 
 @Composable
 private fun NativeTheme(content: @Composable () -> Unit) {
@@ -971,7 +1325,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                         val freshEvents = events.filter { it.id.isNotBlank() && seenGiftIds.add(it.id) }
                         freshEvents.forEach { event ->
                             giftCelebration = event
-                            delay(2800)
+                            delay(if (event.totalCost >= 1000) 6200 else 2800)
                             if (giftCelebration?.id == event.id) giftCelebration = null
                         }
                     }
@@ -1489,7 +1843,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                                         repository.sendLiveGift(roomName, receiverId, gift.giftKey, selectedGiftQuantity)
                                     }
                                     giftsOpen = false
-                                    error = "تم إرسال \${gift.emoji} \${gift.displayName} × $selectedGiftQuantity"
+                                    error = "تم إرسال ${gift.emoji} ${gift.displayName} × $selectedGiftQuantity"
                                 } catch (e: Exception) { error = e.message ?: "تعذر إرسال الهدية" }
                                 finally { giftBusy = false }
                             }
@@ -1744,7 +2098,7 @@ private fun VideoLiveRoomScreen(
                         val freshEvents = events.filter { it.id.isNotBlank() && seenGiftIds.add(it.id) }
                         freshEvents.forEach { event ->
                             giftCelebration = event
-                            delay(2800)
+                            delay(if (event.totalCost >= 1000) 6200 else 2800)
                             if (giftCelebration?.id == event.id) giftCelebration = null
                         }
                     }
@@ -1879,6 +2233,10 @@ private fun VideoLiveRoomScreen(
                     Text("يُخصم سعر الهدية من رصيدك، وتصل حصة الدعم إلى صاحب البث.", fontSize = 11.sp, color = Muted)
                 }
             },
+            containerColor = Color(0xFF170F22),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFE8E0EF),
+            shape = RoundedCornerShape(26.dp),
             confirmButton = {
                 Button(
                     enabled = !giftSending && giftReceiverId != null && selectedGift != null,
@@ -1886,7 +2244,7 @@ private fun VideoLiveRoomScreen(
                         selectedGift?.let { gift ->
                             sendLiveGiftFromDialog(
                                 gift.giftKey,
-                                "تم إرسال \${gift.emoji} \${gift.displayName} × $selectedGiftQuantity",
+                                "تم إرسال ${gift.emoji} ${gift.displayName} × $selectedGiftQuantity",
                                 selectedGiftQuantity
                             )
                         }
@@ -3406,6 +3764,11 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var peopleLoading by remember { mutableStateOf(false) }
     var selectedPerson by remember { mutableStateOf<String?>(null) }
     var rechargeOpen by remember { mutableStateOf(false) }
+    var adminPanelOpen by remember { mutableStateOf(false) }
+    var adminTargetId by remember { mutableStateOf("") }
+    var adminCoinAmount by remember { mutableStateOf("") }
+    var adminBusy by remember { mutableStateOf(false) }
+    var adminMessage by remember { mutableStateOf<String?>(null) }
     var selectedProfilePost by remember { mutableStateOf<TikVideo?>(null) }
 
     fun load() {
@@ -3579,6 +3942,24 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 Text("شحن الماسات", color = Color(0xFF171717), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFFD7A64A))
             }
+            if (isDesignatedAgentAccount) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF2C174F), Color(0xFF6B2FA0), Color(0xFFB27A28))))
+                        .clickable {
+                            adminMessage = null
+                            adminPanelOpen = true
+                        }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.AdminPanelSettings, null, tint = Color.White, modifier = Modifier.size(25.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("لوحة إدارة الرافدين تيك", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ChevronRight, null, tint = Color.White)
+                }
+            }
+
             Row(
                 Modifier.fillMaxWidth().padding(top = 2.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -3689,6 +4070,89 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
         Surface(Modifier.fillMaxSize(), color = Color.Black) {
             RechargePackagesScreen(onBack = { rechargeOpen = false })
         }
+    }
+    if (adminPanelOpen && isDesignatedAgentAccount) {
+        AlertDialog(
+            onDismissRequest = { if (!adminBusy) adminPanelOpen = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AdminPanelSettings, null, tint = Color(0xFF8C55D8))
+                    Spacer(Modifier.width(8.dp))
+                    Text("إضافة رصيد لحساب")
+                }
+            },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().imePadding(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("هذه اللوحة خاصة بحساب الإدارة العليا. اكتب آيدي الحساب ثم كمية الماسات المراد إضافتها.", color = Muted, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = adminTargetId,
+                        onValueChange = { adminTargetId = it.trim() },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("آيدي الحساب") },
+                        placeholder = { Text("UUID الخاص بالحساب") }
+                    )
+                    OutlinedTextField(
+                        value = adminCoinAmount,
+                        onValueChange = { adminCoinAmount = it.filter(Char::isDigit).take(7) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("كمية الماسات") },
+                        placeholder = { Text("مثلاً 5000") },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                        )
+                    )
+                    Text("الحد الأعلى للعملية الواحدة: 1,000,000 ماسة", color = Muted, fontSize = 11.sp)
+                    adminMessage?.let {
+                        Text(
+                            it,
+                            color = if (it.startsWith("تم")) Color(0xFF178A54) else MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !adminBusy,
+                    onClick = {
+                        val target = adminTargetId.trim()
+                        val coins = adminCoinAmount.toLongOrNull()
+                        if (runCatching { java.util.UUID.fromString(target) }.isFailure) {
+                            adminMessage = "آيدي الحساب غير صحيح؛ أدخل UUID الكامل"
+                        } else if (coins == null || coins !in 1L..1_000_000L) {
+                            adminMessage = "أدخل كمية من 1 إلى مليون ماسة"
+                        } else {
+                            scope.launch {
+                                adminBusy = true
+                                adminMessage = null
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        repository.adminGrantCoins(target, coins, "إضافة من لوحة إدارة الرافدين تيك")
+                                    }
+                                    adminMessage = "تم إضافة $coins ماسة للحساب بنجاح"
+                                    adminCoinAmount = ""
+                                } catch (e: Exception) {
+                                    adminMessage = e.message ?: "تعذرت إضافة الرصيد"
+                                } finally {
+                                    adminBusy = false
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    if (adminBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text("تأكيد إضافة الرصيد")
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !adminBusy, onClick = { adminPanelOpen = false }) { Text("إغلاق") }
+            }
+        )
     }
     if (settingsOpen) AlertDialog(
         onDismissRequest = { settingsOpen = false },

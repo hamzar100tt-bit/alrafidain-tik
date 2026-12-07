@@ -406,6 +406,29 @@ class SupabaseRepository(private val context: Context) {
 
     fun currentUserId(): String? = prefs.getString("user_id", null)
 
+    fun adminGrantCoins(targetUserId: String, coins: Long, note: String = "إضافة رصيد من لوحة الإدارة") {
+        if (currentUserId().isNullOrBlank()) throw IOException("سجّل الدخول أولاً")
+        val parsedId = runCatching { UUID.fromString(targetUserId.trim()) }.getOrElse {
+            throw IOException("اكتب آيدي الحساب بصيغة صحيحة")
+        }
+        if (coins !in 1L..1_000_000L) throw IOException("كمية الرصيد يجب أن تكون بين 1 ومليون")
+        val payload = JSONObject()
+            .put("p_user_id", parsedId.toString())
+            .put("p_coins", coins)
+            .put("p_note", note.take(200))
+        val request = authedRequest("$base/rest/v1/rpc/admin_grant_coins")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذرت إضافة الرصيد (${response.code})")
+            }
+        }
+    }
+
     fun loadProfile(): JSONObject {
         val userId = currentUserId() ?: throw IOException("تعذر تحديد الحساب")
         val request = authedRequest("$base/rest/v1/profiles?id=eq.$userId&select=username,display_name,bio,avatar_url")
