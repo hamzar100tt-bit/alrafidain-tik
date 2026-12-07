@@ -11,7 +11,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.UUID
 
-data class TikVideo(val id: String, val caption: String, val videoUrl: String, val userId: String, val creatorName: String = "", val creatorAvatar: String? = null, val mediaType: String = "video", val visibility: String = "public")
+data class TikVideo(val id: String, val caption: String, val videoUrl: String, val userId: String, val creatorName: String = "", val creatorAvatar: String? = null, val mediaType: String = "video", val visibility: String = "public", val creatorUsername: String = "")
 data class TikComment(val body: String, val displayName: String, val username: String, val avatarUrl: String?, val userId: String = "")
 data class TikProfileStats(val posts: List<TikVideo>, val following: Int, val followers: Int, val likes: Int)
 data class TikNotification(val id: String, val actorName: String, val actorUsername: String, val kind: String, val createdAt: String, val videoId: String?)
@@ -24,12 +24,71 @@ data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, 
 
 class SupabaseRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("alrafidain_session", Context.MODE_PRIVATE)
-    private val client = OkHttpClient()
+    private val authRefreshLock = Any()
+    private val refreshClient = OkHttpClient()
     private val base = BuildConfig.SUPABASE_URL
     private val key = BuildConfig.SUPABASE_KEY
+    private val client = OkHttpClient.Builder().addInterceptor { chain ->
+        val request = chain.request()
+        val authorization = request.header("Authorization")
+        val userToken = authorization?.removePrefix("Bearer ")?.takeIf {
+            authorization.startsWith("Bearer ") && it.isNotBlank() && it != key
+        }
+        val response = chain.proceed(request)
+        if (response.code != 401 || userToken == null || request.header("X-Auth-Retried") == "1") {
+            response
+        } else if (refreshSessionAfterUnauthorized(userToken)) {
+            response.close()
+            val retried = request.newBuilder()
+                .header("Authorization", "Bearer ${accessToken}")
+                .header("X-Auth-Retried", "1")
+                .build()
+            chain.proceed(retried)
+        } else {
+            response
+        }
+    }.build()
     private var accessToken: String?
         get() = prefs.getString("access_token", null)
         set(value) { prefs.edit().putString("access_token", value).apply() }
+
+    private fun refreshSessionAfterUnauthorized(failedToken: String): Boolean = synchronized(authRefreshLock) {
+        // Another concurrent request may already have refreshed the session.
+        val currentToken = accessToken
+        if (!currentToken.isNullOrBlank() && currentToken != failedToken) return@synchronized true
+
+        val refreshToken = prefs.getString("refresh_token", null)?.takeIf { it.isNotBlank() }
+            ?: return@synchronized false
+        val payload = JSONObject().put("refresh_token", refreshToken)
+        val refreshRequest = Request.Builder()
+            .url("$base/auth/v1/token?grant_type=refresh_token")
+            .addHeader("apikey", key)
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+
+        try {
+            refreshClient.newCall(refreshRequest).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) return@synchronized false
+                val json = JSONObject(body)
+                val nextAccessToken = json.optString("access_token").takeIf { it.isNotBlank() }
+                    ?: return@synchronized false
+                val nextRefreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() } ?: refreshToken
+                val userId = json.optJSONObject("user")?.optString("id")?.takeIf { it.isNotBlank() }
+                prefs.edit()
+                    .putString("access_token", nextAccessToken)
+                    .putString("refresh_token", nextRefreshToken)
+                    .apply {
+                        if (userId != null) putString("user_id", userId)
+                    }
+                    .apply()
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     fun requestLiveKitToken(room: String, role: String): LiveKitCredentials {
         val payload = JSONObject().put("room", room).put("role", role)
@@ -266,7 +325,8 @@ class SupabaseRepository(private val context: Context) {
                     item.optJSONObject("profiles")?.optString("display_name")?.takeIf { it.isNotBlank() }
                         ?: item.optJSONObject("profiles")?.optString("username").orEmpty(),
                     item.optJSONObject("profiles")?.optString("avatar_url")?.takeIf { it.isNotBlank() },
-                    item.optString("media_type", "video"), item.optString("visibility", "public"))
+                    item.optString("media_type", "video"), item.optString("visibility", "public"),
+                    item.optJSONObject("profiles")?.optString("username").orEmpty())
             }
         }
     }
@@ -319,7 +379,9 @@ class SupabaseRepository(private val context: Context) {
                 creator?.optString("display_name")?.takeIf { it.isNotBlank() }
                     ?: creator?.optString("username").orEmpty(),
                 creator?.optString("avatar_url")?.takeIf { it.isNotBlank() },
-                item.optString("media_type", "video")
+                item.optString("media_type", "video"),
+                item.optString("visibility", "public"),
+                creator?.optString("username").orEmpty()
             )
         }
     }
@@ -441,10 +503,16 @@ class SupabaseRepository(private val context: Context) {
         if (me == userId) throw IOException("ما تكدر تتابع حسابك")
         val already = isFollowing(userId)
         val url = "$base/rest/v1/follows?follower_id=eq.$me&followed_id=eq.$userId"
-        val builder = authedRequest(url).addHeader("Content-Type", "application/json")
-        val request = if (already) builder.delete().build() else builder
-            .post(JSONObject().put("follower_id", me).put("followed_id", userId)
-                .toString().toRequestBody("application/json".toMediaType())).build()
+        val request = if (already) {
+            authedRequest(url).delete().build()
+        } else {
+            authedRequest("$base/rest/v1/follows?on_conflict=follower_id,followed_id")
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Prefer", "resolution=ignore-duplicates,return=minimal")
+                .post(JSONObject().put("follower_id", me).put("followed_id", userId)
+                    .toString().toRequestBody("application/json".toMediaType()))
+                .build()
+        }
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("تعذر تحديث المتابعة (${response.code})")
         }
