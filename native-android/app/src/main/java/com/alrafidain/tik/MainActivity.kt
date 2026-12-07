@@ -1765,7 +1765,7 @@ private fun VideoLiveRoomScreen(
             if (!isHost && !giftReceiverId.isNullOrBlank() && giftReceiverId != repository.currentUserId()) {
                 Box(
                     Modifier.clip(RoundedCornerShape(20.dp))
-                        .background(if (isFollowingHost) Color(0x553FFFFFF) else Brand)
+                        .background(if (isFollowingHost) Color(0x553F3F3F) else Brand)
                         .clickable(enabled = !followHostBusy) {
                             val ownerId = giftReceiverId
                             if (!ownerId.isNullOrBlank()) {
