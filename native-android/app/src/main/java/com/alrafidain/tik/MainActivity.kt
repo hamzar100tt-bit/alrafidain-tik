@@ -697,7 +697,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                 val balance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
                 giftCatalog = loaded
                 giftBalance = balance
-                selectedGiftKey = loaded.firstOrNull { it.key == if (quick) "rose" else selectedGiftKey }?.key
+                selectedGiftKey = loaded.firstOrNull { it.key == (if (quick) "rose" else selectedGiftKey) }?.key
                     ?: loaded.firstOrNull()?.key.orEmpty()
             } catch (e: Exception) {
                 giftSendError = e.message ?: "تعذر تحميل متجر الهدايا"
@@ -1359,7 +1359,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                                     val sender = viewerProfiles.firstOrNull { it.id == repository.currentUserId() }
                                     val flash = LiveGiftFlash(
                                         id = java.util.UUID.randomUUID().toString(),
-                                        senderName = sender?.displayName?.ifBlank { sender.username } ?: "مستخدم الرافدين",
+                                        senderName = sender?.displayName?.takeIf { it.isNotBlank() } ?: sender?.username?.takeIf { it.isNotBlank() } ?: "مستخدم الرافدين",
                                         senderAvatar = sender?.avatarUrl,
                                         giftName = gift.name,
                                         giftEmoji = gift.emoji,
