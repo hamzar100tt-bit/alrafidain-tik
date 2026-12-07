@@ -189,7 +189,7 @@ export default function LiveStudio({ user, onClose }) {
         {mode === "viewer" && <div className="live-room-list" style={{ margin: "12px 0", display: "grid", gap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}><strong>الغرف المباشرة</strong><button type="button" onClick={loadLiveRooms}>تحديث</button></div>
           {roomsLoading ? <small>جاري تحميل الغرف...</small> : liveRooms.length ? liveRooms.map(item => <button key={item.room_key} type="button" onClick={() => setRoomName(item.room_key)} style={{ textAlign: "right", padding: 10, borderRadius: 10 }}>{item.title || item.room_key} — {item.room_type === "audio" ? "صوتي" : "فيديو"} · {item.profiles?.display_name || item.profiles?.username || "مذيع"}{roomName === item.room_key ? " ✓" : ""}</button>) : <small>ماكو غرف مباشرة حالياً.</small>}
-        </div>
+        </div>}
         {message && <p className="auth-error" role="alert">{message}</p>}
         <button className="login-btn modal-submit" disabled={status === "connecting"}>{status === "connecting" ? "جاري الاتصال..." : mode === "host" ? "بدء البث المباشر" : "دخول ومشاهدة البث"}</button>
         <small className="live-setup-note">يلزم إعداد LiveKit وخادم آمن لإصدار رموز الدخول. لا تضع المفتاح السري داخل التطبيق.</small>
