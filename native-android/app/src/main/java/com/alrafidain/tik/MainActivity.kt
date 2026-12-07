@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -669,12 +670,14 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
     var quickGift by remember { mutableStateOf(false) }
     var selectedGiftReceiverId by remember { mutableStateOf<String?>(null) }
     var giftCatalog by remember { mutableStateOf<List<LiveGiftItem>>(emptyList()) }
+    var giftCategory by remember { mutableStateOf("الكل") }
     var selectedGiftKey by remember { mutableStateOf("rose") }
     var giftBalance by remember { mutableStateOf(0L) }
     var giftQuantity by remember { mutableStateOf(1) }
     var giftShopLoading by remember { mutableStateOf(false) }
     var giftSendError by remember { mutableStateOf<String?>(null) }
     var giftFlash by remember { mutableStateOf<LiveGiftFlash?>(null) }
+    var giftQueue by remember { mutableStateOf<List<LiveGiftFlash>>(emptyList()) }
     var giftHistoryOpen by remember { mutableStateOf(false) }
     var giftHistory by remember { mutableStateOf<List<String>>(emptyList()) }
     var giftBusy by remember { mutableStateOf(false) }
@@ -687,9 +690,15 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
     var isFollowingHost by remember { mutableStateOf(false) }
     var followHostBusy by remember { mutableStateOf(false) }
 
+    fun enqueueGiftFlash(flash: LiveGiftFlash) {
+        if (giftFlash == null) giftFlash = flash
+        else giftQueue = (giftQueue + flash).takeLast(12)
+    }
+
     fun openGiftShop(quick: Boolean) {
         quickGift = quick
         giftsOpen = true
+        giftCategory = "الكل"
         giftSendError = null
         giftShopLoading = true
         scope.launch {
@@ -711,7 +720,11 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
     LaunchedEffect(giftFlash?.id) {
         val shownId = giftFlash?.id ?: return@LaunchedEffect
         delay(5200)
-        if (giftFlash?.id == shownId) giftFlash = null
+        if (giftFlash?.id == shownId) {
+            val nextGift = giftQueue.firstOrNull()
+            giftQueue = if (nextGift == null) emptyList() else giftQueue.drop(1)
+            giftFlash = nextGift
+        }
     }
 
     fun refreshSeats() {
@@ -783,7 +796,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                     if (e.topic == "rafidain.live.gift") {
                         val payload = runCatching { org.json.JSONObject(e.data.toString(Charsets.UTF_8)) }.getOrNull()
                         if (payload?.optString("type") == "live_gift") {
-                            giftFlash = LiveGiftFlash(
+                            enqueueGiftFlash(LiveGiftFlash(
                                 id = payload.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
                                 senderName = payload.optString("sender_name").ifBlank { "مستخدم الرافدين" },
                                 senderAvatar = payload.optString("sender_avatar").takeIf { it.isNotBlank() },
@@ -792,7 +805,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                                 giftEmoji = payload.optString("gift_emoji").ifBlank { "🎁" },
                                 quantity = payload.optInt("quantity", 1).coerceIn(1, 20),
                                 diamondCost = payload.optInt("diamond_cost", 0).coerceAtLeast(0)
-                            )
+                            ))
                         }
                     }
                 }
@@ -1127,7 +1140,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                 }
             }
         }
-        giftFlash?.let { GiftCelebrationOverlay(it) }
+        giftFlash?.let { GiftCelebrationOverlay(it, host?.ownerName.orEmpty()) }
     }
     if (viewersDialog) {
         AlertDialog(
@@ -1250,7 +1263,18 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
             onDismissRequest = { if (!giftBusy) giftsOpen = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            val selectedGift = giftCatalog.firstOrNull { it.key == selectedGiftKey }
+            fun matchesGiftCategory(gift: LiveGiftItem, category: String): Boolean {
+                if (gift.coinCost !in 1..10000) return false
+                return when (category) {
+                    "خفيفة" -> gift.coinCost <= 100
+                    "حيوانات" -> gift.key in setOf("giraffe", "horse", "eagle", "tiger", "lion", "golden_lion", "phoenix", "dragon")
+                    "ملكية" -> gift.key in setOf("crown", "sports_car", "rocket", "castle", "galaxy")
+                    "أسطورية" -> gift.coinCost >= 2000
+                    else -> true
+                }
+            }
+            val visibleGiftCatalog = giftCatalog.filter { matchesGiftCategory(it, giftCategory) }
+            val selectedGift = giftCatalog.firstOrNull { it.key == selectedGiftKey && it.coinCost in 1..10000 }
             val totalCost = (selectedGift?.coinCost ?: 0) * giftQuantity
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp)
@@ -1280,6 +1304,32 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                     Text(giftBalance.toString(), color = Color(0xFFFFD98D), fontWeight = FontWeight.Black, fontSize = 16.sp)
                 }
                 Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    listOf("الكل", "خفيفة", "حيوانات", "ملكية", "أسطورية").forEach { category ->
+                        FilterChip(
+                            selected = giftCategory == category,
+                            onClick = {
+                                giftCategory = category
+                                val first = giftCatalog.firstOrNull { matchesGiftCategory(it, category) }
+                                if (first != null) {
+                                    selectedGiftKey = first.key
+                                    giftQuantity = 1
+                                }
+                            },
+                            label = { Text(category, fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF8B48C6),
+                                selectedLabelColor = Color.White,
+                                containerColor = Color(0xFF242A3C),
+                                labelColor = Color.White
+                            )
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 if (giftShopLoading) {
                     Box(Modifier.fillMaxWidth().height(280.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Color(0xFFBE71FF))
@@ -1295,8 +1345,8 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(giftCatalog.size) { index ->
-                            val gift = giftCatalog[index]
+                        items(visibleGiftCatalog.size) { index ->
+                            val gift = visibleGiftCatalog[index]
                             val chosen = gift.key == selectedGiftKey
                             Column(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
@@ -1322,22 +1372,35 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                     }
                     Spacer(Modifier.height(11.dp))
                     if (selectedGift != null) {
-                        Row(
+                        Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
-                                .background(Color(0xFF242A3C)).padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .background(Color(0xFF242A3C)).padding(horizontal = 10.dp, vertical = 9.dp)
                         ) {
-                            Text("${selectedGift.emoji} ${selectedGift.name}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Spacer(Modifier.weight(1f))
-                            IconButton(enabled = giftQuantity > 1 && !giftBusy, onClick = { giftQuantity = (giftQuantity - 1).coerceAtLeast(1) }, modifier = Modifier.size(30.dp)) {
-                                Text("−", color = Color.White, fontSize = 20.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${selectedGift.emoji} ${selectedGift.name}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Spacer(Modifier.weight(1f))
+                                Text("💎 ${selectedGift.coinCost} للهدية", color = Color(0xFFFFD98D), fontWeight = FontWeight.Bold, fontSize = 11.sp)
                             }
-                            Text(giftQuantity.toString(), color = Color.White, fontWeight = FontWeight.Bold)
-                            IconButton(enabled = giftQuantity < 20 && !giftBusy, onClick = { giftQuantity = (giftQuantity + 1).coerceAtMost(20) }, modifier = Modifier.size(30.dp)) {
-                                Text("+", color = Color.White, fontSize = 20.sp)
+                            Spacer(Modifier.height(7.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(1, 5, 10, 20).forEach { amount ->
+                                    FilterChip(
+                                        selected = giftQuantity == amount,
+                                        onClick = { if (!giftBusy) giftQuantity = amount },
+                                        enabled = !giftBusy,
+                                        label = { Text("×$amount", fontWeight = FontWeight.Bold) },
+                                        modifier = Modifier.weight(1f),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = Color(0xFFFFB84D),
+                                            selectedLabelColor = Color(0xFF281900),
+                                            containerColor = Color(0xFF323A50),
+                                            labelColor = Color.White
+                                        )
+                                    )
+                                }
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Text("💎 $totalCost", color = Color(0xFFFFD98D), fontWeight = FontWeight.Black)
+                            Text("الإجمالي: 💎 $totalCost ماسة", color = Color(0xFFFFD98D), fontWeight = FontWeight.Black,
+                                modifier = Modifier.align(Alignment.End).padding(top = 5.dp), fontSize = 13.sp)
                         }
                     }
                     if (giftSendError != null) {
@@ -1369,7 +1432,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                                         quantity = giftQuantity,
                                         diamondCost = totalCost
                                     )
-                                    giftFlash = flash
+                                    enqueueGiftFlash(flash)
                                     val notice = org.json.JSONObject()
                                         .put("type", "live_gift")
                                         .put("id", flash.id)
@@ -3235,9 +3298,90 @@ private fun NativePlaceholder(title: String, description: String, icon: androidx
 }
 
 
+
+private fun playLiveGiftSound(giftKey: String, diamondCost: Int) {
+    val sampleRate = 22050
+    val durationMs = when {
+        diamondCost >= 7500 -> 1500
+        diamondCost >= 2000 -> 1250
+        diamondCost >= 500 -> 850
+        else -> 420
+    }
+    val sampleCount = sampleRate * durationMs / 1000
+    val random = java.util.Random()
+    val samples = ShortArray(sampleCount) { index ->
+        val progress = index.toDouble() / sampleCount.toDouble()
+        val time = index.toDouble() / sampleRate.toDouble()
+        val fadeIn = (progress / 0.06).coerceIn(0.0, 1.0)
+        val fadeOut = (1.0 - ((progress - 0.72) / 0.28).coerceIn(0.0, 1.0))
+        val envelope = fadeIn * fadeOut
+        val noise = random.nextDouble() * 2.0 - 1.0
+        val frequency = when (giftKey) {
+            "lion", "golden_lion", "tiger" -> 92.0
+            "dragon" -> 74.0
+            "sports_car" -> 135.0
+            "rocket" -> 170.0
+            "eagle", "phoenix", "butterfly" -> 760.0
+            "castle", "galaxy" -> 520.0
+            else -> 620.0
+        }
+        val wave = when (giftKey) {
+            "lion", "golden_lion", "tiger" ->
+                kotlin.math.sin(2.0 * Math.PI * frequency * time) * (0.58 + 0.22 * kotlin.math.sin(2.0 * Math.PI * 8.0 * time)) +
+                    kotlin.math.sin(2.0 * Math.PI * frequency * 1.73 * time) * 0.24 + noise * 0.12
+            "dragon" ->
+                kotlin.math.sin(2.0 * Math.PI * (frequency + 55.0 * kotlin.math.sin(2.0 * Math.PI * 3.0 * time)) * time) * 0.5 +
+                    kotlin.math.sin(2.0 * Math.PI * 31.0 * time) * 0.20 + noise * 0.3
+            "rocket", "sports_car" ->
+                kotlin.math.sin(2.0 * Math.PI * (frequency + 920.0 * progress) * time) * 0.48 + noise * 0.32
+            "eagle", "phoenix", "butterfly" ->
+                kotlin.math.sin(2.0 * Math.PI * (frequency + 310.0 * kotlin.math.sin(2.0 * Math.PI * 4.0 * time)) * time) * 0.62 +
+                    kotlin.math.sin(2.0 * Math.PI * 1480.0 * time) * 0.16
+            "castle", "galaxy" ->
+                kotlin.math.sin(2.0 * Math.PI * frequency * time) * 0.42 +
+                    kotlin.math.sin(2.0 * Math.PI * frequency * 1.25 * time) * 0.28 +
+                    kotlin.math.sin(2.0 * Math.PI * frequency * 1.5 * time) * 0.20
+            else ->
+                kotlin.math.sin(2.0 * Math.PI * frequency * time) * 0.55 +
+                    kotlin.math.sin(2.0 * Math.PI * frequency * 1.5 * time) * 0.22
+        }
+        (wave * envelope * 0.24 * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+    }
+    Thread {
+        var audioTrack: android.media.AudioTrack? = null
+        try {
+            audioTrack = android.media.AudioTrack.Builder()
+                .setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_GAME)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .setAudioFormat(
+                    android.media.AudioFormat.Builder()
+                        .setSampleRate(sampleRate)
+                        .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(samples.size * 2)
+                .build()
+            audioTrack.write(samples, 0, samples.size, android.media.AudioTrack.WRITE_BLOCKING)
+            audioTrack.play()
+            Thread.sleep(durationMs.toLong() + 100L)
+        } catch (_: Exception) {
+        } finally {
+            runCatching { audioTrack?.stop() }
+            audioTrack?.release()
+        }
+    }.apply { isDaemon = true }.start()
+}
+
 @Composable
-private fun GiftCelebrationOverlay(gift: LiveGiftFlash) {
-    val major = gift.diamondCost >= 500
+private fun GiftCelebrationOverlay(gift: LiveGiftFlash, receiverName: String) {
+    LaunchedEffect(gift.id) { playLiveGiftSound(gift.giftKey, gift.diamondCost) }
+    val major = gift.diamondCost >= 1000
     val transition = rememberInfiniteTransition(label = "live-gift-pulse")
     val scale by transition.animateFloat(
         initialValue = 0.90f,
@@ -3246,10 +3390,16 @@ private fun GiftCelebrationOverlay(gift: LiveGiftFlash) {
         label = "gift-scale"
     )
     val rotation by transition.animateFloat(
-        initialValue = -5f,
-        targetValue = 5f,
+        initialValue = -7f,
+        targetValue = 7f,
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "gift-rotation"
+    )
+    val floatOffset by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = -18f,
+        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
+        label = "gift-float"
     )
     Box(
         Modifier.fillMaxSize().zIndex(30f)
@@ -3296,18 +3446,19 @@ private fun GiftCelebrationOverlay(gift: LiveGiftFlash) {
                             contentDescription = gift.giftName,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.size(if (major) 220.dp else 145.dp)
-                                .graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation)
+                                .graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation, translationY = floatOffset)
                         )
                     } else {
                         Text(
                             gift.giftEmoji,
                             fontSize = if (major) 135.sp else 92.sp,
-                            modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation)
+                            modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation, translationY = floatOffset)
                         )
                     }
                 }
             }
             Text("✦  ${gift.giftName}  ✦", color = Color(0xFFFFE4A4), fontSize = if (major) 25.sp else 19.sp, fontWeight = FontWeight.Black)
+            Text("إلى ${receiverName.ifBlank { "صاحب البث" }}", color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(10.dp))
             Row(
                 Modifier.clip(RoundedCornerShape(26.dp))
