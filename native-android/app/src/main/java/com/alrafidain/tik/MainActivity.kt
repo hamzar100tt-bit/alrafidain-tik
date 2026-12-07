@@ -1428,6 +1428,148 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
         dismissButton = { TextButton(onClick = { inviteOpen = false }) { Text("إغلاق") } })
 }
 
+
+@Composable
+private fun LiveGiftCelebrationOverlay(gift: LiveGiftEvent) {
+    LaunchedEffect(gift.id) { playLiveGiftSound(gift.giftKey, gift.unitCost * gift.quantity) }
+    val transition = rememberInfiniteTransition(label = "live-gift")
+    val scale by transition.animateFloat(
+        initialValue = 0.78f, targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(620, easing = LinearEasing), RepeatMode.Reverse),
+        label = "gift-scale"
+    )
+    val rotation by transition.animateFloat(
+        initialValue = -5f, targetValue = 5f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "gift-rotation"
+    )
+    val isEpic = gift.unitCost * gift.quantity >= 1000
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(
+                listOf(Color(0xAA170A2D), Color(0x552A0D4A), Color(0xAA10051F))
+            )
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xEE3D174E), Color(0xEE17112E), Color(0xEE6D2347))
+                    )
+                )
+                .border(2.dp, Color(0xFFFFD36B), RoundedCornerShape(28.dp))
+                .padding(vertical = 24.dp, horizontal = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                if (isEpic) "✦ هدية أسطورية ✦" else "وصل دعم جديد",
+                color = Color(0xFFFFE7A6), fontWeight = FontWeight.Black, fontSize = 18.sp
+            )
+            Text(
+                gift.giftEmoji,
+                fontSize = if (isEpic) 100.sp else 76.sp,
+                modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation)
+            )
+            Text(gift.giftName, color = Color.White, fontWeight = FontWeight.Black, fontSize = 25.sp)
+            Text(
+                "${gift.senderName} أرسل ${gift.quantity} × ${gift.giftName}",
+                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                "إلى ${gift.receiverName}",
+                color = Color(0xFFFFD98B), fontWeight = FontWeight.SemiBold, fontSize = 13.sp
+            )
+            Text(
+                "💎 ${gift.unitCost.toLong() * gift.quantity} ماسة",
+                color = Color(0xFFFFE3A0), fontWeight = FontWeight.Black, fontSize = 17.sp
+            )
+        }
+    }
+}
+
+private fun playLiveGiftSound(giftKey: String, totalDiamonds: Int) {
+    val sampleRate = 22050
+    val durationMs = when {
+        totalDiamonds >= 7000 -> 1500
+        totalDiamonds >= 2000 -> 1200
+        totalDiamonds >= 500 -> 900
+        else -> 450
+    }
+    val count = sampleRate * durationMs / 1000
+    val random = java.util.Random()
+    val pcm = ShortArray(count) { index ->
+        val t = index.toDouble() / sampleRate
+        val p = index.toDouble() / count
+        val attack = (p / 0.05).coerceIn(0.0, 1.0)
+        val release = (1.0 - ((p - 0.72) / 0.28).coerceIn(0.0, 1.0))
+        val env = attack * release
+        val noise = random.nextDouble() * 2.0 - 1.0
+        val base = when (giftKey) {
+            "lion", "golden_lion", "tiger" -> 95.0
+            "dragon" -> 72.0
+            "sports_car", "rocket" -> 145.0
+            "eagle", "phoenix", "butterfly" -> 760.0
+            "castle", "galaxy" -> 520.0
+            else -> 610.0
+        }
+        val wave = when (giftKey) {
+            "lion", "golden_lion", "tiger" ->
+                kotlin.math.sin(2.0 * Math.PI * base * t) * 0.56 +
+                    kotlin.math.sin(2.0 * Math.PI * base * 1.7 * t) * 0.22 + noise * 0.16
+            "dragon" ->
+                kotlin.math.sin(2.0 * Math.PI * (base + 45.0 * kotlin.math.sin(2.0 * Math.PI * 3.0 * t)) * t) * 0.55 +
+                    kotlin.math.sin(2.0 * Math.PI * 30.0 * t) * 0.2 + noise * 0.2
+            "sports_car", "rocket" ->
+                kotlin.math.sin(2.0 * Math.PI * (base + 800.0 * p) * t) * 0.55 + noise * 0.2
+            "eagle", "phoenix", "butterfly" ->
+                kotlin.math.sin(2.0 * Math.PI * (base + 280.0 * kotlin.math.sin(2.0 * Math.PI * 4.0 * t)) * t) * 0.65
+            "castle", "galaxy" ->
+                kotlin.math.sin(2.0 * Math.PI * base * t) * 0.4 +
+                    kotlin.math.sin(2.0 * Math.PI * base * 1.25 * t) * 0.3 +
+                    kotlin.math.sin(2.0 * Math.PI * base * 1.5 * t) * 0.2
+            else ->
+                kotlin.math.sin(2.0 * Math.PI * base * t) * 0.55 +
+                    kotlin.math.sin(2.0 * Math.PI * base * 1.5 * t) * 0.2
+        }
+        (wave * env * 0.22 * Short.MAX_VALUE).toInt()
+            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+    }
+    Thread {
+        var track: android.media.AudioTrack? = null
+        try {
+            track = android.media.AudioTrack.Builder()
+                .setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_GAME)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .setAudioFormat(
+                    android.media.AudioFormat.Builder()
+                        .setSampleRate(sampleRate)
+                        .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(pcm.size * 2)
+                .build()
+            track.write(pcm, 0, pcm.size, android.media.AudioTrack.WRITE_BLOCKING)
+            track.play()
+            Thread.sleep(durationMs.toLong() + 80)
+        } catch (_: Exception) {
+        } finally {
+            runCatching { track?.stop() }
+            track?.release()
+        }
+    }.apply { isDaemon = true }.start()
+}
+
 @Composable
 private fun VideoLiveRoomScreen(
     repository: SupabaseRepository,
@@ -1612,7 +1754,7 @@ private fun VideoLiveRoomScreen(
                     }
                     events.forEach { event ->
                         if (event.id.isNotBlank() && event.id !in seenGiftIds) {
-                            seenGiftIds = (seenGiftIds + event.id).takeLastSet(160)
+                            seenGiftIds = (seenGiftIds + event.id).toList().takeLast(160).toSet()
                             if (liveGiftFlash == null) liveGiftFlash = event
                             else liveGiftQueue = (liveGiftQueue + event).takeLast(20)
                         }
@@ -1857,7 +1999,7 @@ private fun VideoLiveRoomScreen(
                 val total = (selected?.coinCost ?: 0).toLong() * selectedGiftQuantity
                 Button(
                     enabled = !giftSending && !giftCatalogLoading && giftReceiverId != null &&
-                        selected != null && total in 1..giftWalletBalance,
+                        selected != null && total > 0L && total <= giftWalletBalance,
                     onClick = { sendLiveGiftFromDialog() }
                 ) { Text(if (giftSending) "جارٍ الإرسال..." else "إرسال الهدية") }
             },
@@ -2293,6 +2435,7 @@ private fun VideoLiveRoomScreen(
                 ) { Icon(Icons.Default.Send, "إرسال التعليق", tint = Color.White) }
             }
         }
+        liveGiftFlash?.let { LiveGiftCelebrationOverlay(it) }
         if (!connected) {
             if (connectionError != null) {
                 Column(
