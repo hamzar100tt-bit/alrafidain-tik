@@ -3969,14 +3969,10 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
             )
 
             val supportPoints = profile?.optLong("support_points", 0L)?.coerceAtLeast(0L) ?: 0L
-            val rawAccountLevel = profile?.optInt("account_level", 1) ?: 1
-            if (!isDesignatedAgentAccount) {
-                SupportLevelCard(
-                    supportPoints = supportPoints,
-                    databaseLevel = rawAccountLevel,
-                    onClick = { supportLevelsOpen = true }
-                )
-            }
+            SupportLevelCard(
+                supportPoints = supportPoints,
+                onClick = { supportLevelsOpen = true }
+            )
 
             if (supportLevelsOpen) {
                 SupportLevelsDialog(
@@ -4311,7 +4307,6 @@ private fun formatSupportDiamonds(value: Long): String =
 @Composable
 private fun SupportLevelCard(
     supportPoints: Long,
-    databaseLevel: Int,
     onClick: () -> Unit
 ) {
     val level = supportLevelFor(supportPoints)
