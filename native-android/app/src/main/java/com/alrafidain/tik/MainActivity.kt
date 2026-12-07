@@ -1314,7 +1314,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                             onClick = {
                                 giftCategory = category
                                 val first = giftCatalog.firstOrNull { matchesGiftCategory(it, category) }
-                                if (first != null && visibleGiftCatalog.none { it.key == selectedGiftKey }) {
+                                if (first != null) {
                                     selectedGiftKey = first.key
                                     giftQuantity = 1
                                 }
@@ -3380,7 +3380,6 @@ private fun playLiveGiftSound(giftKey: String, diamondCost: Int) {
 
 @Composable
 private fun GiftCelebrationOverlay(gift: LiveGiftFlash, receiverName: String) {
-    val context = LocalContext.current
     LaunchedEffect(gift.id) { playLiveGiftSound(gift.giftKey, gift.diamondCost) }
     val major = gift.diamondCost >= 1000
     val transition = rememberInfiniteTransition(label = "live-gift-pulse")
