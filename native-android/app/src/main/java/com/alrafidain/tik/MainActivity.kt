@@ -3805,6 +3805,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var peopleLoading by remember { mutableStateOf(false) }
     var selectedPerson by remember { mutableStateOf<String?>(null) }
     var rechargeOpen by remember { mutableStateOf(false) }
+    var supportLevelsOpen by remember { mutableStateOf(false) }
     var selectedProfilePost by remember { mutableStateOf<TikVideo?>(null) }
 
     fun load() {
@@ -3966,6 +3967,23 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 color = if (bio.isBlank()) Color(0xFF888888) else Color(0xFF222222),
                 textAlign = TextAlign.Start
             )
+
+            val supportPoints = profile?.optLong("support_points", 0L)?.coerceAtLeast(0L) ?: 0L
+            val rawAccountLevel = profile?.optInt("account_level", 1) ?: 1
+            if (!isDesignatedAgentAccount) {
+                SupportLevelCard(
+                    supportPoints = supportPoints,
+                    databaseLevel = rawAccountLevel,
+                    onClick = { supportLevelsOpen = true }
+                )
+            }
+
+            if (supportLevelsOpen) {
+                SupportLevelsDialog(
+                    supportPoints = supportPoints,
+                    onDismiss = { supportLevelsOpen = false }
+                )
+            }
 
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
@@ -4266,6 +4284,153 @@ private fun VideoPostThumbnail(
 }
 
 @Composable
+private const val SUPPORT_LEVEL_40_TARGET = 1_000_000L
+
+private fun supportLevelStart(level: Int): Long {
+    val safeLevel = level.coerceIn(1, 40)
+    if (safeLevel == 1) return 0L
+    return (((safeLevel - 1).toLong() * SUPPORT_LEVEL_40_TARGET) + 38L) / 39L
+}
+
+private fun supportLevelFor(points: Long): Int {
+    val safePoints = points.coerceAtLeast(0L).coerceAtMost(SUPPORT_LEVEL_40_TARGET)
+    return (1L + (safePoints * 39L / SUPPORT_LEVEL_40_TARGET)).toInt().coerceIn(1, 40)
+}
+
+private fun supportLevelTitle(level: Int): String = when (level) {
+    in 1..10 -> "الداعم الصاعد"
+    in 11..20 -> "الداعم الفضي"
+    in 21..30 -> "الداعم الذهبي"
+    in 31..39 -> "الداعم الماسي"
+    else -> "أسطورة الدعم"
+}
+
+private fun formatSupportDiamonds(value: Long): String =
+    java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(value.coerceAtLeast(0L))
+
+@Composable
+private fun SupportLevelCard(
+    supportPoints: Long,
+    databaseLevel: Int,
+    onClick: () -> Unit
+) {
+    val level = supportLevelFor(supportPoints)
+    val currentStart = supportLevelStart(level)
+    val nextStart = if (level < 40) supportLevelStart(level + 1) else SUPPORT_LEVEL_40_TARGET
+    val progress = if (level >= 40) 1f else {
+        ((supportPoints - currentStart).toFloat() /
+            (nextStart - currentStart).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+    }
+    val remaining = (nextStart - supportPoints).coerceAtLeast(0L)
+    val tierBrush = when (level) {
+        in 1..10 -> Brush.horizontalGradient(listOf(Color(0xFF323C55), Color(0xFF59657C)))
+        in 11..20 -> Brush.horizontalGradient(listOf(Color(0xFF566276), Color(0xFF929EAF)))
+        in 21..30 -> Brush.horizontalGradient(listOf(Color(0xFF94601F), Color(0xFFE1AD43)))
+        in 31..39 -> Brush.horizontalGradient(listOf(Color(0xFF3C287A), Color(0xFF8C65E8)))
+        else -> Brush.horizontalGradient(listOf(Color(0xFF7A4A08), Color(0xFFFFD66B)))
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(17.dp))
+            .background(tierBrush)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 15.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("مستوى الدعم", color = Color.White.copy(alpha = .82f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(supportLevelTitle(level), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
+            }
+            Box(
+                Modifier.clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = .17f))
+                    .border(1.dp, Color.White.copy(alpha = .35f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+            ) {
+                Text("LV. $level", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("💎 ${formatSupportDiamonds(supportPoints)} دعم", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(if (level >= 40) "أعلى مستوى" else "المستوى ${level + 1}", color = Color.White.copy(alpha = .9f), fontSize = 11.sp)
+        }
+        Box(
+            Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = .22f))
+        ) {
+            Box(
+                Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape)
+                    .background(Color.White)
+            )
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (level >= 40) "وصلت إلى لفل 40 — مليون ماسة دعم" else "باقي ${formatSupportDiamonds(remaining)} ماسة للفل ${level + 1}",
+                color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold
+            )
+            Text("كل المستويات  ›", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun SupportLevelsDialog(
+    supportPoints: Long,
+    onDismiss: () -> Unit
+) {
+    val currentLevel = supportLevelFor(supportPoints)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("مستويات الدعم", fontWeight = FontWeight.Black)
+                Text("كل مليون ماسة دعم توصلك إلى لفل 40", fontSize = 12.sp, color = Muted)
+            }
+        },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                (1..40).forEach { level ->
+                    val threshold = supportLevelStart(level)
+                    val reached = currentLevel >= level
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (level == currentLevel) Color(0xFFFFF2D8) else Color(0xFFF5F5F7))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "LV. $level",
+                            color = if (level == currentLevel) Color(0xFF9A6200) else Ink,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 13.sp,
+                            modifier = Modifier.width(58.dp)
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(supportLevelTitle(level), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text(
+                                if (level == 1) "بداية الحساب" else "${formatSupportDiamonds(threshold)} ماسة دعم",
+                                color = Muted,
+                                fontSize = 10.sp
+                            )
+                        }
+                        Text(
+                            if (reached) "✓" else "🔒",
+                            color = if (reached) Color(0xFF15935B) else Muted,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("تم") } }
+    )
+}
+
 private fun ProfileStat(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, fontSize = if (value.length > 7) 14.sp else if (value.length > 5) 16.sp else 20.sp,
