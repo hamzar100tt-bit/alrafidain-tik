@@ -14,8 +14,8 @@ function categoryFor(gift) {
   const key = String(gift.gift_key || "");
   const cost = Number(gift.coin_cost || 0);
   if (["giraffe", "horse", "lion", "tiger", "eagle"].includes(key)) return "animals";
-  if (["dragon", "galaxy", "phoenix", "golden_lion", "rocket", "castle"].includes(key) || cost >= 5000) return "legendary";
-  if (["crown", "sports_car", "golden_lion"].includes(key) || cost >= 1000) return "royal";
+  if (["crown", "sports_car", "golden_lion"].includes(key)) return "royal";
+  if (["dragon", "galaxy", "phoenix", "rocket", "castle"].includes(key) || cost >= 10000) return "legendary";
   return "popular";
 }
 
@@ -26,7 +26,7 @@ function mergeEvents(previous, incoming) {
   });
   return [...map.values()]
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-    .slice(0, 100);
+    .slice(0, 1000);
 }
 
 export function useLiveGifts(roomKey, user, enabled) {
@@ -167,7 +167,7 @@ export function useLiveGifts(roomKey, user, enabled) {
         .select("id,room_id,sender_id,receiver_id,gift_key,quantity,created_at")
         .eq("room_id", room.id)
         .order("created_at", { ascending: false })
-        .limit(100);
+        .limit(1000);
       if (cancelled) return;
       if (historyError) throw historyError;
       if (history?.length) {
