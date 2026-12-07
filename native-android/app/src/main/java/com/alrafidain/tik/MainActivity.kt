@@ -2993,6 +2993,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var peopleLoading by remember { mutableStateOf(false) }
     var selectedPerson by remember { mutableStateOf<String?>(null) }
     var rechargeOpen by remember { mutableStateOf(false) }
+    var selectedProfilePost by remember { mutableStateOf<TikVideo?>(null) }
 
     fun load() {
         scope.launch {
@@ -3265,7 +3266,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 ) {
                     items(stats!!.posts.size, key = { index -> stats!!.posts[index].id }) { index ->
                         val post = stats!!.posts[index]
-                        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).background(Color(0xFF211B24))) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).background(Color(0xFF211B24)).clickable { selectedProfilePost = post }) {
                             if (post.mediaType == "image") {
                                 AsyncImage(model = post.videoUrl, contentDescription = post.caption,
                                     contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -3366,6 +3367,23 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
             PublicCommentProfileScreen(repository, personId, onBack = { selectedPerson = null })
         }
     }
+    selectedProfilePost?.let { post ->
+        androidx.compose.ui.window.Dialog(onDismissRequest = { selectedProfilePost = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                if (post.mediaType == "image") {
+                    AsyncImage(model = post.videoUrl, contentDescription = post.caption,
+                        contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                } else {
+                    NativeVideoPlayer(url = post.videoUrl, active = true, replaySignal = 0, muted = false)
+                }
+                IconButton(onClick = { selectedProfilePost = null }, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+                    Icon(Icons.Default.Close, "إغلاق", tint = Color.White)
+                }
+                Text(post.caption, color = Color.White, modifier = Modifier.align(Alignment.BottomCenter).padding(18.dp))
+            }
+        }
+    }
 }
 
 @Composable
@@ -3439,7 +3457,7 @@ private fun ProfileEditScreen(repository: SupabaseRepository, onBack: () -> Unit
         }
     }
 
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
                 saving = true
@@ -3477,13 +3495,14 @@ private fun ProfileEditScreen(repository: SupabaseRepository, onBack: () -> Unit
                     AsyncImage(
                         model = avatarUrl,
                         contentDescription = "الصورة الشخصية",
-                        modifier = Modifier.size(112.dp).background(Color.White, RoundedCornerShape(100.dp))
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(112.dp).clip(CircleShape).background(Color.White)
                     )
                 } else {
                     Icon(Icons.Default.AccountCircle, null, tint = Brand, modifier = Modifier.size(112.dp))
                 }
                 IconButton(
-                    onClick = { imagePicker.launch("image/*") },
+                    onClick = { imagePicker.launch(arrayOf("image/*")) },
                     modifier = Modifier.size(36.dp).background(Color.White, RoundedCornerShape(50))
                 ) {
                     Icon(Icons.Default.CameraAlt, contentDescription = "تغيير الصورة", tint = Brand)
