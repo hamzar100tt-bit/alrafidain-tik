@@ -413,6 +413,54 @@ private fun GiftCelebrationOverlay(event: LiveGiftEvent, modifier: Modifier = Mo
     }
 }
 
+private fun playLiveGiftSound(giftKey: String, totalCost: Int) {
+    runCatching {
+        val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 72)
+        val duration = if (totalCost >= 1000) 340 else 150
+        val type = if (totalCost >= 1000 || giftKey in setOf("lion", "dragon", "golden_lion")) android.media.ToneGenerator.TONE_PROP_BEEP2 else android.media.ToneGenerator.TONE_PROP_ACK
+        tone.startTone(type, duration)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tone.release() }, duration.toLong() + 40L)
+    }
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val savedCrash = java.io.File(filesDir, "last_crash.txt")
+        val pendingCameraReport = CameraCrashDiagnostics.pendingReport(this)
+        if (savedCrash.exists() || pendingCameraReport != null) {
+            val report = if (savedCrash.exists()) savedCrash.readText() else pendingCameraReport.orEmpty()
+            setContent {
+                CrashReportScreen(report) {
+                    CameraCrashDiagnostics.clear(this@MainActivity)
+                    recreate()
+                }
+            }
+            return
+        }
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.BLACK
+        applyImmersiveNavigation()
+        setContent { NativeTheme { AlrafidainApp() } }
+    }
+
+    private fun applyImmersiveNavigation() {
+        window.decorView.systemUiVisibility =
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+            android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyImmersiveNavigation()
+    }
+}
+
+
 @Composable
 private fun NativeTheme(content: @Composable () -> Unit) {
     MaterialTheme(
