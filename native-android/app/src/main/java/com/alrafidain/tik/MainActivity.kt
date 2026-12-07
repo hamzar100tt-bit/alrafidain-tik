@@ -203,36 +203,98 @@ private fun GiftCelebrationOverlay(event: LiveGiftEvent, modifier: Modifier = Mo
     LaunchedEffect(event.id) { playLiveGiftSound(event.giftKey, event.totalCost) }
     val pulse = rememberInfiniteTransition()
     val scale by pulse.animateFloat(
-        initialValue = 0.985f,
-        targetValue = 1.025f,
-        animationSpec = infiniteRepeatable(tween(650), repeatMode = RepeatMode.Reverse)
+        initialValue = 0.90f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(720), repeatMode = RepeatMode.Reverse)
     )
-    Row(
-        modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF21113F), Color(0xFF693A83), Color(0xFF25144A))))
-            .border(1.5.dp, Color(0xFFFFD477), RoundedCornerShape(22.dp))
-            .padding(horizontal = 13.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFFEEE3FF)),
-            contentAlignment = Alignment.Center) {
-            if (!event.senderAvatarUrl.isNullOrBlank()) {
-                AsyncImage(model = event.senderAvatarUrl, contentDescription = event.senderName,
-                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            } else Text("👤", fontSize = 25.sp)
+    val rotation by pulse.animateFloat(
+        initialValue = -3.5f,
+        targetValue = 3.5f,
+        animationSpec = infiniteRepeatable(tween(1400), repeatMode = RepeatMode.Reverse)
+    )
+    val isEpicGift = event.totalCost >= 1000 || event.giftKey in setOf("lion", "golden_lion", "dragon", "phoenix", "sports_car", "galaxy", "castle")
+
+    if (isEpicGift) {
+        Box(
+            modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(30.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF100B20), Color(0xFF38204F), Color(0xFF171026))
+                    )
+                )
+                .border(2.dp, Color(0xFFFFD778), RoundedCornerShape(30.dp))
+                .padding(horizontal = 18.dp, vertical = 19.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text("✦  دعم أسطوري  ✦", color = Color(0xFFFFE5A1), fontWeight = FontWeight.Black, fontSize = 17.sp)
+                Text(event.senderName, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, maxLines = 1)
+                Box(
+                    Modifier.fillMaxWidth().height(238.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        Modifier.size(220.dp).drawBehind {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    listOf(Color(0xFFFFD65C).copy(alpha = 0.48f), Color(0xFF9B48FF).copy(alpha = 0.12f), Color.Transparent)
+                                ),
+                                radius = size.minDimension * 0.50f
+                            )
+                            drawCircle(
+                                color = Color(0xFFFFD66F).copy(alpha = 0.65f),
+                                radius = size.minDimension * 0.43f,
+                                style = Stroke(width = 2.dp.toPx())
+                            )
+                        }
+                    )
+                    LiveGiftArtwork(
+                        event.giftKey,
+                        event.emoji,
+                        size = 214,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            rotationZ = rotation
+                        }
+                    )
+                }
+                Text(event.giftName, color = Color.White, fontWeight = FontWeight.Black, fontSize = 25.sp, maxLines = 1)
+                Text("أهدى إلى ${event.receiverName}", color = Color(0xFFEADCFB), fontSize = 14.sp, maxLines = 1)
+                Text(
+                    "×${event.quantity}   •   ${event.totalCost} ماسة",
+                    color = Color(0xFFFFD778), fontSize = 14.sp, fontWeight = FontWeight.Bold
+                )
+            }
         }
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("✨ وصل دعم جديد ✨", color = Color(0xFFFFE29C), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
-            Text(event.senderName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
-            Text("أهدى ${event.giftName} إلى ${event.receiverName}", color = Color.White, fontSize = 11.sp, maxLines = 1)
-            Text("العدد ×${event.quantity}   •   ${event.totalCost} ماسة",
-                color = Color(0xFFFFDDA0), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+    } else {
+        Row(
+            modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Brush.horizontalGradient(listOf(Color(0xFF21113F), Color(0xFF693A83), Color(0xFF25144A))))
+                .border(1.5.dp, Color(0xFFFFD477), RoundedCornerShape(22.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFFEEE3FF)), contentAlignment = Alignment.Center) {
+                if (!event.senderAvatarUrl.isNullOrBlank()) {
+                    AsyncImage(model = event.senderAvatarUrl, contentDescription = event.senderName,
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else Text("👤", fontSize = 23.sp)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("وصل دعم جديد", color = Color(0xFFFFE29C), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                Text(event.senderName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                Text("أهدى ${event.giftName} إلى ${event.receiverName}", color = Color.White, fontSize = 10.sp, maxLines = 1)
+                Text("×${event.quantity}  •  ${event.totalCost} ماسة", color = Color(0xFFFFDDA0), fontSize = 10.sp)
+            }
+            LiveGiftArtwork(event.giftKey, event.emoji, size = 56)
         }
-        LiveGiftArtwork(
-            event.giftKey, event.emoji, size = if (event.totalCost >= 1000) 104 else 82,
-            modifier = Modifier.graphicsLayer(rotationZ = if (event.totalCost >= 1000) scale * 3f else 0f)
-        )
     }
 }
 
@@ -1019,7 +1081,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                         val freshEvents = events.filter { it.id.isNotBlank() && seenGiftIds.add(it.id) }
                         freshEvents.forEach { event ->
                             giftCelebration = event
-                            delay(2800)
+                            delay(if (event.totalCost >= 1000) 6200 else 2800)
                             if (giftCelebration?.id == event.id) giftCelebration = null
                         }
                     }
