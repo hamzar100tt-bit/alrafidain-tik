@@ -283,7 +283,7 @@ export function LiveGiftStage({ gift }) {
     giraffe: "🦒", horse: "🐎", tiger: "🐅", crown: "👑",
     sports_car: "🏎️", castle: "🏰", rocket: "🚀", phoenix: "🦅",
     galaxy: "🌌"
-  }[gift.gift_code] || gift.gift_emoji || "🎁";
+  }[gift.gift_key] || gift.gift_emoji || "🎁";
   return (
     <div className={`live-gift-stage ${major ? "is-major" : "is-small"}`} aria-live="polite" aria-atomic="true">
       <div className="live-gift-burst" key={gift.id}>
@@ -291,8 +291,8 @@ export function LiveGiftStage({ gift }) {
         <div className="live-gift-orbit orbit-one"/>
         <div className="live-gift-orbit orbit-two"/>
         <div className="live-gift-art-wrap">
-          {gift.gift_code === "rose" || gift.gift_code === "lion" || gift.gift_code === "golden_lion"
-            ? <img className="live-gift-art-image" src={gift.gift_code === "rose" ? "/gifts/rose.webp" : "/gifts/lion.webp"} alt={gift.gift_name}/>
+          {gift.gift_key === "rose" || gift.gift_key === "lion" || gift.gift_key === "golden_lion"
+            ? <img className="live-gift-art-image" src={gift.gift_key === "rose" ? "/gifts/rose.webp" : "/gifts/lion.webp"} alt={gift.gift_name}/>
             : <span className="live-gift-art" role="img" aria-label={gift.gift_name}>{art}</span>}
           <span className="live-gift-art-spark spark-a">✦</span>
           <span className="live-gift-art-spark spark-b">✧</span>
