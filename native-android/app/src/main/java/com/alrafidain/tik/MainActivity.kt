@@ -3065,28 +3065,39 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                         ProfileStat(stats?.likes ?: 0, "تسجيلات الإعجاب")
                     }
                 }
-                if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
-                    AsyncImage(
-                        model = avatar,
-                        contentDescription = "الصورة الشخصية - اضغط للتغيير",
-                        contentScale = ContentScale.Crop,
-                        onError = { avatarLoadFailed = true },
-                        modifier = Modifier.size(82.dp).clip(CircleShape)
-                            .background(Color(0xFF211B24)).then(
-                                if (isDesignatedAgentAccount) Modifier.border(
-                                    3.dp,
-                                    Brush.sweepGradient(listOf(Color(0xFFFFD700), Color(0xFFFF4FD8), Color(0xFF6A5CFF), Color(0xFFFFD700))),
-                                    CircleShape
-                                ) else Modifier
-                            ).clickable { onEdit() }
-                    )
-                } else {
-                    Box(
-                        Modifier.size(82.dp).clip(CircleShape).background(Color(0xFF211B24))
-                            .clickable { onEdit() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.AddAPhoto, "أضف صورة شخصية", tint = Brand, modifier = Modifier.size(42.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
+                        AsyncImage(
+                            model = avatar,
+                            contentDescription = "الصورة الشخصية - اضغط للتغيير",
+                            contentScale = ContentScale.Crop,
+                            onError = { avatarLoadFailed = true },
+                            modifier = Modifier.size(82.dp).clip(CircleShape)
+                                .background(Color(0xFF211B24)).then(
+                                    if (isDesignatedAgentAccount) Modifier.border(
+                                        3.dp,
+                                        Brush.sweepGradient(listOf(Color(0xFFFFD700), Color(0xFFFF4FD8), Color(0xFF6A5CFF), Color(0xFFFFD700))),
+                                        CircleShape
+                                    ) else Modifier
+                                ).clickable { onEdit() }
+                        )
+                    } else {
+                        Box(
+                            Modifier.size(82.dp).clip(CircleShape).background(Color(0xFF211B24))
+                                .clickable { onEdit() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.AddAPhoto, "أضف صورة شخصية", tint = Brand, modifier = Modifier.size(42.dp))
+                        }
+                    }
+                    if (isDesignatedAgentAccount) {
+                        Box(
+                            Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50))
+                                .background(Brush.horizontalGradient(listOf(Color(0xFFFFD700), Color(0xFFFF4FD8), Color(0xFF6A5CFF))))
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                        ) {
+                            Text("LV.100", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        }
                     }
                 }
             }
