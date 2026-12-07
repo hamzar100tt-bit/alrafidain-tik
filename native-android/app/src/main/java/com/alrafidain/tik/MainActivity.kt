@@ -4279,7 +4279,6 @@ private fun VideoPostThumbnail(
     }
 }
 
-@Composable
 private const val SUPPORT_LEVEL_40_TARGET = 1_000_000L
 
 private fun supportLevelStart(level: Int): Long {
@@ -4426,6 +4425,7 @@ private fun SupportLevelsDialog(
     )
 }
 
+@Composable
 private fun ProfileStat(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, fontSize = if (value.length > 7) 14.sp else if (value.length > 5) 16.sp else 20.sp,
