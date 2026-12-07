@@ -225,6 +225,7 @@ export function useLiveGifts(roomKey, user, enabled) {
         sender_name: profile?.display_name || profile?.username || user.user_metadata?.display_name || "مستخدم الرافدين",
         sender_avatar: profile?.avatar_url || "",
         gift_name: gift.display_name,
+        gift_key: gift.gift_key,
         gift_emoji: gift.emoji,
         quantity: safeQuantity,
         diamond_cost: Number(gift.coin_cost || 0) * safeQuantity
@@ -290,7 +291,9 @@ export function LiveGiftStage({ gift }) {
         <div className="live-gift-orbit orbit-one"/>
         <div className="live-gift-orbit orbit-two"/>
         <div className="live-gift-art-wrap">
-          <span className="live-gift-art" role="img" aria-label={gift.gift_name}>{art}</span>
+          {gift.gift_code === "rose" || gift.gift_code === "lion" || gift.gift_code === "golden_lion"
+            ? <img className="live-gift-art-image" src={gift.gift_code === "rose" ? "/gifts/rose.webp" : "/gifts/lion.webp"} alt={gift.gift_name}/>
+            : <span className="live-gift-art" role="img" aria-label={gift.gift_name}>{art}</span>}
           <span className="live-gift-art-spark spark-a">✦</span>
           <span className="live-gift-art-spark spark-b">✧</span>
           <span className="live-gift-art-spark spark-c">✦</span>
