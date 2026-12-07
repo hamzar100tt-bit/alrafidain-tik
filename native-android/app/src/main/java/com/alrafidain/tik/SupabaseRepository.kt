@@ -34,6 +34,26 @@ data class LiveGiftEvent(
     val createdAt: String
 )
 
+data class LiveGiftSupporter(
+    val userId: String,
+    val displayName: String,
+    val avatarUrl: String?,
+    val diamonds: Long,
+    val giftCount: Long
+)
+
+data class LiveGiftRoomStats(
+    val totalDiamonds: Long = 0L,
+    val giftCount: Long = 0L,
+    val giftUnits: Long = 0L,
+    val supporterCount: Long = 0L,
+    val mySentDiamonds: Long = 0L,
+    val myReceivedDiamonds: Long = 0L,
+    val mySentGiftCount: Long = 0L,
+    val myReceivedGiftCount: Long = 0L,
+    val topSupporters: List<LiveGiftSupporter> = emptyList()
+)
+
 data class LiveKitCredentials(val serverUrl: String, val participantToken: String, val room: String, val role: String)
 
 data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null)
@@ -232,6 +252,43 @@ class SupabaseRepository(private val context: Context) {
                     row.optString("created_at")
                 )
             }
+        }
+    }
+
+    fun loadLiveGiftRoomStats(roomKey: String): LiveGiftRoomStats {
+        val payload = JSONObject().put("p_room_key", roomKey)
+        val request = authedRequest("$base/rest/v1/rpc/get_live_gift_room_stats")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IOException("تعذر تحميل إحصائيات دعم البث (${response.code}): $body")
+            }
+            val json = JSONObject(body)
+            val supporterRows = json.optJSONArray("top_supporters") ?: JSONArray()
+            val supporters = (0 until supporterRows.length()).map { index ->
+                val row = supporterRows.getJSONObject(index)
+                LiveGiftSupporter(
+                    userId = row.optString("user_id"),
+                    displayName = row.optString("display_name").ifBlank { "مستخدم" },
+                    avatarUrl = row.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" },
+                    diamonds = row.optLong("diamonds", 0L).coerceAtLeast(0L),
+                    giftCount = row.optLong("gift_count", 0L).coerceAtLeast(0L)
+                )
+            }
+            return LiveGiftRoomStats(
+                totalDiamonds = json.optLong("total_diamonds", 0L).coerceAtLeast(0L),
+                giftCount = json.optLong("gift_count", 0L).coerceAtLeast(0L),
+                giftUnits = json.optLong("gift_units", 0L).coerceAtLeast(0L),
+                supporterCount = json.optLong("supporter_count", 0L).coerceAtLeast(0L),
+                mySentDiamonds = json.optLong("my_sent_diamonds", 0L).coerceAtLeast(0L),
+                myReceivedDiamonds = json.optLong("my_received_diamonds", 0L).coerceAtLeast(0L),
+                mySentGiftCount = json.optLong("my_sent_gift_count", 0L).coerceAtLeast(0L),
+                myReceivedGiftCount = json.optLong("my_received_gift_count", 0L).coerceAtLeast(0L),
+                topSupporters = supporters
+            )
         }
     }
 
