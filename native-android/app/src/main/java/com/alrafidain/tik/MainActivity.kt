@@ -1006,7 +1006,8 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                                 modifier = Modifier.padding(start = 4.dp).size(16.dp))
                         }
                     }
-                    Text("ID: ${host?.ownerId?.take(12) ?: "—"}", color = Color.White.copy(alpha = .8f), fontSize = 9.sp, maxLines = 1)
+                    val hostPublicId = (seatProfiles + viewerProfiles).firstOrNull { it.id == host?.ownerId }?.publicId
+                    Text("ID: ${hostPublicId?.takeIf { it > 0L } ?: "—"}", color = Color.White.copy(alpha = .8f), fontSize = 9.sp, maxLines = 1)
                     Text(if (connected) "● بث مباشر" else status, color = Color.White.copy(alpha = .9f), fontSize = 9.sp)
                 }
                 Spacer(Modifier.width(7.dp))
@@ -1962,6 +1963,7 @@ private fun VideoLiveRoomScreen(
     var broadcastOwnerName by remember(roomName) { mutableStateOf(if (isHost) "حسابك" else "صاحب البث") }
     var broadcastOwnerAvatar by remember(roomName) { mutableStateOf<String?>(null) }
     var broadcastOwnerCreatorLevel by remember(roomName) { mutableIntStateOf(1) }
+    var broadcastOwnerPublicId by remember(roomName) { mutableStateOf("—") }
     var broadcastOwnerId by remember(roomName) { mutableStateOf<String?>(repository.currentUserId().takeIf { isHost }) }
     var selectedBroadcastProfileId by remember(roomName) { mutableStateOf<String?>(null) }
     var showReportDialog by remember(roomName) { mutableStateOf(false) }
@@ -2117,6 +2119,7 @@ private fun VideoLiveRoomScreen(
                 broadcastOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "مستخدم" } }
                 broadcastOwnerAvatar = profile.avatarUrl
                 broadcastOwnerCreatorLevel = profile.creatorLevel
+                broadcastOwnerPublicId = profile.publicId.takeIf { it > 0L }?.toString() ?: "—"
                 giftReceiverId = profile.id
                 giftOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "صاحب البث" } }
             }
@@ -2374,6 +2377,7 @@ private fun VideoLiveRoomScreen(
                     Text(if (isHost) "أنت تبث الآن" else "بث مباشر", color = Color(0xFFFFB6C4), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                     Text("  •  ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}", color = Color.White.copy(alpha = .88f), fontSize = 10.sp)
                 }
+                Text("ID: $broadcastOwnerPublicId", color = Color.White.copy(alpha = .78f), fontSize = 9.sp)
             }
             if (!isHost && !giftReceiverId.isNullOrBlank() && giftReceiverId != repository.currentUserId()) {
                 Box(
@@ -2863,10 +2867,13 @@ private fun PublicCommentProfileScreen(repository: SupabaseRepository, userId: S
                 Text("@${profile?.username.orEmpty()}", color = Muted, fontSize = 14.sp,
                     modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 if (userId == DESIGNATED_OWNER_PROFILE_ID) {
-                    Text("LV.100  •  وكيل شحن", color = Color(0xFF8A5AE8), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    Text("وكيل شحن معتمد", color = Color(0xFF8A5AE8), fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
                 }
-                Text("ID: $userId", color = Color(0xFF9A9AA3), fontSize = 12.sp,
+                Text("الداعم LV.${profile?.accountLevel ?: 1}  •  المضيف LV.${profile?.creatorLevel ?: 1}",
+                    color = Color(0xFF6B5A8E), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
+                Text("ID: ${profile?.publicId?.takeIf { it > 0L } ?: "—"}", color = Color(0xFF9A9AA3), fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
                 Spacer(Modifier.height(20.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -3828,6 +3835,8 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var selectedPerson by remember { mutableStateOf<String?>(null) }
     var rechargeOpen by remember { mutableStateOf(false) }
     var supportLevelsOpen by remember { mutableStateOf(false) }
+    var adminWalletOpen by remember { mutableStateOf(false) }
+    var adminAccess by remember { mutableStateOf(false) }
     var selectedProfilePost by remember { mutableStateOf<TikVideo?>(null) }
 
     fun load() {
@@ -3836,10 +3845,12 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
             error = null
             try {
                 val result = withContext(Dispatchers.IO) {
-                    repository.loadProfile() to repository.loadMyProfileStats()
+                    Triple(repository.loadProfile(), repository.loadMyProfileStats(),
+                        runCatching { repository.isSuperAdmin() }.getOrDefault(false))
                 }
                 profile = result.first
                 stats = result.second
+                adminAccess = result.third
             } catch (e: Exception) {
                 error = e.message ?: "تعذر تحميل الملف الشخصي"
             } finally {
@@ -3867,6 +3878,11 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     val username = profile?.optString("username").orEmpty()
     val bio = profile?.optString("bio").orEmpty()
     val avatar = profile?.optString("avatar_url")?.takeIf { it.isNotBlank() }
+    val supportPoints = profile?.optLong("support_points", 0L)?.coerceAtLeast(0L) ?: 0L
+    val receivedSupportPoints = profile?.optLong("received_support_points", 0L)?.coerceAtLeast(0L) ?: 0L
+    val donorLevel = profile?.optInt("account_level", supportLevelFor(supportPoints))?.coerceIn(1, 40) ?: 1
+    val hostLevel = profile?.optInt("creator_level", supportLevelFor(receivedSupportPoints))?.coerceIn(1, 40) ?: 1
+    val publicAccountId = profile?.optLong("public_id", 0L)?.takeIf { it > 0L }?.toString() ?: "—"
     // Special profile styling is restricted to the owner's account only.
     val isDesignatedAgentAccount = repository.currentUserId() == DESIGNATED_OWNER_PROFILE_ID
     var avatarLoadFailed by remember(avatar) { mutableStateOf(false) }
@@ -3886,6 +3902,8 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                         Icon(Icons.Default.Menu, contentDescription = "القائمة", tint = Color(0xFF222222), modifier = Modifier.size(24.dp))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        if (adminAccess) DropdownMenuItem(text = { Text("إدارة الماسات") }, leadingIcon = { Icon(Icons.Default.Diamond, null) },
+                            onClick = { menuOpen = false; adminWalletOpen = true })
                         DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
                             onClick = { menuOpen = false; settingsOpen = true })
                         DropdownMenuItem(text = { Text("تبديل الحساب") }, leadingIcon = { Icon(Icons.Default.SwitchAccount, null) },
@@ -3918,6 +3936,8 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                         }
                     }
                     Text("@${username.ifBlank { "user" }}", fontSize = 14.sp, color = Muted)
+                    Text("ID: $publicAccountId", fontSize = 11.sp, color = Color(0xFF777780),
+                        modifier = Modifier.padding(top = 2.dp).clickable { onEdit() })
                     if (isDesignatedAgentAccount) {
                         Spacer(Modifier.height(5.dp))
                         Row(
@@ -3977,7 +3997,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                                 .background(Brush.horizontalGradient(listOf(Color(0xFFFFD700), Color(0xFFFF4FD8), Color(0xFF6A5CFF))))
                                 .padding(horizontal = 9.dp, vertical = 3.dp)
                         ) {
-                            Text("LV.100", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                            Text("LV. $donorLevel", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
                         }
                     }
                 }
@@ -3990,13 +4010,14 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 textAlign = TextAlign.Start
             )
 
-            val supportPoints = profile?.optLong("support_points", 0L)?.coerceAtLeast(0L) ?: 0L
             SupportLevelCard(
                 supportPoints = supportPoints,
+                accountLevel = donorLevel,
                 onClick = { supportLevelsOpen = true }
             )
             CreatorLevelCard(
-                receivedSupportPoints = profile?.optLong("received_support_points", 0L)?.coerceAtLeast(0L) ?: 0L
+                receivedSupportPoints = receivedSupportPoints,
+                creatorLevel = hostLevel
             )
 
             if (supportLevelsOpen) {
@@ -4128,6 +4149,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
             RechargePackagesScreen(onBack = { rechargeOpen = false })
         }
     }
+    if (adminWalletOpen && adminAccess) AdminWalletDialog(repository, onDismiss = { adminWalletOpen = false })
     if (settingsOpen) AlertDialog(
         onDismissRequest = { settingsOpen = false },
         title = { Text("الإعدادات والحساب") },
@@ -4331,9 +4353,10 @@ private fun formatSupportDiamonds(value: Long): String =
 @Composable
 private fun SupportLevelCard(
     supportPoints: Long,
+    accountLevel: Int,
     onClick: () -> Unit
 ) {
-    val level = supportLevelFor(supportPoints)
+    val level = accountLevel.coerceIn(1, 40)
     val currentStart = supportLevelStart(level)
     val nextStart = if (level < 40) supportLevelStart(level + 1) else SUPPORT_LEVEL_40_TARGET
     val progress = if (level >= 40) 1f else {
@@ -4349,54 +4372,37 @@ private fun SupportLevelCard(
         else -> Brush.horizontalGradient(listOf(Color(0xFF7A4A08), Color(0xFFFFD66B)))
     }
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
-            .clip(RoundedCornerShape(17.dp))
-            .background(tierBrush)
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(14.dp)).background(tierBrush)
             .clickable(onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("مستوى الدعم", color = Color.White.copy(alpha = .82f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Text(supportLevelTitle(level), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("الداعم الصاعد", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                Text("💎 ${formatSupportDiamonds(supportPoints)} دعم", color = Color.White.copy(alpha = .92f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
-            Box(
-                Modifier.clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = .17f))
-                    .border(1.dp, Color.White.copy(alpha = .35f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            ) {
-                Text("LV. $level", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            Box(Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = .18f))
+                .border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(9.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp)) {
+                Text("LV. $level", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
             }
+        }
+        Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color.Black.copy(alpha = .22f))) {
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color.White))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("💎 ${formatSupportDiamonds(supportPoints)} دعم", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text(if (level >= 40) "أعلى مستوى" else "المستوى ${level + 1}", color = Color.White.copy(alpha = .9f), fontSize = 11.sp)
-        }
-        Box(
-            Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
-                .background(Color.Black.copy(alpha = .22f))
-        ) {
-            Box(
-                Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape)
-                    .background(Color.White)
-            )
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (level >= 40) "وصلت إلى لفل 40 — مليون ماسة دعم" else "باقي ${formatSupportDiamonds(remaining)} ماسة للفل ${level + 1}",
-                color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold
-            )
-            Text("كل المستويات  ›", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(if (level >= 40) "أعلى مستوى" else "باقي ${formatSupportDiamonds(remaining)} للفل ${level + 1}",
+                color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text("كل المستويات ›", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
-
 @Composable
-private fun CreatorLevelCard(receivedSupportPoints: Long) {
-    val level = supportLevelFor(receivedSupportPoints)
+private fun CreatorLevelCard(receivedSupportPoints: Long, creatorLevel: Int) {
+    val level = creatorLevel.coerceIn(1, 40)
     val currentStart = supportLevelStart(level)
     val nextStart = if (level < 40) supportLevelStart(level + 1) else SUPPORT_LEVEL_40_TARGET
     val progress = if (level >= 40) 1f else {
@@ -4404,42 +4410,29 @@ private fun CreatorLevelCard(receivedSupportPoints: Long) {
             (nextStart - currentStart).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
     }
     val remaining = (nextStart - receivedSupportPoints).coerceAtLeast(0L)
-    val title = when (level) {
-        in 1..10 -> "المضيف الصاعد"
-        in 11..20 -> "المضيف الفضي"
-        in 21..30 -> "المضيف الذهبي"
-        in 31..39 -> "المضيف الماسي"
-        else -> "أسطورة البث"
-    }
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
-            .clip(RoundedCornerShape(17.dp))
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(Brush.horizontalGradient(listOf(Color(0xFF17384B), Color(0xFF28788A))))
-            .padding(horizontal = 15.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("مستوى المضيف", color = Color.White.copy(alpha = .82f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("المضيف الصاعد", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                Text("💎 ${formatSupportDiamonds(receivedSupportPoints)} صافي المستلم", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
-            Box(
-                Modifier.clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = .17f))
-                    .border(1.dp, Color.White.copy(alpha = .35f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            ) {
-                Text("LV. $level", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            Box(Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = .17f))
+                .border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(9.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp)) {
+                Text("LV. $level", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
             }
         }
-        Text("💎 ${formatSupportDiamonds(receivedSupportPoints)} صافي الماسات المستلمة", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color.Black.copy(alpha = .22f))) {
+        Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color.Black.copy(alpha = .22f))) {
             Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color.White))
         }
-        Text(
-            if (level >= 40) "وصلت إلى لفل 40 كمضيف" else "باقي ${formatSupportDiamonds(remaining)} ماسة مستلمة للفل ${level + 1}",
-            color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold
-        )
+        Text(if (level >= 40) "أعلى مستوى كمضيف" else "باقي ${formatSupportDiamonds(remaining)} ماسة مستلمة للفل ${level + 1}",
+            color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -4512,12 +4505,129 @@ private fun ProfileStat(value: String, label: String, modifier: Modifier = Modif
 }
 
 @Composable
+private fun AdminWalletDialog(repository: SupabaseRepository, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var publicId by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var account by remember { mutableStateOf<SupabaseRepository.AdminWalletAccount?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    fun searchAccount() {
+        val id = publicId.toLongOrNull()
+        if (publicId.length != 8 || id == null) {
+            message = "اكتب ID صحيح من 8 أرقام"
+            return
+        }
+        scope.launch {
+            busy = true
+            message = null
+            try {
+                account = withContext(Dispatchers.IO) { repository.loadAdminWalletByPublicId(id) }
+                message = "تم العثور على الحساب"
+            } catch (e: Exception) {
+                account = null
+                message = e.message ?: "تعذر العثور على الحساب"
+            } finally { busy = false }
+        }
+    }
+
+    fun changeBalance(action: String) {
+        val target = account ?: return
+        val quantity = amount.toLongOrNull()
+        if (quantity == null || quantity !in 1L..1_000_000L) {
+            message = "أدخل كمية من 1 إلى 1,000,000 ماسة"
+            return
+        }
+        scope.launch {
+            busy = true
+            message = null
+            try {
+                val newBalance = withContext(Dispatchers.IO) {
+                    repository.adjustAdminWalletByPublicId(target.publicId, quantity, action, note)
+                }
+                account = target.copy(coinBalance = newBalance)
+                amount = ""
+                message = if (action == "add") "تم شحن الماسات بنجاح" else "تم سحب الماسات بنجاح"
+            } catch (e: Exception) {
+                message = e.message ?: "تعذر تعديل الرصيد"
+            } finally { busy = false }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("لوحة إدارة الماسات", fontWeight = FontWeight.Black) },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("ابحث عن الحساب بواسطة الـ ID العام", color = Muted, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = publicId,
+                    onValueChange = { publicId = it.filter(Char::isDigit).take(8); account = null },
+                    label = { Text("ID الحساب") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(onClick = { searchAccount() }, enabled = !busy && publicId.length == 8,
+                    modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Brand)) {
+                    Text("بحث عن الحساب")
+                }
+                account?.let { target ->
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFFF1F3F7)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(target.displayName.ifBlank { target.username }, color = Ink, fontWeight = FontWeight.Bold)
+                        Text("@${target.username}  •  ID: ${target.publicId}", color = Muted, fontSize = 11.sp)
+                        Text("الرصيد الحالي: ${formatSupportDiamonds(target.coinBalance)} 💎",
+                            color = Color(0xFF167A4B), fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedTextField(
+                        value = amount,
+                        onValueChange = { amount = it.filter(Char::isDigit).take(7) },
+                        label = { Text("كمية الماسات") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = note, onValueChange = { note = it.take(200) },
+                        label = { Text("ملاحظة (اختياري)") }, minLines = 1, maxLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { changeBalance("add") }, enabled = !busy && amount.isNotBlank(),
+                            modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18834B))) {
+                            Text("شحن +")
+                        }
+                        OutlinedButton(onClick = { changeBalance("remove") }, enabled = !busy && amount.isNotBlank(),
+                            modifier = Modifier.weight(1f)) {
+                            Text("سحب −", color = Color(0xFFB42318))
+                        }
+                    }
+                }
+                message?.let {
+                    Text(it, color = if (it.contains("تم")) Color(0xFF167A4B) else MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp)
+                }
+                if (busy) CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally), color = Brand)
+                Text("كل شحن أو سحب يُسجَّل في سجل الإدارة، والسحب لا يتجاوز رصيد الحساب.",
+                    color = Muted, fontSize = 10.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("إغلاق") } }
+    )
+}
+
+@Composable
 private fun ProfileEditScreen(repository: SupabaseRepository, onBack: () -> Unit, onSaved: () -> Unit, onSignOut: () -> Unit) {
     val scope = rememberCoroutineScope()
     var profile by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var displayName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
+    var publicId by remember { mutableStateOf("") }
     var avatarUrl by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
@@ -4532,6 +4642,7 @@ private fun ProfileEditScreen(repository: SupabaseRepository, onBack: () -> Unit
                 displayName = data.optString("display_name")
                 username = data.optString("username")
                 bio = data.optString("bio")
+                publicId = data.optLong("public_id", 0L).takeIf { it > 0L }?.toString().orEmpty()
                 avatarUrl = data.optString("avatar_url").takeIf { it.isNotBlank() }
                 message = null
             } catch (e: Exception) {
@@ -4604,6 +4715,14 @@ private fun ProfileEditScreen(repository: SupabaseRepository, onBack: () -> Unit
                 singleLine = true, modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
+                value = publicId,
+                onValueChange = { publicId = it.filter(Char::isDigit).take(8) },
+                label = { Text("ID الحساب (8 أرقام)") },
+                supportingText = { Text("هذا رقمك العام الذي يظهر في الحساب والبث، ويجب أن يكون فريداً") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
                 value = bio, onValueChange = { bio = it },
                 label = { Text("نبذة عنك") }, minLines = 2, maxLines = 3,
                 modifier = Modifier.fillMaxWidth()
@@ -4616,7 +4735,8 @@ private fun ProfileEditScreen(repository: SupabaseRepository, onBack: () -> Unit
                         saving = true
                         message = null
                         try {
-                            withContext(Dispatchers.IO) { repository.updateProfile(displayName, username, bio) }
+                            if (publicId.length != 8) throw IllegalArgumentException("ID الحساب يجب أن يكون 8 أرقام")
+                            withContext(Dispatchers.IO) { repository.updateProfile(displayName, username, bio, publicId.toLong()) }
                             message = "تم حفظ الملف الشخصي"
                             refresh()
                             onSaved()
@@ -4625,7 +4745,7 @@ private fun ProfileEditScreen(repository: SupabaseRepository, onBack: () -> Unit
                         } finally { saving = false }
                     }
                 },
-                enabled = !saving && displayName.isNotBlank() && username.isNotBlank(),
+                enabled = !saving && displayName.isNotBlank() && username.isNotBlank() && publicId.length == 8,
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Brand)
             ) {
