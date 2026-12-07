@@ -173,7 +173,7 @@ export function useLiveGifts(roomKey, user, enabled) {
       if (history?.length) {
         history.forEach(row => seenRef.current.add(row.id));
         const decorated = await decorateRows(history, availableGifts);
-        if (!cancelled) setEvents(decorated);
+        if (!cancelled) setEvents(previous => mergeEvents(previous, decorated));
       }
     };
 
