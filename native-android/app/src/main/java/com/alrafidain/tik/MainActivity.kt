@@ -3068,11 +3068,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                                 scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), true) }; peopleLoading = false }
                             }
                         })
-                        ProfileStat(if (isDesignatedAgentAccount) "100 مليون" else (stats?.likes ?: 0).toString(), "تسجيلات الإعجاب")
-                    }
-                    if (isDesignatedAgentAccount) {
-                        Text("أرقام افتراضية", color = Color(0xFF8A6B20), fontSize = 10.sp,
-                            modifier = Modifier.fillMaxWidth().padding(top = 3.dp), textAlign = TextAlign.End)
+                        ProfileStat(if (isDesignatedAgentAccount) "100 ألف مليون" else (stats?.likes ?: 0).toString(), "تسجيلات الإعجاب")
                     }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
