@@ -142,7 +142,7 @@ private fun LiveGiftPicker(
                             LiveGiftArtwork(gift.giftKey, gift.emoji, size = 58)
                             Text(gift.displayName, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                 color = Color.White, maxLines = 1)
-                            Text("\${gift.coinCost} ماسة", fontSize = 9.sp, color = Color(0xFFFFD36B), fontWeight = FontWeight.Bold,
+                            Text("${gift.coinCost} ماسة", fontSize = 9.sp, color = Color(0xFFFFD36B), fontWeight = FontWeight.Bold,
                                 maxLines = 1)
                         }
                     }
@@ -162,7 +162,7 @@ private fun LiveGiftPicker(
             }
         }
         Text(
-            "المجموع: \${(selected?.coinCost?.toLong() ?: 0L) * quantity} ماسة",
+            "المجموع: ${(selected?.coinCost?.toLong() ?: 0L) * quantity} ماسة",
             color = Color(0xFFFFD36B), fontWeight = FontWeight.Bold, fontSize = 13.sp
         )
     }
@@ -225,8 +225,8 @@ private fun GiftCelebrationOverlay(event: LiveGiftEvent, modifier: Modifier = Mo
         Column(Modifier.weight(1f).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("✨ وصل دعم جديد ✨", color = Color(0xFFFFE29C), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
             Text(event.senderName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
-            Text("أهدى \${event.giftName} إلى \${event.receiverName}", color = Color.White, fontSize = 11.sp, maxLines = 1)
-            Text("العدد ×\${event.quantity}   •   \${event.totalCost} ماسة",
+            Text("أهدى ${event.giftName} إلى ${event.receiverName}", color = Color.White, fontSize = 11.sp, maxLines = 1)
+            Text("العدد ×${event.quantity}   •   ${event.totalCost} ماسة",
                 color = Color(0xFFFFDDA0), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
         }
         LiveGiftArtwork(
@@ -1537,7 +1537,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                                         repository.sendLiveGift(roomName, receiverId, gift.giftKey, selectedGiftQuantity)
                                     }
                                     giftsOpen = false
-                                    error = "تم إرسال \${gift.emoji} \${gift.displayName} × $selectedGiftQuantity"
+                                    error = "تم إرسال ${gift.emoji} ${gift.displayName} × $selectedGiftQuantity"
                                 } catch (e: Exception) { error = e.message ?: "تعذر إرسال الهدية" }
                                 finally { giftBusy = false }
                             }
@@ -1938,7 +1938,7 @@ private fun VideoLiveRoomScreen(
                         selectedGift?.let { gift ->
                             sendLiveGiftFromDialog(
                                 gift.giftKey,
-                                "تم إرسال \${gift.emoji} \${gift.displayName} × $selectedGiftQuantity",
+                                "تم إرسال ${gift.emoji} ${gift.displayName} × $selectedGiftQuantity",
                                 selectedGiftQuantity
                             )
                         }
