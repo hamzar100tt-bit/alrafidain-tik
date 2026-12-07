@@ -3096,16 +3096,20 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        ProfileStat((stats?.following ?: 0).toString(), "أتابعه", Modifier.clickable { peopleType = "following"; peopleLoading = true; scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), false) }; peopleLoading = false } })
-                        ProfileStat(if (isDesignatedAgentAccount) "10 مليون" else (stats?.followers ?: 0).toString(), "متابعين", Modifier.clickable {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ProfileStat((stats?.following ?: 0).toString(), "أتابعه", Modifier.weight(1f).clickable { peopleType = "following"; peopleLoading = true; scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), false) }; peopleLoading = false } })
+                        ProfileStat(if (isDesignatedAgentAccount) "10 مليون" else (stats?.followers ?: 0).toString(), "متابعين", Modifier.weight(1f).clickable {
                             peopleType = "followers"
                             if (!isDesignatedAgentAccount) {
                                 peopleLoading = true
                                 scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), true) }; peopleLoading = false }
                             }
                         })
-                        ProfileStat(if (isDesignatedAgentAccount) "100 ألف مليون" else (stats?.likes ?: 0).toString(), "تسجيلات الإعجاب")
+                        ProfileStat(if (isDesignatedAgentAccount) "100 ألف مليون" else (stats?.likes ?: 0).toString(), "تسجيلات الإعجاب", Modifier.weight(1f))
+                    }
+                    if (isDesignatedAgentAccount) {
+                        Text("المتابعون شخصيات افتراضية", color = Color(0xFF8A6B20), fontSize = 10.sp,
+                            modifier = Modifier.fillMaxWidth().padding(top = 3.dp), textAlign = TextAlign.Center)
                     }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -3400,7 +3404,8 @@ private fun VideoPostThumbnail(
 @Composable
 private fun ProfileStat(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value.toString(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text(value, fontSize = if (value.length > 8) 14.sp else if (value.length > 5) 17.sp else 20.sp,
+            fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, softWrap = false)
         Text(label, fontSize = 11.sp, color = Muted, maxLines = 1)
     }
 }
