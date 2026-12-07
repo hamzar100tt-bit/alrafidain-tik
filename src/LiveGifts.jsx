@@ -221,7 +221,7 @@ export function useLiveGifts(roomKey, user, enabled) {
         .maybeSingle();
       const notice = {
         type: "live_gift",
-        id: crypto.randomUUID(),
+        id: globalThis.crypto?.randomUUID?.() || String(Date.now()) + "-" + Math.random().toString(16).slice(2),
         sender_name: profile?.display_name || profile?.username || user.user_metadata?.display_name || "مستخدم الرافدين",
         sender_avatar: profile?.avatar_url || "",
         gift_name: gift.display_name,
