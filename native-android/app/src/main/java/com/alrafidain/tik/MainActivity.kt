@@ -1458,6 +1458,45 @@ private fun LiveGiftArtwork(
     }
 }
 
+
+@Composable
+private fun LionGiftVideo(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val player = remember {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri("android.resource://${context.packageName}/${R.raw.gift_lion_roar}"))
+            volume = 1f
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) player.play()
+            if (event == Lifecycle.Event.ON_PAUSE) player.pause()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            player.release()
+        }
+    }
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            PlayerView(ctx).apply {
+                this.player = player
+                useController = false
+                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            }
+        },
+        update = { it.player = player }
+    )
+}
+
 @Composable
 private fun LiveGiftCelebrationOverlay(gift: LiveGiftEvent) {
     val context = LocalContext.current
@@ -1490,12 +1529,16 @@ private fun LiveGiftCelebrationOverlay(gift: LiveGiftEvent) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(if (isEpic) "✦ هدية أسطورية ✦" else "وصل دعم جديد", color = Color(0xFFFFE7A6), fontWeight = FontWeight.Black, fontSize = 18.sp)
-            LiveGiftArtwork(
-                giftKey = gift.giftKey,
-                fallbackEmoji = gift.giftEmoji,
-                size = if (isEpic) 224 else 176,
-                modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation)
-            )
+            if (gift.giftKey.contains("lion", ignoreCase = true)) {
+                LionGiftVideo(modifier = Modifier.fillMaxWidth().height(300.dp))
+            } else {
+                LiveGiftArtwork(
+                    giftKey = gift.giftKey,
+                    fallbackEmoji = gift.giftEmoji,
+                    size = if (isEpic) 224 else 176,
+                    modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation)
+                )
+            }
             Text(gift.giftName, color = Color.White, fontWeight = FontWeight.Black, fontSize = 25.sp)
             Text("${gift.senderName} أرسل ${gift.quantity} × ${gift.giftName}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center)
             Text("إلى ${gift.receiverName}", color = Color(0xFFFFD98B), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
