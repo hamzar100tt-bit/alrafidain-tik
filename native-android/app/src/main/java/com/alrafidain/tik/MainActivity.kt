@@ -1512,46 +1512,42 @@ private fun LiveGiftCelebrationOverlay(gift: LiveGiftEvent) {
     LaunchedEffect(gift.id) { playLiveGiftSound(context, gift.giftKey, gift.unitCost * gift.quantity) }
     val transition = rememberInfiniteTransition(label = "live-gift")
     val scale by transition.animateFloat(
-        initialValue = 0.78f, targetValue = 1.08f,
+        initialValue = 0.90f, targetValue = 1.08f,
         animationSpec = infiniteRepeatable(tween(620, easing = LinearEasing), RepeatMode.Reverse),
         label = "gift-scale"
     )
     val rotation by transition.animateFloat(
-        initialValue = -5f, targetValue = 5f,
+        initialValue = -3f, targetValue = 3f,
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "gift-rotation"
     )
+    val isLion = gift.giftKey.contains("lion", ignoreCase = true)
     val isEpic = gift.unitCost * gift.quantity >= 1000
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xAA170A2D), Color(0x552A0D4A), Color(0xAA10051F)))
-        ),
-        contentAlignment = Alignment.Center
-    ) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (isLion) {
+            // TikTok-style gift animation: edge-to-edge video, no card or panel.
+            LionGiftVideo(modifier = Modifier.fillMaxSize())
+        } else {
+            LiveGiftArtwork(
+                giftKey = gift.giftKey,
+                fallbackEmoji = gift.giftEmoji,
+                size = if (isEpic) 300 else 230,
+                modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation)
+            )
+        }
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(Brush.linearGradient(listOf(Color(0xEE3D174E), Color(0xEE17112E), Color(0xEE6D2347))))
-                .border(2.dp, Color(0xFFFFD36B), RoundedCornerShape(28.dp))
-                .padding(vertical = 24.dp, horizontal = 18.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000))))
+                .padding(horizontal = 18.dp, vertical = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(if (isEpic) "✦ هدية أسطورية ✦" else "وصل دعم جديد", color = Color(0xFFFFE7A6), fontWeight = FontWeight.Black, fontSize = 18.sp)
-            if (gift.giftKey.contains("lion", ignoreCase = true)) {
-                LionGiftVideo(modifier = Modifier.fillMaxWidth().height(300.dp))
-            } else {
-                LiveGiftArtwork(
-                    giftKey = gift.giftKey,
-                    fallbackEmoji = gift.giftEmoji,
-                    size = if (isEpic) 224 else 176,
-                    modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation)
-                )
-            }
-            Text(gift.giftName, color = Color.White, fontWeight = FontWeight.Black, fontSize = 25.sp)
-            Text("${gift.senderName} أرسل ${gift.quantity} × ${gift.giftName}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center)
-            Text("إلى ${gift.receiverName}", color = Color(0xFFFFD98B), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Text("💎 ${gift.unitCost.toLong() * gift.quantity} ماسة", color = Color(0xFFFFE3A0), fontWeight = FontWeight.Black, fontSize = 17.sp)
+            Text(gift.giftName, color = Color.White, fontWeight = FontWeight.Black, fontSize = 25.sp,
+                style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(1f, 2f), 6f)))
+            Text("${gift.senderName} أرسل ${gift.quantity} × ${gift.giftName}", color = Color.White,
+                fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center)
+            Text("💎 ${gift.unitCost.toLong() * gift.quantity} ماسة", color = Color(0xFFFFE3A0),
+                fontWeight = FontWeight.Black, fontSize = 16.sp)
         }
     }
 }
@@ -1904,7 +1900,8 @@ private fun VideoLiveRoomScreen(
                     repository.sendLiveGift(roomName, receiverId, gift.key, selectedGiftQuantity)
                 }
                 giftWalletBalance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
-                giftMessage = "تم إرسال ${gift.name} × $selectedGiftQuantity"
+                giftMessage = null
+                showGiftsDialog = false
             } catch (e: Exception) {
                 giftMessage = e.message ?: "تعذر إرسال الهدية"
             } finally { giftSending = false }
@@ -2039,7 +2036,7 @@ private fun VideoLiveRoomScreen(
                     enabled = !giftSending,
                     onClick = { showGiftsDialog = false; giftMessage = null },
                     colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFFF6B9D))
-                ) { Text("إغلاق") }
+                ) { Text("إلغاء") }
             }
         )
     }
