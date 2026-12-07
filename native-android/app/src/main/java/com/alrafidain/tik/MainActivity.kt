@@ -37,6 +37,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -3073,20 +3082,46 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
-                        AsyncImage(
-                            model = avatar,
-                            contentDescription = "الصورة الشخصية - اضغط للتغيير",
-                            contentScale = ContentScale.Crop,
-                            onError = { avatarLoadFailed = true },
-                            modifier = Modifier.size(82.dp).clip(CircleShape)
-                                .background(Color(0xFF211B24)).then(
-                                    if (isDesignatedAgentAccount) Modifier.border(
-                                        3.dp,
-                                        Brush.sweepGradient(listOf(Color(0xFFFFD700), Color(0xFFFF4FD8), Color(0xFF6A5CFF), Color(0xFFFFD700))),
-                                        CircleShape
-                                    ) else Modifier
-                                ).clickable { onEdit() }
-                        )
+                        if (isDesignatedAgentAccount) {
+                            val frameTransition = rememberInfiniteTransition(label = "profile-frame")
+                            val frameRotation by frameTransition.animateFloat(
+                                initialValue = 0f, targetValue = 360f,
+                                animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart),
+                                label = "frame-rotation"
+                            )
+                            Box(
+                                Modifier.size(106.dp).drawBehind {
+                                    rotate(frameRotation) {
+                                        drawCircle(
+                                            brush = Brush.sweepGradient(
+                                                listOf(Color(0xFFFFD700), Color(0xFFFF4FD8), Color(0xFF6A5CFF), Color(0xFF27D9FF), Color(0xFFFFD700))
+                                            ),
+                                            style = Stroke(width = 5.dp.toPx())
+                                        )
+                                    }
+                                    drawCircle(color = Color(0xFFFFD700).copy(alpha = 0.32f), style = Stroke(width = 1.5.dp.toPx()), radius = size.minDimension / 2 - 2.dp.toPx())
+                                }.clickable { onEdit() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AsyncImage(
+                                    model = avatar, contentDescription = "الصورة الشخصية",
+                                    contentScale = ContentScale.Crop, onError = { avatarLoadFailed = true },
+                                    modifier = Modifier.size(82.dp).clip(CircleShape).background(Color(0xFF211B24))
+                                )
+                                Text("👑", fontSize = 23.sp, modifier = Modifier.align(Alignment.TopCenter).offset(y = (-8).dp))
+                                Text("✦", color = Color(0xFFFFD700), fontSize = 17.sp, modifier = Modifier.align(Alignment.CenterStart).offset(x = 1.dp))
+                                Text("✦", color = Color(0xFFFF4FD8), fontSize = 17.sp, modifier = Modifier.align(Alignment.CenterEnd).offset(x = (-1).dp))
+                            }
+                        } else {
+                            AsyncImage(
+                                model = avatar,
+                                contentDescription = "الصورة الشخصية - اضغط للتغيير",
+                                contentScale = ContentScale.Crop,
+                                onError = { avatarLoadFailed = true },
+                                modifier = Modifier.size(82.dp).clip(CircleShape)
+                                    .background(Color(0xFF211B24)).clickable { onEdit() }
+                            )
+                        }
                     } else {
                         Box(
                             Modifier.size(82.dp).clip(CircleShape).background(Color(0xFF211B24))
