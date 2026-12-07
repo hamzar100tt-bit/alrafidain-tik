@@ -18,6 +18,22 @@ data class TikNotification(val id: String, val actorName: String, val actorUsern
 
 data class LiveChatItem(val id: String, val userId: String, val body: String, val displayName: String, val avatarUrl: String?, val createdAt: String)
 
+data class LiveGiftItem(val key: String, val name: String, val emoji: String, val coinCost: Int)
+data class LiveGiftEvent(
+    val id: String,
+    val senderId: String,
+    val senderName: String,
+    val senderAvatar: String?,
+    val receiverId: String,
+    val receiverName: String,
+    val giftKey: String,
+    val giftName: String,
+    val giftEmoji: String,
+    val quantity: Int,
+    val unitCost: Int,
+    val createdAt: String
+)
+
 data class LiveKitCredentials(val serverUrl: String, val participantToken: String, val room: String, val role: String)
 
 data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null)
@@ -162,7 +178,8 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
-    fun sendLiveGift(roomKey: String, receiverId: String, giftKey: String, quantity: Int = 1) {
+    fun sendLiveGift(roomKey: String, receiverId: String, giftKey: String, quantity: Int = 1): String {
+        if (quantity !in 1..20) throw IOException("الكمية يجب أن تكون من 1 إلى 20")
         val payload = JSONObject().put("p_room_key", roomKey)
             .put("p_receiver_id", receiverId).put("p_gift_key", giftKey).put("p_quantity", quantity)
         val request = authedRequest("$base/rest/v1/rpc/send_live_gift")
@@ -171,6 +188,50 @@ class SupabaseRepository(private val context: Context) {
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw IOException("تعذر إرسال الهدية (${response.code}): $body")
+            return body.trim().trim('"')
+        }
+    }
+
+    fun loadLiveGiftCatalog(): List<LiveGiftItem> {
+        val rows = fetchAuthedRows("live_gift_catalog?enabled=eq.true&coin_cost=lte.10000&select=gift_key,display_name,emoji,coin_cost&order=coin_cost.asc")
+        return (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            LiveGiftItem(row.optString("gift_key"), row.optString("display_name").ifBlank { "هدية" },
+                row.optString("emoji").ifBlank { "🎁" }, row.optInt("coin_cost", 0))
+        }.filter { it.coinCost in 1..10000 }
+    }
+
+    fun loadWalletDiamondBalance(): Long {
+        val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val rows = fetchAuthedRows("profiles?id=eq.$userId&select=coin_balance,earned_diamond_balance&limit=1")
+        if (rows.length() == 0) return 0L
+        val row = rows.getJSONObject(0)
+        return row.optLong("coin_balance", 0L) + row.optLong("earned_diamond_balance", 0L)
+    }
+
+    fun loadLiveGiftEvents(roomKey: String, since: String): List<LiveGiftEvent> {
+        val payload = JSONObject().put("p_room_key", roomKey).put("p_since", since)
+        val request = authedRequest("$base/rest/v1/rpc/get_live_gift_events")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحديث هدايا البث (${response.code}): $body")
+            val rows = JSONArray(body)
+            return (0 until rows.length()).map { i ->
+                val row = rows.getJSONObject(i)
+                LiveGiftEvent(
+                    row.optString("gift_id"), row.optString("sender_id"),
+                    row.optString("sender_name").ifBlank { "مستخدم" },
+                    row.optString("sender_avatar").takeIf { it.isNotBlank() },
+                    row.optString("receiver_id"), row.optString("receiver_name").ifBlank { "صاحب البث" },
+                    row.optString("gift_key"), row.optString("gift_name").ifBlank { "هدية" },
+                    row.optString("gift_emoji").ifBlank { "🎁" },
+                    row.optInt("quantity", 1).coerceIn(1, 20),
+                    row.optInt("unit_cost", 0).coerceAtLeast(0),
+                    row.optString("created_at")
+                )
+            }
         }
     }
 
