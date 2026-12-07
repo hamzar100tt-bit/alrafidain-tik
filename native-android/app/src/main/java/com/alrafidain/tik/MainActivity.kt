@@ -3061,8 +3061,18 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         ProfileStat(stats?.following ?: 0, "أتابعه", Modifier.clickable { peopleType = "following"; peopleLoading = true; scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), false) }; peopleLoading = false } })
-                        ProfileStat(stats?.followers ?: 0, "متابعين", Modifier.clickable { peopleType = "followers"; peopleLoading = true; scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), true) }; peopleLoading = false } })
-                        ProfileStat(stats?.likes ?: 0, "تسجيلات الإعجاب")
+                        ProfileStat(if (isDesignatedAgentAccount) 10_000_000 else (stats?.followers ?: 0), "متابعين", Modifier.clickable {
+                            peopleType = "followers"
+                            if (!isDesignatedAgentAccount) {
+                                peopleLoading = true
+                                scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), true) }; peopleLoading = false }
+                            }
+                        })
+                        ProfileStat(if (isDesignatedAgentAccount) 100_000_000 else (stats?.likes ?: 0), "تسجيلات الإعجاب")
+                    }
+                    if (isDesignatedAgentAccount) {
+                        Text("أرقام عرض افتراضية — المتابعون شخصيات بوت", color = Color(0xFF8A6B20), fontSize = 10.sp,
+                            modifier = Modifier.fillMaxWidth().padding(top = 3.dp), textAlign = TextAlign.End)
                     }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -3242,23 +3252,48 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     )
     if (peopleType != null) AlertDialog(
         onDismissRequest = { peopleType = null },
-        title = { Text(if (peopleType == "followers") "المتابعون" else "أتابعه") },
+        title = { Text(if (peopleType == "followers" && isDesignatedAgentAccount) "المتابعون الافتراضيون (10,000,000)" else if (peopleType == "followers") "المتابعون" else "أتابعه") },
         text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-            if (peopleLoading) CircularProgressIndicator()
-            else if (people.isEmpty()) Text("القائمة فارغة حالياً")
-            people.forEach { person ->
-                Row(Modifier.fillMaxWidth().clickable { selectedPerson = person.id }.padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    if (!person.avatarUrl.isNullOrBlank()) AsyncImage(model = person.avatarUrl, contentDescription = person.displayName,
-                        modifier = Modifier.size(42.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                    else Icon(Icons.Default.AccountCircle, null, modifier = Modifier.size(42.dp), tint = Muted)
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text(person.displayName, color = Ink, fontWeight = FontWeight.Bold)
-                        Text("@${person.username}", color = Muted, fontSize = 12.sp)
+            if (peopleType == "followers" && isDesignatedAgentAccount) {
+                Text("شخصيات بوت افتراضية للعرض داخل التطبيق", color = Color(0xFF8A6B20), fontSize = 11.sp,
+                    modifier = Modifier.padding(bottom = 8.dp))
+                listOf(
+                    "أحمد العراقي" to "ahmed_iraq01", "ورود" to "wrood_2026",
+                    "علي الملك" to "ali_almalik", "بنت بغداد" to "baghdad_girl",
+                    "حيدر الكربلائي" to "haider_karbala", "نور الهدى" to "noor_alhuda",
+                    "سجاد الزبيدي" to "sajad_alzubaydi", "ريم" to "reem_iraq",
+                    "مصطفى الجبوري" to "mustafa_jubouri", "دنيا" to "dunya_2026"
+                ).forEach { bot ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AsyncImage(model = "https://api.dicebear.com/9.x/adventurer/png?seed=${bot.second}",
+                            contentDescription = "صورة شخصية افتراضية",
+                            modifier = Modifier.size(42.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(bot.first, color = Ink, fontWeight = FontWeight.Bold)
+                            Text("@${bot.second}", color = Muted, fontSize = 12.sp)
+                            Text("بوت افتراضي", color = Color(0xFF8A6B20), fontSize = 10.sp)
+                        }
+                        Text("متابعة", color = Brand, fontSize = 12.sp)
                     }
-                    Text("عرض", color = Brand, fontSize = 12.sp)
+                    HorizontalDivider(color = Color(0xFFEFEFEF))
                 }
-                HorizontalDivider(color = Color(0xFFEFEFEF))
+            } else {
+                if (peopleLoading) CircularProgressIndicator()
+                else if (people.isEmpty()) Text("القائمة فارغة حالياً")
+                people.forEach { person ->
+                    Row(Modifier.fillMaxWidth().clickable { selectedPerson = person.id }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (!person.avatarUrl.isNullOrBlank()) AsyncImage(model = person.avatarUrl, contentDescription = person.displayName,
+                            modifier = Modifier.size(42.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                        else Icon(Icons.Default.AccountCircle, null, modifier = Modifier.size(42.dp), tint = Muted)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(person.displayName, color = Ink, fontWeight = FontWeight.Bold)
+                            Text("@${person.username}", color = Muted, fontSize = 12.sp)
+                        }
+                        Text("عرض", color = Brand, fontSize = 12.sp)
+                    }
+                    HorizontalDivider(color = Color(0xFFEFEFEF))
+                }
             }
         } },
         confirmButton = { TextButton(onClick = { peopleType = null }) { Text("إغلاق") } }
