@@ -1439,10 +1439,8 @@ private fun LiveGiftArtwork(
 ) {
     val context = LocalContext.current
     val resourceKey = when (giftKey) {
-        "golden_lion" -> "lion"
-        "phoenix" -> "eagle"
-        "rocket" -> "sports_car"
-        "galaxy" -> "castle"
+        "golden_lion", "tiger" -> "lion"
+        "phoenix" -> "dragon"
         else -> giftKey
     }
     val drawableId = remember(giftKey) {
@@ -1507,18 +1505,23 @@ private fun LiveGiftCelebrationOverlay(gift: LiveGiftEvent) {
 }
 
 private fun playLiveGiftSound(context: android.content.Context, giftKey: String, totalDiamonds: Int) {
-    val soundName = when {
-        giftKey in setOf("lion", "golden_lion", "tiger") -> "gift_roar"
-        giftKey == "dragon" || totalDiamonds >= 2000 -> "gift_dragon"
-        else -> "gift_chime"
-    }
-    val soundId = context.resources.getIdentifier(soundName, "raw", context.packageName)
-    if (soundId == 0) return
-    runCatching {
-        android.media.MediaPlayer.create(context.applicationContext, soundId)?.apply {
-            setOnCompletionListener { player -> player.release() }
-            start()
+    val shouldRoar = giftKey in setOf("lion", "golden_lion", "tiger")
+    val soundId = if (shouldRoar) context.resources.getIdentifier("gift_roar", "raw", context.packageName) else 0
+    if (soundId != 0) {
+        runCatching {
+            android.media.MediaPlayer.create(context.applicationContext, soundId)?.apply {
+                setOnCompletionListener { player -> player.release() }
+                start()
+            }
         }
+        return
+    }
+    runCatching {
+        val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 72)
+        val duration = if (totalDiamonds >= 1000) 340 else 150
+        val toneType = if (totalDiamonds >= 1000) android.media.ToneGenerator.TONE_PROP_BEEP2 else android.media.ToneGenerator.TONE_PROP_ACK
+        tone.startTone(toneType, duration)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tone.release() }, duration.toLong() + 40L)
     }
 }
 
