@@ -413,9 +413,8 @@ class SupabaseRepository(private val context: Context) {
         }
         if (coins !in 1L..1_000_000L) throw IOException("كمية الرصيد يجب أن تكون بين 1 ومليون")
         val payload = JSONObject()
-            .put("p_user_id", parsedId.toString())
-            .put("p_coins", coins)
-            .put("p_note", note.take(200))
+            .put("p_target_user_id", parsedId.toString())
+            .put("p_amount", coins)
         val request = authedRequest("$base/rest/v1/rpc/admin_grant_coins")
             .addHeader("Content-Type", "application/json")
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
