@@ -21,6 +21,21 @@ data class LiveChatItem(val id: String, val userId: String, val body: String, va
 data class LiveKitCredentials(val serverUrl: String, val participantToken: String, val room: String, val role: String)
 
 data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null)
+data class LiveGiftItem(val key: String, val name: String, val emoji: String, val coinCost: Int)
+data class LiveGiftEvent(
+    val id: String,
+    val senderId: String,
+    val senderName: String,
+    val senderAvatar: String?,
+    val receiverId: String,
+    val receiverName: String,
+    val giftKey: String,
+    val giftName: String,
+    val giftEmoji: String,
+    val quantity: Int,
+    val diamondCost: Int,
+    val createdAt: String
+)
 
 class SupabaseRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("alrafidain_session", Context.MODE_PRIVATE)
@@ -162,7 +177,29 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
-    fun sendLiveGift(roomKey: String, receiverId: String, giftKey: String, quantity: Int = 1) {
+    fun loadLiveGiftCatalog(): List<LiveGiftItem> {
+        val rows = fetchAuthedRows("live_gift_catalog?enabled=eq.true&select=gift_key,display_name,emoji,coin_cost&order=coin_cost.asc")
+        return (0 until rows.length()).map { index ->
+            val row = rows.getJSONObject(index)
+            LiveGiftItem(
+                key = row.optString("gift_key"),
+                name = row.optString("display_name").ifBlank { "هدية" },
+                emoji = row.optString("emoji").ifBlank { "🎁" },
+                coinCost = row.optInt("coin_cost", 0)
+            )
+        }.filter { it.key.isNotBlank() && it.coinCost in 1..10000 }
+    }
+
+    fun loadWalletDiamondBalance(): Long {
+        val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val rows = fetchAuthedRows("profiles?id=eq.$userId&select=coin_balance,earned_diamond_balance&limit=1")
+        if (rows.length() == 0) return 0L
+        val profile = rows.getJSONObject(0)
+        return profile.optLong("coin_balance", 0L) + profile.optLong("earned_diamond_balance", 0L)
+    }
+
+    fun sendLiveGift(roomKey: String, receiverId: String, giftKey: String, quantity: Int = 1): String {
+        if (quantity !in 1..20) throw IOException("الكمية لازم تكون من 1 إلى 20")
         val payload = JSONObject().put("p_room_key", roomKey)
             .put("p_receiver_id", receiverId).put("p_gift_key", giftKey).put("p_quantity", quantity)
         val request = authedRequest("$base/rest/v1/rpc/send_live_gift")
@@ -171,7 +208,58 @@ class SupabaseRepository(private val context: Context) {
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw IOException("تعذر إرسال الهدية (${response.code}): $body")
+            val transactionId = body.trim().removeSurrounding("\"").removeSurrounding("'")
+            if (transactionId.isBlank() || transactionId.equals("null", true)) {
+                throw IOException("تم الاتصال بالخادم لكن لم يرجع رقم معاملة الهدية")
+            }
+            return transactionId
         }
+    }
+
+    fun loadLiveGiftEvents(roomKey: String, sinceIso: String): List<LiveGiftEvent> {
+        val encodedRoom = java.net.URLEncoder.encode(roomKey, "UTF-8")
+        val rooms = publicRows("live_rooms?room_key=eq.$encodedRoom&select=id&limit=1")
+        if (rooms.length() == 0) return emptyList()
+        val roomId = rooms.getJSONObject(0).optString("id")
+        if (roomId.isBlank()) return emptyList()
+
+        val encodedSince = java.net.URLEncoder.encode(sinceIso, "UTF-8")
+        val rows = fetchAuthedRows(
+            "live_gift_transactions?room_id=eq.$roomId&created_at=gte.$encodedSince" +
+                "&select=id,sender_id,receiver_id,gift_key,quantity,created_at&order=created_at.asc&limit=100"
+        )
+        if (rows.length() == 0) return emptyList()
+
+        val transactionRows = (0 until rows.length()).map { rows.getJSONObject(it) }
+        val profileIds = transactionRows.flatMap {
+            listOf(it.optString("sender_id"), it.optString("receiver_id"))
+        }.filter { it.isNotBlank() }.distinct()
+        val profiles = runCatching { loadPublicProfiles(profileIds).associateBy { it.id } }.getOrDefault(emptyMap())
+        val gifts = runCatching { loadLiveGiftCatalog().associateBy { it.key } }.getOrDefault(emptyMap())
+
+        return transactionRows.mapNotNull { row ->
+            val key = row.optString("gift_key")
+            val gift = gifts[key] ?: return@mapNotNull null
+            val quantity = row.optInt("quantity", 1).coerceIn(1, 20)
+            val senderId = row.optString("sender_id")
+            val receiverId = row.optString("receiver_id")
+            val sender = profiles[senderId]
+            val receiver = profiles[receiverId]
+            LiveGiftEvent(
+                id = row.optString("id"),
+                senderId = senderId,
+                senderName = sender?.displayName?.ifBlank { sender.username }?.ifBlank { "مستخدم الرافدين" } ?: "مستخدم الرافدين",
+                senderAvatar = sender?.avatarUrl,
+                receiverId = receiverId,
+                receiverName = receiver?.displayName?.ifBlank { receiver.username }?.ifBlank { "صاحب البث" } ?: "صاحب البث",
+                giftKey = key,
+                giftName = gift.name,
+                giftEmoji = gift.emoji,
+                quantity = quantity,
+                diamondCost = gift.coinCost * quantity,
+                createdAt = row.optString("created_at")
+            )
+        }.filter { it.id.isNotBlank() }
     }
 
     fun loadLiveGiftHistory(roomKey: String): List<String> {
