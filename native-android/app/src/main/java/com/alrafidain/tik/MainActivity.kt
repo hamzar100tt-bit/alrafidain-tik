@@ -4534,3 +4534,5 @@ private fun LiveBroadcastSetupScreen(
 }
 
 // Build verification trigger: live room connection error UI.
+
+// Rebuild after WebP gift decoding fix.
