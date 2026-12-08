@@ -34,6 +34,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.ContentScale
@@ -1958,6 +1959,7 @@ private fun VideoLiveRoomScreen(
     }
     var message by remember(roomName) { mutableStateOf("") }
     var chatItems by remember(roomName) { mutableStateOf<List<LiveChatMessage>>(emptyList()) }
+    val liveChatListState = rememberLazyListState()
     var chatError by remember(roomName) { mutableStateOf<String?>(null) }
     var sendingChat by remember(roomName) { mutableStateOf(false) }
     var chatRefreshKey by remember(roomName) { mutableStateOf(0) }
@@ -2032,6 +2034,11 @@ private fun VideoLiveRoomScreen(
         if (liveGiftFlash?.id == currentId) {
             liveGiftFlash = liveGiftQueue.firstOrNull()
             liveGiftQueue = liveGiftQueue.drop(1)
+        }
+    }
+    LaunchedEffect(chatItems.size, showChat) {
+        if (showChat && chatItems.isNotEmpty()) {
+            liveChatListState.animateScrollToItem(0)
         }
     }
     LaunchedEffect(roomName, connected, chatRefreshKey, showChat) {
@@ -2587,7 +2594,13 @@ private fun VideoLiveRoomScreen(
                         .background(Color(0x88000000)).padding(7.dp))
             }
             if (showChat) {
-                chatItems.takeLast(if (isHost) 5 else 4).forEach { item ->
+                LazyColumn(
+                    state = liveChatListState,
+                    reverseLayout = true,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 225.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    items(chatItems.takeLast(40).asReversed()) { item ->
                     Row(
                         Modifier.fillMaxWidth().padding(top = 5.dp),
                         horizontalArrangement = Arrangement.End,
@@ -2627,6 +2640,7 @@ private fun VideoLiveRoomScreen(
                                 Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.align(Alignment.Center))
                             }
                         }
+                    }
                     }
                 }
                 chatError?.let { Text(it, color = Color(0xFFFFA8B8), fontSize = 10.sp) }
