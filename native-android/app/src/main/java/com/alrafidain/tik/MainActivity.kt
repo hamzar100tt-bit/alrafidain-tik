@@ -5639,7 +5639,22 @@ private fun LiveBroadcastSetupScreen(
     var selectedFilter by remember { mutableIntStateOf(0) }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> onCoverSelected(uri) }
     val filters = listOf("طبيعي", "دافئ", "وردي", "بارد", "سينمائي")
-    val filterTints = listOf(Color.Transparent, Color(0x22FFB36B), Color(0x22FF6F9D), Color(0x223A9BFF), Color(0x330B1028))
+    // Visible live-preview color grades. The matching Look is also passed to
+    // LiveYuvFilterProcessor when broadcasting, so viewers receive the selected look.
+    val filterTints = listOf(
+        Color.Transparent,
+        Color(0x44FFB36B),
+        Color(0x44FF6F9D),
+        Color(0x443A9BFF),
+        Color(0x550B1028)
+    )
+    val filterSwatches = listOf(
+        Color(0xFF777777),
+        Color(0xFFFFB36B),
+        Color(0xFFFF6F9D),
+        Color(0xFF3A9BFF),
+        Color(0xFF30364A)
+    )
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         cameraGranted = granted
         if (!granted) cameraError = "لازم تسمح للكاميرا حتى تشوف المعاينة قبل البث"
@@ -5695,7 +5710,12 @@ private fun LiveBroadcastSetupScreen(
                     .background(if (selectedFilter == index) Brand else Color(0xFF242424))
                     .clickable { selectedFilter = index }.padding(vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(24.dp).clip(CircleShape).background(filterTints[index].let { if (it == Color.Transparent) Color(0xFF777777) else it }))
+                    Box(
+                        Modifier.size(28.dp)
+                            .clip(CircleShape)
+                            .background(filterSwatches[index])
+                            .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                    )
                     Text(filter, color = Color.White, fontSize = 10.sp, maxLines = 1)
                 }
             }
