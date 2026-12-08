@@ -1796,60 +1796,65 @@ private fun playLiveGiftSound(context: android.content.Context, giftKey: String,
 @Composable
 private fun LiveBattleScoreBoard(battle: LiveBattleState, modifier: Modifier = Modifier) {
     val total = battle.challengerScore + battle.opponentScore
-    val leftFraction = if (total <= 0L) 0.5f else (battle.challengerScore.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f)
-    val rightFraction = 1f - leftFraction
-    val seconds = if (battle.status == "pending") battle.inviteRemainingSeconds else battle.remainingSeconds
-    val timer = String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xE91A1425)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+    val targetFraction = if (total <= 0L) 0.5f else
+        (battle.challengerScore.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f)
+    val animatedFraction by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 650,
+            easing = androidx.compose.animation.core.FastOutSlowInEasing
+        ),
+        label = "live-battle-score-marker"
+    )
+    val isCompleted = battle.status == "completed"
+
+    // Compact TikTok-style battle ribbon: the pink/blue split and marker follow live gift scores.
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth().height(34.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(Color(0xFF1DBCE4))
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    when (battle.status) {
-                        "pending" -> "⚔ بانتظار قبول التحدي"
-                        "completed" -> "🏁 انتهى التحدي"
-                        else -> "⚔ تحدي مباشر"
-                    },
-                    color = Color(0xFFFFD98A), fontSize = 11.sp, fontWeight = FontWeight.Black
-                )
-                Text(if (battle.status == "pending") "⏳ $timer" else if (battle.status == "completed") "النتيجة النهائية" else "⏱ $timer",
-                    color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        val markerSize = 24.dp
+        Box(
+            Modifier.fillMaxHeight()
+                .width(maxWidth * animatedFraction)
+                .background(Color(0xFFFF2E86))
+        )
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                formatLiveGiftValue(battle.challengerScore),
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Black
+            )
+            if (isCompleted) {
+                Text("انتهى", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                    Text(battle.challengerName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Text(formatLiveGiftValue(battle.challengerScore) + " 💎", color = Color(0xFFFFD68B), fontSize = 13.sp, fontWeight = FontWeight.Black)
-                }
-                Text("VS", color = Color(0xFFFF668B), fontSize = 12.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(horizontal = 8.dp))
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text(battle.opponentName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Text(formatLiveGiftValue(battle.opponentScore) + " 💎", color = Color(0xFFFFD68B), fontSize = 13.sp, fontWeight = FontWeight.Black)
-                }
-            }
-            Row(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color(0xFF453B51))) {
-                if (leftFraction > 0f) Box(Modifier.weight(leftFraction).fillMaxHeight().background(Color(0xFFFFB13B)))
-                if (rightFraction > 0f) Box(Modifier.weight(rightFraction).fillMaxHeight().background(Color(0xFFAB5CFF)))
-            }
-            if (battle.status == "completed") {
-                val winnerName = when (battle.winnerId) {
-                    battle.challengerId -> battle.challengerName
-                    battle.opponentId -> battle.opponentName
-                    else -> "تعادل"
-                }
-                Text("🏆 " + winnerName, color = Color(0xFFFFE19A), fontSize = 11.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.align(Alignment.CenterHorizontally))
-            } else {
-                Text("النقاط تُحسب من الهدايا المرسلة لصاحب كل بث خلال التحدي",
-                    color = Color.White.copy(alpha = .72f), fontSize = 9.sp,
-                    modifier = Modifier.align(Alignment.CenterHorizontally))
-            }
+            Text(
+                formatLiveGiftValue(battle.opponentScore),
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Black
+            )
+        }
+        Box(
+            Modifier.align(Alignment.CenterStart)
+                .offset(x = (maxWidth - markerSize) * animatedFraction)
+                .size(markerSize)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = .96f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Default.Bolt,
+                contentDescription = "مؤشر نتيجة التحدي",
+                tint = Color(0xFFFFB52E),
+                modifier = Modifier.size(19.dp)
+            )
         }
     }
 }
@@ -2585,17 +2590,27 @@ private fun VideoLiveRoomScreen(
         )
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // In battle mode, show both live rooms side by side like a live duel.
+        // Keep challenger on the left and opponent on the right on both devices.
         if (liveBattleState?.status == "active" && battleOpponentRoom != null) {
+            val mainTrack = if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack
+            val isChallengerRoom = roomName == liveBattleState?.challengerRoomKey
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    LiveKitRemoteVideo(liveRoom,
-                        if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack,
-                        Modifier.fillMaxSize(), mirror = isHost && cameraEnabled)
+                    if (isChallengerRoom) {
+                        LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
+                            mirror = isHost && cameraEnabled)
+                    } else {
+                        LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
+                    }
                 }
                 Box(Modifier.width(2.dp).fillMaxHeight().background(Color(0xFFFFD36B)))
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
+                    if (isChallengerRoom) {
+                        LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
+                    } else {
+                        LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
+                            mirror = isHost && cameraEnabled)
+                    }
                 }
             }
         } else {
@@ -2752,7 +2767,9 @@ private fun VideoLiveRoomScreen(
         liveBattleState?.takeIf { it.status == "active" || it.status == "completed" || (it.status == "pending" && it.challengerId == repository.currentUserId()) }?.let { battle ->
             LiveBattleScoreBoard(
                 battle = battle,
-                modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 12.dp).padding(top = if (isHost) 104.dp else 132.dp)
+                modifier = Modifier.align(Alignment.TopCenter)
+                    .padding(horizontal = 0.dp)
+                    .padding(top = if (isHost) 92.dp else 132.dp)
             )
         }
 
@@ -2792,19 +2809,19 @@ private fun VideoLiveRoomScreen(
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x66000000))))
                 .padding(horizontal = 3.dp, vertical = 7.dp)
         ) {
-            if (isHost) {
+            if (isHost && liveBattleState?.status != "active") {
                 Box(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(Brush.horizontalGradient(listOf(Color(0xFF652DB5), Color(0xFFE52D73))))
-                        .clickable(enabled = liveBattleState?.status != "active" && liveBattleState?.status != "pending") {
+                        .clickable(enabled = liveBattleState?.status != "pending") {
                             openBattleRoomPicker()
                         }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        if (liveBattleState?.status == "active") "⚔ التحدي جارٍ" else if (liveBattleState?.status == "pending") "⏳ دعوة التحدي مرسلة" else "⚔ صندوق التحديات • تحدّى بثاً آخر",
+                        if (liveBattleState?.status == "pending") "⏳ دعوة التحدي مرسلة" else "⚔ صندوق التحديات • تحدّى بثاً آخر",
                         color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black
                     )
                 }
