@@ -1,9 +1,18 @@
 package com.alrafidain.tik
 
 import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.util.Rational
 import android.os.Bundle
+import android.os.Build
+import android.os.SystemClock
+import android.Manifest
+import android.content.pm.PackageManager
+import android.widget.Toast
 import android.content.Context
 import android.net.Uri
 import android.content.Intent
@@ -21,6 +30,7 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
@@ -101,6 +111,53 @@ import io.livekit.android.compose.ui.VideoTrackView
 private const val DESIGNATED_OWNER_PROFILE_ID = "b4bc6de4-5df5-4f8c-a22b-d4a03797fddd"
 
 private data class GoogleSignInPayload(val idToken: String, val rawNonce: String)
+
+private const val APP_NOTIFICATION_CHANNEL = "alrafidain_updates"
+
+private fun showSystemNotification(context: Context, item: TikNotification) {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val channel = NotificationChannel(
+            APP_NOTIFICATION_CHANNEL,
+            "إشعارات الرافدين تيك",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply { description = "الشحن والتفاعلات وتنبيهات الحساب" }
+        manager.createNotificationChannel(channel)
+    }
+    val intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    }
+    val pendingIntent = PendingIntent.getActivity(
+        context, item.id.hashCode(), intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    val title = item.title.ifBlank {
+        when (item.kind) {
+            "wallet_topup" -> "تم شحن رصيدك"
+            "wallet_withdrawal" -> "تحديث على رصيدك"
+            "follow" -> "متابع جديد"
+            "like" -> "إعجاب جديد"
+            "comment" -> "تعليق جديد"
+            else -> "إشعار جديد من الرافدين تيك"
+        }
+    }
+    val body = item.body.ifBlank {
+        when (item.kind) {
+            "wallet_topup" -> "تمت إضافة ${item.coinAmount} ماسة إلى رصيدك"
+            "wallet_withdrawal" -> "تم تحديث رصيد الماسات"
+            else -> item.actorName
+        }
+    }
+    val notification = Notification.Builder(context, APP_NOTIFICATION_CHANNEL)
+        .setSmallIcon(R.mipmap.ic_launcher)
+        .setContentTitle(title)
+        .setContentText(body)
+        .setStyle(Notification.BigTextStyle().bigText(body))
+        .setAutoCancel(true)
+        .setContentIntent(pendingIntent)
+        .build()
+    manager.notify(item.id.hashCode(), notification)
+}
 
 private fun sha256Hex(value: String): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
@@ -219,6 +276,11 @@ private fun AlrafidainApp() {
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var liveRoomExpanded by remember { mutableStateOf(false) }
+    var rootBackPresses by remember { mutableIntStateOf(0) }
+    var lastRootBackAt by remember { mutableLongStateOf(0L) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
 
     fun refreshFeed() {
         scope.launch {
@@ -231,6 +293,58 @@ private fun AlrafidainApp() {
     }
 
     LaunchedEffect(Unit) { refreshFeed() }
+
+    // Ask for Android 13+ notification permission after the user has a session.
+    LaunchedEffect(signedIn) {
+        if (signedIn && Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // While the app is open, watch the user's notification feed and surface new items
+    // as Android notifications. Background delivery after the app is closed needs FCM.
+    LaunchedEffect(signedIn) {
+        if (!signedIn) return@LaunchedEffect
+        val knownIds = mutableSetOf<String>()
+        try {
+            withContext(Dispatchers.IO) { repository.loadNotifications() }.forEach { knownIds.add(it.id) }
+        } catch (_: Exception) { }
+        while (true) {
+            delay(30_000)
+            try {
+                val latest = withContext(Dispatchers.IO) { repository.loadNotifications() }
+                latest.asReversed().filter { knownIds.add(it.id) }.forEach { item ->
+                    if (Build.VERSION.SDK_INT < 33 ||
+                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                    ) showSystemNotification(context, item)
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
+    BackHandler(enabled = true) {
+        when {
+            showAuth -> showAuth = false
+            showNotifications -> showNotifications = false
+            liveRoomExpanded -> liveRoomExpanded = false
+            selected != 0 -> {
+                selected = 0
+                rootBackPresses = 0
+            }
+            else -> {
+                val now = SystemClock.elapsedRealtime()
+                rootBackPresses = if (now - lastRootBackAt <= 2_000L) rootBackPresses + 1 else 1
+                lastRootBackAt = now
+                if (rootBackPresses >= 3) {
+                    (context as? Activity)?.finish()
+                } else {
+                    Toast.makeText(context, "اضغط رجوع ${3 - rootBackPresses} مرات أخرى للخروج", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     if (showAuth) {
         AuthScreen(
