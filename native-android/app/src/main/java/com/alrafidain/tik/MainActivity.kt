@@ -298,7 +298,7 @@ private fun AlrafidainApp() {
                         selected = selected == index,
                         onClick = { selected = index },
                         icon = { Icon(icons[index], contentDescription = label, modifier = Modifier.size(20.dp)) },
-                        label = { Text(label, fontSize = if (compact) 8.sp else 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+                        label = { Text(label, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Brand,
                             selectedTextColor = Brand,
@@ -1788,7 +1788,7 @@ private fun LiveGiftStatChip(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
-        Text("$emoji $label", color = Color(0xFFEDE5F5), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text("$emoji $label", color = Color(0xFFEDE5F5), fontSize = if (compact) 8.sp else 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text(
             formatLiveGiftValue(amount),
             color = Color.White,
