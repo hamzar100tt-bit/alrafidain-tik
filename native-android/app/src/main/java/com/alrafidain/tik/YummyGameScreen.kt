@@ -73,7 +73,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
             Text("$bet", color = YummyGold, fontSize = 22.sp, fontWeight = FontWeight.Black)
             IconButton(onClick = { bet = (bet + 1).coerceAtMost(100) }, enabled = !spinning) { Icon(Icons.Default.Add, null, tint = Color.White) }
         }
-        Text("تكلفة الجولة: \${bet * lines} نقطة افتراضية", color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
+        Text("تكلفة الجولة: ${bet * lines} نقطة افتراضية", color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
         Spacer(Modifier.height(12.dp))
         Button(onClick = {
             val cost = bet * lines
