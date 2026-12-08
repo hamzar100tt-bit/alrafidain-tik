@@ -1522,11 +1522,7 @@ private fun LiveGiftArtwork(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val resourceKey = when (giftKey) {
-        "golden_lion", "tiger" -> "lion"
-        "phoenix" -> "dragon"
-        else -> giftKey
-    }
+    val resourceKey = giftKey
     val drawableId = remember(giftKey) {
         context.resources.getIdentifier("gift_$resourceKey", "drawable", context.packageName)
     }
@@ -1598,7 +1594,7 @@ private fun LiveGiftCelebrationOverlay(
     recipientMirror: Boolean
 ) {
     val context = LocalContext.current
-    LaunchedEffect(gift.id) { playLiveGiftSound(context, gift.giftKey, gift.unitCost * gift.quantity) }
+    // Gift sending and celebration are intentionally silent.
     val transition = rememberInfiniteTransition(label = "live-gift")
     val scale by transition.animateFloat(
         initialValue = 0.90f, targetValue = 1.08f,
@@ -1827,13 +1823,7 @@ private fun formatLiveGiftValue(value: Long): String =
     java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(value.coerceAtLeast(0L))
 
 private fun playLiveGiftSound(context: android.content.Context, giftKey: String, totalDiamonds: Int) {
-    runCatching {
-        val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 72)
-        val duration = if (totalDiamonds >= 1000) 340 else 150
-        val toneType = if (totalDiamonds >= 1000) android.media.ToneGenerator.TONE_PROP_BEEP2 else android.media.ToneGenerator.TONE_PROP_ACK
-        tone.startTone(toneType, duration)
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tone.release() }, duration.toLong() + 40L)
-    }
+    // No gift beep, Nokia tone, or other gift sound.
 }
 
 @Composable
@@ -2294,10 +2284,10 @@ private fun VideoLiveRoomScreen(
                         }
                     } else {
                         val visible = liveGiftCatalog.filter { item ->
-                            item.coinCost in 1..10000 && when (giftCategory) {
+                            item.coinCost in 1..20000 && when (giftCategory) {
                                 "خفيفة" -> item.coinCost <= 100
-                                "حيوانات" -> item.key in setOf("horse","giraffe","eagle","tiger","lion","golden_lion","dragon","phoenix")
-                                "ملكية" -> item.key in setOf("crown","sports_car","rocket","castle","galaxy")
+                                "حيوانات" -> item.key in setOf("giraffe","eagle","tiger","lion","dragon","phoenix")
+                                "ملكية" -> item.key in setOf("crown","sports_car","rocket","castle")
                                 "أسطورية" -> item.coinCost >= 2000
                                 else -> true
                             }
