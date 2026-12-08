@@ -8,10 +8,10 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "com.alrafidain.tik"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0-native"
+        versionCode = 4
+        versionName = "1.3.0-native"
         buildConfigField("String", "SUPABASE_URL", "\"https://gxzbgwgovtejjsmkouuv.supabase.co\"")
         buildConfigField("String", "SUPABASE_KEY", "\"sb_publishable_My_DP4QQei1tdT32rYLeGg_9XYinUWp\"")
     }
@@ -43,5 +43,6 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.livekit:livekit-android:2.30.0")
     implementation("io.livekit:livekit-android-compose-components:2.4.2")
+    implementation("com.uyali.beauty:uyali-beauty-sdk:1.0.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
