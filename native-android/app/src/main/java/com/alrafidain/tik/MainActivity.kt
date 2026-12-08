@@ -269,6 +269,7 @@ private fun AlrafidainApp() {
     var signedIn by remember { mutableStateOf(repository.hasSession()) }
     var showAuth by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
+    var showYummyGame by remember { mutableStateOf(false) }
     var pendingChatUserId by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableIntStateOf(0) }
     var replaySignal by remember { mutableIntStateOf(0) }
@@ -353,6 +354,7 @@ private fun AlrafidainApp() {
     BackHandler(enabled = true) {
         when {
             showAuth -> showAuth = false
+            showYummyGame -> showYummyGame = false
             showNotifications -> showNotifications = false
             liveRoomExpanded -> liveRoomExpanded = false
             selected != 0 -> {
@@ -427,6 +429,11 @@ private fun AlrafidainApp() {
         return
     }
 
+    if (showYummyGame) {
+        YummyGameScreen(onBack = { showYummyGame = false })
+        return
+    }
+
     val labels = listOf("الرئيسية", "اكتشف", "لايف", "الرسائل", "حسابي")
     val icons = listOf(Icons.Default.Home, Icons.Default.Explore, Icons.Default.Videocam, Icons.Default.ChatBubble, Icons.Default.Person)
     CompositionLocalProvider(
@@ -463,6 +470,13 @@ private fun AlrafidainApp() {
         }
 
         if (selected == 0) {
+            IconButton(
+                onClick = { showYummyGame = true },
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp)
+                    .size(42.dp).background(Color(0xCC3A1D50), CircleShape)
+            ) {
+                Text("🍒", fontSize = 23.sp)
+            }
             IconButton(
                 onClick = { selected = 6 },
                 modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 10.dp, top = 6.dp)
