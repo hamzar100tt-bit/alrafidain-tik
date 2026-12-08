@@ -95,6 +95,7 @@ private val Brand = Color(0xFFFF3157)
 private val Ink = Color(0xFF17171B)
 private val Muted = Color(0xFF777780)
 private val Canvas = Color(0xFFF7F7F8)
+private val LocalOpenDirectMessage = compositionLocalOf<((String) -> Unit)?> { null }
 
 private val audioLiveBackgroundUrls = listOf(
     "https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=1200&q=85",
@@ -203,6 +204,14 @@ private fun AlrafidainApp() {
 
     val labels = listOf("الرئيسية", "اكتشف", "لايف", "الرسائل", "حسابي")
     val icons = listOf(Icons.Default.Home, Icons.Default.Explore, Icons.Default.Videocam, Icons.Default.ChatBubble, Icons.Default.Person)
+    CompositionLocalProvider(
+        LocalOpenDirectMessage provides { targetId ->
+            if (targetId != repository.currentUserId()) {
+                pendingChatUserId = targetId
+                selected = 3
+            }
+        }
+    ) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (showNotifications) {
             NotificationsScreen(repository, onBack = { showNotifications = false })
@@ -290,6 +299,7 @@ private fun AlrafidainApp() {
                 }
             }
         }
+    }
     }
 }
 
@@ -2815,6 +2825,8 @@ private fun PublicCommentProfileScreen(
     onMessage: ((String) -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
+    val inheritedMessageAction = LocalOpenDirectMessage.current
+    val messageAction = onMessage ?: inheritedMessageAction
     var profile by remember(userId) { mutableStateOf<SupabaseRepository.DiscoverProfile?>(null) }
     var stats by remember(userId) { mutableStateOf<TikProfileStats?>(null) }
     var following by remember(userId) { mutableStateOf(false) }
@@ -2848,26 +2860,36 @@ private fun PublicCommentProfileScreen(
         } else {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 val publicOwnerStyle = userId == DESIGNATED_OWNER_PROFILE_ID
-                Spacer(Modifier.height(8.dp))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    Box(Modifier.padding(top = 35.dp).fillMaxWidth().height(110.dp)
-                        .background(Brush.verticalGradient(listOf(Color(0xFF281047), Color(0xFF080D24)))))
+                Box(Modifier.fillMaxWidth().height(212.dp), contentAlignment = Alignment.TopCenter) {
+                    Box(
+                        Modifier.fillMaxWidth().padding(top = 58.dp).height(126.dp)
+                            .background(Brush.verticalGradient(listOf(Color(0xFF35145B), Color(0xFF11132C))))
+                    )
                     val avatar = profile?.avatarUrl
                     if (publicOwnerStyle) {
                         AnimatedWingedProfileAvatar(
                             avatarUrl = avatar,
-                            frameWidth = 198.dp,
-                            contentDescription = profile?.displayName
+                            frameWidth = 174.dp,
+                            contentDescription = profile?.displayName,
+                            onClick = null
                         )
                     } else if (!avatar.isNullOrBlank()) {
-                        AsyncImage(model = avatar, contentDescription = profile?.displayName,
+                        AsyncImage(
+                            model = avatar,
+                            contentDescription = profile?.displayName,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(112.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape))
-                    } else Box(Modifier.size(112.dp).clip(CircleShape).background(Brand), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(58.dp))
+                            modifier = Modifier.offset(y = 53.dp).size(132.dp)
+                                .clip(CircleShape).background(Color.White)
+                                .border(5.dp, Color.White, CircleShape)
+                        )
+                    } else {
+                        Box(
+                            Modifier.offset(y = 53.dp).size(132.dp).clip(CircleShape)
+                                .background(Brand).border(5.dp, Color.White, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(66.dp)) }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Text(profile?.displayName.orEmpty(), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                     if (userId == DESIGNATED_OWNER_PROFILE_ID) {
@@ -2882,6 +2904,11 @@ private fun PublicCommentProfileScreen(
                 }
                 Text("ID: ${profile?.publicId?.takeIf { it > 0L } ?: "—"}", color = Color(0xFF9A9AA3), fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
+                Text(
+                    profile?.bio?.takeIf { it.isNotBlank() } ?: "ما أضاف نبذة عن نفسه بعد",
+                    color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
+                )
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("الداعم" to (profile?.accountLevel ?: 1), "المضيف" to (profile?.creatorLevel ?: 1)).forEach { item ->
@@ -2939,8 +2966,8 @@ private fun PublicCommentProfileScreen(
                         Text(if (followBusy) "..." else if (following) "متابَع ✓" else "＋ متابعة",
                             fontWeight = FontWeight.Bold, maxLines = 1)
                     }
-                    if (onMessage != null) {
-                        OutlinedButton(onClick = { onMessage.invoke(userId) },
+                    if (messageAction != null) {
+                        OutlinedButton(onClick = { messageAction.invoke(userId) },
                             modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 6.dp),
                             shape = RoundedCornerShape(25.dp)) {
                             Icon(Icons.Default.Chat, null, modifier = Modifier.size(16.dp))
