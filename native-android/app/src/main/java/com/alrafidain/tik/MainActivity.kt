@@ -5013,7 +5013,16 @@ private fun MessagesScreen(
     }
 
     if (selectedChat != null) {
-        DirectChatScreen(repository, selectedChat!!, onBack = { selectedChat = null; refresh() })
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { selectedChat = null; refresh() },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            DirectChatScreen(
+                repository = repository,
+                chat = selectedChat!!,
+                onBack = { selectedChat = null; refresh() }
+            )
+        }
         return
     }
     Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding().padding(top = 56.dp, bottom = 86.dp).padding(horizontal = 16.dp)) {
