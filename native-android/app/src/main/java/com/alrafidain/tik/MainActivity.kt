@@ -2428,58 +2428,7 @@ private fun VideoLiveRoomScreen(
                 Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
                 Text("  ${liveRoom.remoteParticipants.size + if (isHost) 1 else 0}", color = Color.White, fontSize = 11.sp)
             }
-            IconButton(onClick = { showMenu = true }) {
-                Icon(Icons.Default.MoreVert, "المزيد", tint = Color.White)
-            }
-            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                if (isHost) {
-                    DropdownMenuItem(text = { Text("فلتر: طبيعي") }, onClick = {
-                        selectedLiveLook = LiveYuvFilterProcessor.Look.NATURAL
-                        liveFilterProcessor?.look = selectedLiveLook
-                        showMenu = false
-                    })
-                    DropdownMenuItem(text = { Text("فلتر: دافئ") }, onClick = {
-                        selectedLiveLook = LiveYuvFilterProcessor.Look.WARM
-                        liveFilterProcessor?.look = selectedLiveLook
-                        showMenu = false
-                    })
-                    DropdownMenuItem(text = { Text("فلتر: بارد") }, onClick = {
-                        selectedLiveLook = LiveYuvFilterProcessor.Look.COOL
-                        liveFilterProcessor?.look = selectedLiveLook
-                        showMenu = false
-                    })
-                    DropdownMenuItem(text = { Text("فلتر: وردي") }, onClick = {
-                        selectedLiveLook = LiveYuvFilterProcessor.Look.PINK
-                        liveFilterProcessor?.look = selectedLiveLook
-                        showMenu = false
-                    })
-                    DropdownMenuItem(text = { Text("فلتر: سينمائي") }, onClick = {
-                        selectedLiveLook = LiveYuvFilterProcessor.Look.CINEMA
-                        liveFilterProcessor?.look = selectedLiveLook
-                        showMenu = false
-                    })
-                    DropdownMenuItem(text = { Text("فلتر: إضاءة") }, onClick = {
-                        selectedLiveLook = LiveYuvFilterProcessor.Look.BRIGHT
-                        liveFilterProcessor?.look = selectedLiveLook
-                        showMenu = false
-                    })
-                    DropdownMenuItem(text = { Text("فلتر: ناعم") }, onClick = {
-                        selectedLiveLook = LiveYuvFilterProcessor.Look.SOFT
-                        liveFilterProcessor?.look = selectedLiveLook
-                        showMenu = false
-                    })
-                }
-                DropdownMenuItem(text = { Text("الإبلاغ عن البث") }, onClick = { showMenu = false; showReportDialog = true })
-                DropdownMenuItem(text = { Text("مشاركة البث") }, onClick = {
-                    showMenu = false
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "شاهد بث $roomName على الرافدين تيك")
-                    }
-                    runCatching { context.startActivity(Intent.createChooser(shareIntent, "مشاركة البث")) }
-                })
-                if (isHost) DropdownMenuItem(text = { Text("تحديث التعليقات") }, onClick = { showMenu = false; chatRefreshKey++ })
-            }
+
         }
 
         if (isHost) {
@@ -2745,6 +2694,50 @@ private fun VideoLiveRoomScreen(
                         unfocusedContainerColor = Color(0x66000000)
                     )
                 )
+                if (isHost) {
+                    Box {
+                        IconButton(
+                            onClick = { showMenu = !showMenu },
+                            modifier = Modifier.size(42.dp).background(Color(0xCC25212B), CircleShape)
+                        ) { Icon(Icons.Default.Menu, "أدوات البث", tint = Color.White, modifier = Modifier.size(25.dp)) }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(text = { Text("الموجودون") }, leadingIcon = { Icon(Icons.Default.Groups, null) },
+                                onClick = { showMenu = false; showViewersDialog = true })
+                            DropdownMenuItem(text = { Text("مشاركة") }, leadingIcon = { Icon(Icons.Default.Share, null) },
+                                onClick = {
+                                    showMenu = false
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, "شاهد بث $roomName على الرافدين تيك")
+                                    }
+                                    runCatching { context.startActivity(Intent.createChooser(shareIntent, "مشاركة البث")) }
+                                })
+                            DropdownMenuItem(text = { Text("كاميرا") }, leadingIcon = { Icon(if (cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff, null) },
+                                onClick = { showMenu = false; permissionPurpose = "camera"; permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA)) })
+                            DropdownMenuItem(text = { Text("قلب الكاميرا") }, leadingIcon = { Icon(Icons.Default.Cameraswitch, null) },
+                                onClick = {
+                                    showMenu = false
+                                    scope.launch {
+                                        try {
+                                            val track = localVideoTrack as? LocalVideoTrack
+                                            val nextPosition = when (track?.options?.position) {
+                                                CameraPosition.FRONT -> CameraPosition.BACK
+                                                CameraPosition.BACK -> CameraPosition.FRONT
+                                                else -> CameraPosition.FRONT
+                                            }
+                                            track?.switchCamera(position = nextPosition)
+                                        } catch (e: Exception) { connectionError = e.message ?: "تعذر تبديل الكاميرا" }
+                                    }
+                                })
+                            DropdownMenuItem(text = { Text("مايك") }, leadingIcon = { Icon(if (micEnabled) Icons.Default.Mic else Icons.Default.MicOff, null) },
+                                onClick = { showMenu = false; permissionPurpose = "mic"; permissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO)) })
+                            DropdownMenuItem(text = { Text("إعجاب") }, leadingIcon = { Icon(Icons.Default.Favorite, null, tint = Brand) },
+                                onClick = { showMenu = false; showHeart = true })
+                            DropdownMenuItem(text = { Text("تعليقات") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
+                                onClick = { showMenu = false; showChat = !showChat })
+                        }
+                    }
+                }
                 IconButton(
                     enabled = message.isNotBlank() && !sendingChat,
                     onClick = {
