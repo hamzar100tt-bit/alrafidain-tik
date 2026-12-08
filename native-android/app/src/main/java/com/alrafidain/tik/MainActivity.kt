@@ -1522,7 +1522,7 @@ private fun LiveGiftArtwork(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val resourceKey = giftKey
+    val resourceKey = if (giftKey == "phoenix") "dragon" else giftKey
     val drawableId = remember(giftKey) {
         context.resources.getIdentifier("gift_$resourceKey", "drawable", context.packageName)
     }
@@ -1579,7 +1579,9 @@ private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
         factory = { ctx ->
             PlayerView(ctx).apply {
                 this.player = player
+                useTextureView = true
                 useController = false
+                keepContentOnPlayerReset = true
                 resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
