@@ -189,7 +189,7 @@ class SupabaseRepository(private val context: Context) {
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
-                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر إرسال دعوة التحدي (\${response.code})")
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر إرسال دعوة التحدي (${response.code})")
             }
             return body.trim().trim('"')
         }
@@ -204,7 +204,7 @@ class SupabaseRepository(private val context: Context) {
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
-                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر الرد على دعوة التحدي (\${response.code})")
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر الرد على دعوة التحدي (${response.code})")
             }
             return body.trim().trim('"')
         }
@@ -217,7 +217,7 @@ class SupabaseRepository(private val context: Context) {
             .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IOException("تعذر تحديث التحدي (\${response.code}): $body")
+            if (!response.isSuccessful) throw IOException("تعذر تحديث التحدي (${response.code}): $body")
             if (body.isBlank() || body.trim() == "null") return null
             val row = runCatching { JSONObject(body) }.getOrElse { return null }
             val id = row.optString("id")
