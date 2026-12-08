@@ -65,6 +65,23 @@ data class LiveGiftRoomStats(
 data class LiveKitCredentials(val serverUrl: String, val participantToken: String, val room: String, val role: String)
 
 data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null)
+data class LiveBattleState(
+    val id: String,
+    val status: String,
+    val challengerRoomKey: String,
+    val opponentRoomKey: String,
+    val challengerId: String,
+    val opponentId: String,
+    val challengerName: String,
+    val challengerAvatar: String?,
+    val opponentName: String,
+    val opponentAvatar: String?,
+    val challengerScore: Long,
+    val opponentScore: Long,
+    val remainingSeconds: Int,
+    val inviteRemainingSeconds: Int,
+    val winnerId: String?
+)
 
 class SupabaseRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("alrafidain_session", Context.MODE_PRIVATE)
@@ -160,6 +177,69 @@ class SupabaseRepository(private val context: Context) {
             val ownerName = profile?.displayName?.ifBlank { profile.username }?.ifBlank { "مستخدم" } ?: "مستخدم"
             LiveRoomInfo(row.optString("id"), row.optString("title").ifBlank { "بث مباشر" },
                 row.optString("room_key"), row.optString("room_type"), ownerId, ownerName, profile?.avatarUrl, row.optString("cover_url").takeIf { it.isNotBlank() })
+        }
+    }
+
+    fun createLiveBattleInvite(myRoomKey: String, opponentRoomKey: String): String {
+        val payload = JSONObject().put("p_my_room_key", myRoomKey).put("p_opponent_room_key", opponentRoomKey)
+        val request = authedRequest("$base/rest/v1/rpc/create_live_battle_invite")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر إرسال دعوة التحدي (\${response.code})")
+            }
+            return body.trim().trim('"')
+        }
+    }
+
+    fun respondLiveBattleInvite(battleId: String, accept: Boolean): String {
+        val payload = JSONObject().put("p_battle_id", battleId).put("p_accept", accept)
+        val request = authedRequest("$base/rest/v1/rpc/respond_live_battle_invite")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر الرد على دعوة التحدي (\${response.code})")
+            }
+            return body.trim().trim('"')
+        }
+    }
+
+    fun loadLiveBattleState(roomKey: String): LiveBattleState? {
+        val payload = JSONObject().put("p_room_key", roomKey)
+        val request = authedRequest("$base/rest/v1/rpc/get_live_battle_state")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحديث التحدي (\${response.code}): $body")
+            if (body.isBlank() || body.trim() == "null") return null
+            val row = runCatching { JSONObject(body) }.getOrElse { return null }
+            val id = row.optString("id")
+            if (id.isBlank() || id == "null") return null
+            fun nullable(name: String): String? = row.optString(name).takeIf { it.isNotBlank() && it != "null" }
+            return LiveBattleState(
+                id = id,
+                status = row.optString("status"),
+                challengerRoomKey = row.optString("challenger_room_key"),
+                opponentRoomKey = row.optString("opponent_room_key"),
+                challengerId = row.optString("challenger_id"),
+                opponentId = row.optString("opponent_id"),
+                challengerName = row.optString("challenger_name").ifBlank { "المتحدي" },
+                challengerAvatar = nullable("challenger_avatar"),
+                opponentName = row.optString("opponent_name").ifBlank { "المنافس" },
+                opponentAvatar = nullable("opponent_avatar"),
+                challengerScore = row.optLong("challenger_score", 0L).coerceAtLeast(0L),
+                opponentScore = row.optLong("opponent_score", 0L).coerceAtLeast(0L),
+                remainingSeconds = row.optInt("remaining_seconds", 0).coerceAtLeast(0),
+                inviteRemainingSeconds = row.optInt("invite_remaining_seconds", 0).coerceAtLeast(0),
+                winnerId = nullable("winner_id")
+            )
         }
     }
 
