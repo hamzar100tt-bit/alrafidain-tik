@@ -2594,7 +2594,15 @@ private fun VideoLiveRoomScreen(
         if (liveBattleState?.status == "active" && battleOpponentRoom != null) {
             val mainTrack = if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack
             val isChallengerRoom = roomName == liveBattleState?.challengerRoomKey
-            Row(Modifier.fillMaxSize()) {
+            // Match the TikTok battle canvas: two portrait feeds side-by-side in a
+            // centered landscape frame, leaving black space above and below for live UI.
+            Row(
+                Modifier.align(Alignment.Center)
+                    .fillMaxWidth()
+                    .aspectRatio(1.16f)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.Black)
+            ) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     if (isChallengerRoom) {
                         LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
