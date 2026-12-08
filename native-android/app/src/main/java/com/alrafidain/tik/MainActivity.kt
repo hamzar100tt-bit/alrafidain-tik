@@ -1821,6 +1821,16 @@ private fun VideoLiveRoomScreen(
     initialLook: LiveYuvFilterProcessor.Look = LiveYuvFilterProcessor.Look.NATURAL
 ) {
     val context = LocalContext.current
+    DisposableEffect(context) {
+        val activity = context as? Activity
+        val window = activity?.window
+        window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN or
+            android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
     val liveRoom = remember(roomName) { LiveKit.create(context.applicationContext) }
     val scope = rememberCoroutineScope()
     var cameraEnabled by remember(roomName) { mutableStateOf(false) }
@@ -2438,24 +2448,7 @@ private fun VideoLiveRoomScreen(
 
         }
 
-        if (isHost) {
-            Row(
-                Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 96.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clip(RoundedCornerShape(7.dp))
-                        .background(Color(0xCCF12D52)).padding(horizontal = 9.dp, vertical = 5.dp)
-                ) {
-                    Box(Modifier.size(6.dp).background(Color.White, CircleShape))
-                    Text("  LIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-                }
-                Text("أدوات المضيف", color = Color.White, fontSize = 10.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(7.dp)).background(Color(0x77000000)).padding(horizontal = 9.dp, vertical = 5.dp))
-            }
-        } else {
+        if (!isHost) {
             Row(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(top = 82.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -2483,95 +2476,6 @@ private fun VideoLiveRoomScreen(
                 .fillMaxWidth()
                 .padding(start = 12.dp, end = if (isHost) 72.dp else 12.dp, top = 130.dp)
         )
-
-        if (isHost) Column(
-            Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, top = 45.dp, bottom = 105.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = { if (isHost) showViewersDialog = true else openLiveGiftShop() },
-                    modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)
-                ) {
-                    Icon(
-                        if (isHost) Icons.Default.Groups else Icons.Default.CardGiftcard,
-                        if (isHost) "الموجودون" else "الهدايا",
-                        tint = if (isHost) Color.White else Color(0xFFFFB800),
-                        modifier = Modifier.size(27.dp)
-                    )
-                }
-                Text(if (isHost) "الموجودون" else "هدايا", color = Color.White, fontSize = 10.sp)
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = {
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "شاهد بث $roomName على الرافدين تيك")
-                    }
-                    runCatching { context.startActivity(Intent.createChooser(shareIntent, "مشاركة البث")) }
-                }, modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)) {
-                    Icon(Icons.Default.Share, "مشاركة", tint = Color.White, modifier = Modifier.size(25.dp))
-                }
-                Text("مشاركة", color = Color.White, fontSize = 10.sp)
-            }
-            if (isHost) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconButton(
-                        onClick = {
-                            permissionPurpose = "camera"
-                            permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA))
-                        },
-                        modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)
-                    ) { Icon(if (cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff, "الكاميرا", tint = Color.White) }
-                    Text("كاميرا", color = Color.White, fontSize = 10.sp)
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconButton(
-                        enabled = cameraEnabled && localVideoTrack != null,
-                        onClick = {
-                            scope.launch {
-                                try {
-                                    val track = localVideoTrack as? LocalVideoTrack
-                                    val nextPosition = when (track?.options?.position) {
-                                        CameraPosition.FRONT -> CameraPosition.BACK
-                                        CameraPosition.BACK -> CameraPosition.FRONT
-                                        else -> CameraPosition.FRONT
-                                    }
-                                    track?.switchCamera(position = nextPosition)
-                                } catch (e: Exception) {
-                                    connectionError = e.message ?: "تعذر تبديل الكاميرا"
-                                }
-                            }
-                        },
-                        modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)
-                    ) { Icon(Icons.Default.Cameraswitch, "تبديل الكاميرا", tint = Color.White) }
-                    Text("قلب الكاميرا", color = Color.White, fontSize = 10.sp)
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconButton(
-                        onClick = {
-                            permissionPurpose = "mic"
-                            permissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO))
-                        },
-                        modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)
-                    ) { Icon(if (micEnabled) Icons.Default.Mic else Icons.Default.MicOff, "المايك", tint = Color.White) }
-                    Text("مايك", color = Color.White, fontSize = 10.sp)
-                }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = { showHeart = true }, modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)) {
-                    Icon(Icons.Default.Favorite, "إعجاب", tint = Color(0xFFFF3157), modifier = Modifier.size(27.dp))
-                }
-                Text("إعجاب", color = Color.White, fontSize = 10.sp)
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = { showChat = !showChat }, modifier = Modifier.size(46.dp).background(Color(0x66000000), CircleShape)) {
-                    Icon(Icons.Default.Chat, "التعليقات", tint = Color.White)
-                }
-                Text("تعليقات", color = Color.White, fontSize = 10.sp)
-            }
-        }
 
         if (showHeart) {
             Text("♥", color = Color(0xFFFF3157), fontSize = 42.sp,
