@@ -1,7 +1,5 @@
 package com.alrafidain.tik
 
-import android.media.AudioManager
-import android.media.ToneGenerator
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -118,7 +116,6 @@ fun YummyGameScreen(onBack: () -> Unit) {
     var spinning by remember { mutableStateOf(false) }
     var fastMode by rememberSaveable { mutableStateOf(false) }
     var autoMode by rememberSaveable { mutableStateOf(false) }
-    var soundOn by rememberSaveable { mutableStateOf(true) }
     var freeSpins by rememberSaveable { mutableIntStateOf(0) }
     var lastWin by rememberSaveable { mutableIntStateOf(0) }
     var totalWon by rememberSaveable { mutableIntStateOf(0) }
@@ -131,8 +128,6 @@ fun YummyGameScreen(onBack: () -> Unit) {
     var infoDialog by remember { mutableStateOf("") }
     val history = remember { mutableStateListOf<String>() }
     val scope = rememberCoroutineScope()
-    val tone = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 45) }
-    DisposableEffect(Unit) { onDispose { tone.release() } }
     val spinCost = bet * lines
 
     val startSpin: () -> Unit = {
@@ -147,7 +142,6 @@ fun YummyGameScreen(onBack: () -> Unit) {
                 lastWin = 0
                 winningLines = emptyList()
                 if (freeSpinUsed) freeSpins-- else credits -= spinCost
-                if (soundOn) tone.startTone(ToneGenerator.TONE_PROP_ACK, 100)
                 scope.launch {
                     val finalGrid = randomYummyGrid()
                     for (col in 0..4) {
@@ -162,7 +156,6 @@ fun YummyGameScreen(onBack: () -> Unit) {
                         stopped[col] = finalGrid[col]
                         reels = stopped
                         rolling[col] = false
-                        if (soundOn) tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 55)
                         delay(if (fastMode) 100L else 210L)
                     }
                     val result = evaluateYummyGrid(finalGrid, lines, bet)
@@ -184,7 +177,6 @@ fun YummyGameScreen(onBack: () -> Unit) {
                     }
                     spinning = false
                     showWin = result.points > 0 || result.bonusSpins > 0
-                    if (soundOn && result.points > 0) tone.startTone(ToneGenerator.TONE_PROP_ACK, 240)
                 }
             }
         }
@@ -227,7 +219,6 @@ fun YummyGameScreen(onBack: () -> Unit) {
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically) {
                     HeaderIcon("📊") { infoDialog="إحصائيات الجلسة\nعدد الجولات: ${totalSpins}\nإجمالي الأرباح: ${totalWon} نقطة\nأكبر فوز: ${biggestWin} نقطة\nالرصيد الحالي: ${credits} نقطة" }
-                    HeaderIcon(if(soundOn) "♫" else "🔇") { soundOn=!soundOn; if(soundOn) tone.startTone(ToneGenerator.TONE_PROP_BEEP,100) }
                     HeaderIcon("◷") { infoDialog="history" }
                     HeaderIcon("?") { infoDialog="help" }
                     HeaderIcon("⌂") { autoMode=false; onBack() }
