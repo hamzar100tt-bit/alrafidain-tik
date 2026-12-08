@@ -5575,6 +5575,7 @@ private fun LiveBroadcastSetupScreen(
         }
     }
     var selectedFilter by remember { mutableIntStateOf(0) }
+    var selectedBeauty by remember { mutableIntStateOf(1) }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> onCoverSelected(uri) }
     val filters = listOf("طبيعي", "دافئ", "وردي", "بارد", "سينمائي")
     val filterTints = listOf(Color.Transparent, Color(0x22FFB36B), Color(0x22FF6F9D), Color(0x223A9BFF), Color(0x330B1028))
@@ -5635,6 +5636,31 @@ private fun LiveBroadcastSetupScreen(
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(24.dp).clip(CircleShape).background(filterTints[index].let { if (it == Color.Transparent) Color(0xFF777777) else it }))
                     Text(filter, color = Color.White, fontSize = 10.sp, maxLines = 1)
+                }
+            }
+        }
+        Text("تجميل Uyali", color = Color.White, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 6.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("إيقاف", "تجميل خفيف", "بشرة ناعمة", "تفتيح البشرة").forEachIndexed { index, label ->
+                Surface(
+                    color = if (selectedBeauty == index) Brand else Color(0xFF242424),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.clickable {
+                        selectedBeauty = index
+                        when (index) {
+                            0 -> { UyaliLiveVideoProcessor.defaultSkinLevel = 0f; UyaliLiveVideoProcessor.defaultWhiteLevel = 0f }
+                            1 -> { UyaliLiveVideoProcessor.defaultSkinLevel = 18f; UyaliLiveVideoProcessor.defaultWhiteLevel = 8f }
+                            2 -> { UyaliLiveVideoProcessor.defaultSkinLevel = 35f; UyaliLiveVideoProcessor.defaultWhiteLevel = 12f }
+                            3 -> { UyaliLiveVideoProcessor.defaultSkinLevel = 28f; UyaliLiveVideoProcessor.defaultWhiteLevel = 24f }
+                        }
+                    }
+                ) {
+                    Text(label, color = Color.White, fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
                 }
             }
         }
