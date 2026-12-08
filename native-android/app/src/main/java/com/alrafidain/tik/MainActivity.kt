@@ -2879,18 +2879,17 @@ private fun PublicCommentProfileScreen(
                 }
                 Text("ID: ${profile?.publicId?.takeIf { it > 0L } ?: "—"}", color = Color(0xFF9A9AA3), fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
-                Text(profile?.bio?.ifBlank { "ما أضاف نبذة عن نفسه بعد" } ?: "ما أضاف نبذة عن نفسه بعد",
-                    color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp))
-                SupportLevelCard(
-                    supportPoints = profile?.supportPoints ?: 0L,
-                    accountLevel = profile?.accountLevel ?: 1,
-                    onClick = {}
-                )
-                CreatorLevelCard(
-                    receivedSupportPoints = profile?.receivedSupportPoints ?: 0L,
-                    creatorLevel = profile?.creatorLevel ?: 1
-                )
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("الداعم" to (profile?.accountLevel ?: 1), "المضيف" to (profile?.creatorLevel ?: 1)).forEach { item ->
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFF1F2F6)).padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(item.first, color = Muted, fontSize = 12.sp)
+                            Text("LV. ${item.second.coerceIn(1, 40)}", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
