@@ -221,12 +221,12 @@ class SupabaseRepository(private val context: Context) {
     }
 
     fun loadLiveGiftCatalog(): List<LiveGiftItem> {
-        val rows = fetchAuthedRows("live_gift_catalog?enabled=eq.true&coin_cost=lte.10000&select=gift_key,display_name,emoji,coin_cost&order=coin_cost.asc")
+        val rows = fetchAuthedRows("live_gift_catalog?enabled=eq.true&coin_cost=lte.20000&select=gift_key,display_name,emoji,coin_cost&order=coin_cost.asc")
         return (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
             LiveGiftItem(row.optString("gift_key"), row.optString("display_name").ifBlank { "هدية" },
                 row.optString("emoji").ifBlank { "🎁" }, row.optInt("coin_cost", 0))
-        }.filter { it.coinCost in 1..10000 }
+        }.filter { it.coinCost in 1..20000 }
     }
 
     private fun loadMyPrivateAccountData(): JSONObject {
