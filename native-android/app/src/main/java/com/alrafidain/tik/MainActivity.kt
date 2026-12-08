@@ -2833,6 +2833,7 @@ private fun PublicCommentProfileScreen(
     var loading by remember(userId) { mutableStateOf(true) }
     var followBusy by remember(userId) { mutableStateOf(false) }
     var error by remember(userId) { mutableStateOf<String?>(null) }
+    var selectedProfilePost by remember(userId) { mutableStateOf<TikVideo?>(null) }
     LaunchedEffect(userId) {
         try {
             // Load the public identity first. Optional counters/follow state must not blank
@@ -2867,12 +2868,14 @@ private fun PublicCommentProfileScreen(
                     )
                     val avatar = profile?.avatarUrl
                     if (publicOwnerStyle) {
-                        AnimatedWingedProfileAvatar(
-                            avatarUrl = avatar,
-                            frameWidth = 174.dp,
-                            contentDescription = profile?.displayName,
-                            onClick = null
-                        )
+                        Box(Modifier.offset(y = 38.dp)) {
+                            AnimatedWingedProfileAvatar(
+                                avatarUrl = avatar,
+                                frameWidth = 174.dp,
+                                contentDescription = profile?.displayName,
+                                onClick = null
+                            )
+                        }
                     } else if (!avatar.isNullOrBlank()) {
                         AsyncImage(
                             model = avatar,
@@ -2995,7 +2998,9 @@ private fun PublicCommentProfileScreen(
                     items(stats?.posts.orEmpty().size) { index ->
                         val post = stats?.posts.orEmpty()[index]
                         Box(
-                            Modifier.fillMaxWidth().aspectRatio(0.78f).background(Color(0xFFF0F0F2))
+                            Modifier.fillMaxWidth().aspectRatio(0.78f)
+                                .background(Color(0xFFF0F0F2))
+                                .clickable { selectedProfilePost = post }
                         ) {
                             if (post.mediaType == "image" && post.videoUrl.isNotBlank()) {
                                 AsyncImage(
@@ -3019,6 +3024,31 @@ private fun PublicCommentProfileScreen(
                 if (stats?.posts.isNullOrEmpty()) Text("ماكو منشورات بعد", color = Muted,
                     modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
                 Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+    selectedProfilePost?.let { post ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { selectedProfilePost = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                VideoFeedPage(
+                    video = post,
+                    repository = repository,
+                    active = true,
+                    replaySignal = 0,
+                    signedIn = repository.hasSession(),
+                    onLogin = {},
+                    onVideoDeleted = { selectedProfilePost = null }
+                )
+                IconButton(
+                    onClick = { selectedProfilePost = null },
+                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(10.dp)
+                        .background(Color.Black.copy(alpha = .45f), CircleShape)
+                ) {
+                    Icon(Icons.Default.Close, "إغلاق المنشور", tint = Color.White)
+                }
             }
         }
     }
