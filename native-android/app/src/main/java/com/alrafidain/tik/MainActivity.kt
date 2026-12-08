@@ -24,6 +24,7 @@ import androidx.activity.ComponentActivity
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
@@ -179,13 +180,14 @@ private suspend fun requestGoogleSignInPayload(
     }
 
     val rawNonce = UUID.randomUUID().toString()
-    val googleIdOption = GetGoogleIdOption.Builder()
-        .setFilterByAuthorizedAccounts(false)
+    // This is the explicit Google-button flow: it opens Google's account
+    // chooser, lists device Google accounts, and offers Add account when needed.
+    val googleSignInOption = GetSignInWithGoogleOption.Builder()
         .setServerClientId(webClientId)
         .setNonce(sha256Hex(rawNonce))
         .build()
     val request = GetCredentialRequest.Builder()
-        .addCredentialOption(googleIdOption)
+        .addCredentialOption(googleSignInOption)
         .build()
 
     val credentialResult = CredentialManager.create(context).getCredential(
