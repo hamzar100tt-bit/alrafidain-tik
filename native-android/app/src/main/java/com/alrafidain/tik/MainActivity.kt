@@ -107,7 +107,7 @@ private val audioLiveBackgroundUrls = listOf(
     "https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=1200&q=85"
 )
 
-private data class LiveChatMessage(val userId: String, val text: String, val displayName: String, val avatarUrl: String?)
+private data class LiveChatMessage(val userId: String, val text: String, val displayName: String, val avatarUrl: String?, val username: String = "", val accountLevel: Int = 1)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -909,7 +909,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
             while (true) {
                 try {
                     val latest = withContext(Dispatchers.IO) { repository.loadLiveChatMessages(roomName) }
-                    chat = latest.map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl) }
+                    chat = latest.map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl, it.username, it.accountLevel) }
                 } catch (_: Exception) { }
                 delay(2500)
             }
@@ -1233,7 +1233,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                             try {
                                 withContext(Dispatchers.IO) { repository.sendLiveChatMessage(roomName, message) }
                                 chat = withContext(Dispatchers.IO) { repository.loadLiveChatMessages(roomName) }
-                                    .map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl) }
+                                    .map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl, it.username, it.accountLevel) }
                                 draft = ""
                             } catch (e: Exception) { error = e.message ?: "تعذر إرسال التعليق" }
                         }
@@ -2057,7 +2057,7 @@ private fun VideoLiveRoomScreen(
         if (connected && showChat) {
             while (true) {
                 try {
-                    chatItems = withContext(Dispatchers.IO) { repository.loadLiveChatMessages(roomName).map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl) } }
+                    chatItems = withContext(Dispatchers.IO) { repository.loadLiveChatMessages(roomName).map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl, it.username, it.accountLevel) } }
                     chatError = null
                 } catch (e: Exception) { chatError = e.message ?: "تعذر تحميل التعليقات" }
                 kotlinx.coroutines.delay(5000)
@@ -2524,7 +2524,14 @@ private fun VideoLiveRoomScreen(
                                     selectedBroadcastProfileId = item.userId
                                 }
                             ) {
-                                Text(item.displayName, color = Color(0xFFFFD2A5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(item.displayName, color = Color(0xFFFFD2A5), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    if (item.username.isNotBlank()) Text("@${item.username}", color = Color.White.copy(alpha = .62f), fontSize = 9.sp,
+                                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text("💎 LV.${item.accountLevel.coerceIn(1, 40)}", color = Color(0xFF9FD8FF), fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                }
                                 if (item.userId == DESIGNATED_OWNER_PROFILE_ID) {
                                     Icon(Icons.Default.Verified, contentDescription = "حساب موثق",
                                         tint = Color(0xFF168BFA), modifier = Modifier.padding(start = 3.dp).size(13.dp))
