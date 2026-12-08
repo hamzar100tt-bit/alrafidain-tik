@@ -548,6 +548,11 @@ private fun LiveRoomsScreen(
             onBack = {
                 openedAudioRoom = null
                 onRoomExpanded(false)
+                scope.launch {
+                    runCatching { withContext(Dispatchers.IO) { repository.loadLiveRooms() } }
+                        .onSuccess { rooms = it; roomsError = null }
+                        .onFailure { roomsError = it.message ?: "تعذر تحديث قائمة البثوث" }
+                }
             }
         )
         return
@@ -1028,6 +1033,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
     var liked by remember { mutableStateOf(false) }
     var isFollowingHost by remember { mutableStateOf(false) }
     var followHostBusy by remember { mutableStateOf(false) }
+    var showEndAudioBroadcastDialog by remember { mutableStateOf(false) }
 
     fun refreshSeats() {
         val me = repository.currentUserId()
@@ -1181,8 +1187,22 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
             // Live room header: close, PiP minimize, share, add/invite, host name + account ID.
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.Close, "الخروج من البث", tint = Color.White, modifier = Modifier.size(23.dp))
+                IconButton(
+                    onClick = {
+                        if (host?.ownerId == repository.currentUserId()) {
+                            showEndAudioBroadcastDialog = true
+                        } else {
+                            onBack()
+                        }
+                    },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Close,
+                        if (host?.ownerId == repository.currentUserId()) "إنهاء البث" else "الخروج من البث",
+                        tint = Color.White,
+                        modifier = Modifier.size(23.dp)
+                    )
                 }
                 IconButton(onClick = {
                     val activity = context as? Activity
@@ -1490,6 +1510,31 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             PublicCommentProfileScreen(repository, profileUserId, onBack = { selectedChatUserId = null })
         }
+    }
+    if (showEndAudioBroadcastDialog) {
+        AlertDialog(
+            onDismissRequest = { showEndAudioBroadcastDialog = false },
+            title = { Text("إنهاء البث؟") },
+            text = { Text("راح ينتهي البث الصوتي وتختفي الغرفة من قائمة البثوث.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showEndAudioBroadcastDialog = false
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { repository.endLiveRoom(roomName) }
+                            runCatching { room.localParticipant.setMicrophoneEnabled(false) }
+                            runCatching { room.disconnect() }
+                            onBack()
+                        } catch (e: Exception) {
+                            error = e.message ?: "تعذر إنهاء البث"
+                        }
+                    }
+                }) { Text("إنهاء البث", color = Brand) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEndAudioBroadcastDialog = false }) { Text("إلغاء") }
+            }
+        )
     }
     if (menuOpen) AlertDialog(
         onDismissRequest = { menuOpen = false },
