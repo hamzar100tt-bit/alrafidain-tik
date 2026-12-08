@@ -2445,9 +2445,62 @@ private fun VideoLiveRoomScreen(
                         color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x66000000)).padding(horizontal = 8.dp, vertical = 5.dp)) {
-                Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                Text("  ${liveRoom.remoteParticipants.size + if (isHost) 1 else 0}", color = Color.White, fontSize = 11.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x66000000)).padding(horizontal = 8.dp, vertical = 5.dp)) {
+                    Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    Text("  ${liveRoom.remoteParticipants.size + if (isHost) 1 else 0}", color = Color.White, fontSize = 11.sp)
+                }
+                if (isHost) {
+                    Box {
+                        IconButton(
+                            onClick = { showMenu = !showMenu },
+                            modifier = Modifier.size(40.dp).background(Color(0xCC25212B), CircleShape)
+                        ) { Icon(Icons.Default.Menu, "قائمة المضيف", tint = Color.White, modifier = Modifier.size(25.dp)) }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(text = { Text("تفاصيل البث") }, leadingIcon = { Icon(Icons.Default.Info, null) },
+                                onClick = { showMenu = false; showRoomDetailsDialog = true })
+                            DropdownMenuItem(text = { Text("دعم البث") }, leadingIcon = { Icon(Icons.Default.Diamond, null) },
+                                onClick = { showMenu = false; showRoomDetailsDialog = true })
+                            DropdownMenuItem(text = { Text("الهدايا") }, leadingIcon = { Icon(Icons.Default.CardGiftcard, null) },
+                                onClick = { showMenu = false; openLiveGiftShop() })
+                            DropdownMenuItem(text = { Text("المشاهدون") }, leadingIcon = { Icon(Icons.Default.Groups, null) },
+                                onClick = { showMenu = false; showViewersDialog = true })
+                            DropdownMenuItem(text = { Text("المضيف") }, leadingIcon = { Icon(Icons.Default.EmojiEvents, null) },
+                                onClick = { showMenu = false; showRoomDetailsDialog = true })
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text("مشاركة") }, leadingIcon = { Icon(Icons.Default.Share, null) },
+                                onClick = {
+                                    showMenu = false
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, "شاهد بث $roomName على الرافدين تيك")
+                                    }
+                                    runCatching { context.startActivity(Intent.createChooser(shareIntent, "مشاركة البث")) }
+                                })
+                            DropdownMenuItem(text = { Text("كاميرا") }, leadingIcon = { Icon(if (cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff, null) },
+                                onClick = { showMenu = false; permissionPurpose = "camera"; permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA)) })
+                            DropdownMenuItem(text = { Text("قلب الكاميرا") }, leadingIcon = { Icon(Icons.Default.Cameraswitch, null) },
+                                onClick = {
+                                    showMenu = false
+                                    scope.launch {
+                                        try {
+                                            val track = localVideoTrack as? LocalVideoTrack
+                                            val nextPosition = when (track?.options?.position) {
+                                                CameraPosition.FRONT -> CameraPosition.BACK
+                                                CameraPosition.BACK -> CameraPosition.FRONT
+                                                else -> CameraPosition.FRONT
+                                            }
+                                            track?.switchCamera(position = nextPosition)
+                                        } catch (e: Exception) { connectionError = e.message ?: "تعذر تبديل الكاميرا" }
+                                    }
+                                })
+                            DropdownMenuItem(text = { Text("مايك") }, leadingIcon = { Icon(if (micEnabled) Icons.Default.Mic else Icons.Default.MicOff, null) },
+                                onClick = { showMenu = false; permissionPurpose = "mic"; permissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO)) })
+                            DropdownMenuItem(text = { Text("تعليقات") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
+                                onClick = { showMenu = false; showChat = !showChat })
+                        }
+                    }
+                }
             }
 
         }
@@ -2472,13 +2525,6 @@ private fun VideoLiveRoomScreen(
                 }
             }
         }
-
-        LiveGiftRoomStatsBar(
-            stats = liveGiftRoomStats,
-            isHost = isHost,
-            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                .padding(start = if (isHost) 8.dp else 12.dp, end = if (isHost) 8.dp else 12.dp, top = if (isHost) 112.dp else 130.dp)
-        )
 
         if (showHeart) {
             Text("♥", color = Color(0xFFFF3157), fontSize = 42.sp,
@@ -2628,50 +2674,6 @@ private fun VideoLiveRoomScreen(
                         unfocusedContainerColor = Color(0x66000000)
                     )
                 )
-                if (isHost) {
-                    Box {
-                        IconButton(
-                            onClick = { showMenu = !showMenu },
-                            modifier = Modifier.size(42.dp).background(Color(0xCC25212B), CircleShape)
-                        ) { Icon(Icons.Default.Menu, "أدوات البث", tint = Color.White, modifier = Modifier.size(25.dp)) }
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            DropdownMenuItem(text = { Text("الموجودون") }, leadingIcon = { Icon(Icons.Default.Groups, null) },
-                                onClick = { showMenu = false; showViewersDialog = true })
-                            DropdownMenuItem(text = { Text("مشاركة") }, leadingIcon = { Icon(Icons.Default.Share, null) },
-                                onClick = {
-                                    showMenu = false
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, "شاهد بث $roomName على الرافدين تيك")
-                                    }
-                                    runCatching { context.startActivity(Intent.createChooser(shareIntent, "مشاركة البث")) }
-                                })
-                            DropdownMenuItem(text = { Text("كاميرا") }, leadingIcon = { Icon(if (cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff, null) },
-                                onClick = { showMenu = false; permissionPurpose = "camera"; permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA)) })
-                            DropdownMenuItem(text = { Text("قلب الكاميرا") }, leadingIcon = { Icon(Icons.Default.Cameraswitch, null) },
-                                onClick = {
-                                    showMenu = false
-                                    scope.launch {
-                                        try {
-                                            val track = localVideoTrack as? LocalVideoTrack
-                                            val nextPosition = when (track?.options?.position) {
-                                                CameraPosition.FRONT -> CameraPosition.BACK
-                                                CameraPosition.BACK -> CameraPosition.FRONT
-                                                else -> CameraPosition.FRONT
-                                            }
-                                            track?.switchCamera(position = nextPosition)
-                                        } catch (e: Exception) { connectionError = e.message ?: "تعذر تبديل الكاميرا" }
-                                    }
-                                })
-                            DropdownMenuItem(text = { Text("مايك") }, leadingIcon = { Icon(if (micEnabled) Icons.Default.Mic else Icons.Default.MicOff, null) },
-                                onClick = { showMenu = false; permissionPurpose = "mic"; permissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO)) })
-                            DropdownMenuItem(text = { Text("إعجاب") }, leadingIcon = { Icon(Icons.Default.Favorite, null, tint = Brand) },
-                                onClick = { showMenu = false; showHeart = true })
-                            DropdownMenuItem(text = { Text("تعليقات") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
-                                onClick = { showMenu = false; showChat = !showChat })
-                        }
-                    }
-                }
                 IconButton(
                     enabled = message.isNotBlank() && !sendingChat,
                     onClick = {
