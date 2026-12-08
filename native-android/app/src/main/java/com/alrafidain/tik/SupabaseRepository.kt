@@ -510,6 +510,49 @@ class SupabaseRepository(private val context: Context) {
         }
         return base + "/storage/v1/object/public/live-covers/" + path + "?v=" + System.currentTimeMillis()
     }
+    fun authenticateWithGoogle(idToken: String, rawNonce: String): String {
+        if (idToken.isBlank() || rawNonce.isBlank()) {
+            throw IOException("بيانات تسجيل Google غير مكتملة")
+        }
+
+        val payload = JSONObject()
+            .put("provider", "google")
+            .put("id_token", idToken)
+            .put("nonce", rawNonce)
+        val request = Request.Builder()
+            .url("$base/auth/v1/token?grant_type=id_token")
+            .addHeader("apikey", key)
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
+            if (!response.isSuccessful) {
+                val message = listOf("msg", "message", "error_description", "error")
+                    .firstNotNullOfOrNull { field ->
+                        json.optString(field).takeIf { it.isNotBlank() && it != "null" }
+                    }
+                throw IOException(message ?: "فشل تسجيل الدخول باستخدام Google (${response.code})")
+            }
+
+            val token = json.optString("access_token").takeIf { it.isNotBlank() }
+                ?: throw IOException("Supabase ما رجّع جلسة تسجيل الدخول")
+            val refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() }
+                ?: throw IOException("Supabase ما رجّع رمز تحديث الجلسة")
+            val userId = json.optJSONObject("user")?.optString("id")?.takeIf { it.isNotBlank() }
+                ?: throw IOException("تعذر تحديد حساب Google داخل الرافدين تيك")
+
+            prefs.edit()
+                .putString("access_token", token)
+                .putString("refresh_token", refreshToken)
+                .putString("user_id", userId)
+                .apply()
+            return "تم تسجيل الدخول باستخدام Google"
+        }
+    }
+
     fun hasSession(): Boolean = !accessToken.isNullOrBlank()
     fun signOut() {
         accessToken = null
