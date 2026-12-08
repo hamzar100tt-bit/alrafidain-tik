@@ -191,7 +191,12 @@ private fun AlrafidainApp() {
                     error = null
                     try {
                         val message = withContext(Dispatchers.IO) { repository.authenticate(email, password, create) }
-                        if (repository.hasSession()) { signedIn = true; showAuth = false; selected = 0; refreshFeed() } else error = message
+                        if (repository.hasSession()) {
+                            signedIn = true
+                            showAuth = false
+                            selected = if (pendingChatUserId != null) 3 else 0
+                            refreshFeed()
+                        } else error = message
                     } catch (e: Exception) { error = e.message ?: "حدث خطأ" }
                     finally { loading = false }
                 }
@@ -208,7 +213,7 @@ private fun AlrafidainApp() {
         LocalOpenDirectMessage provides { targetId ->
             if (targetId != repository.currentUserId()) {
                 pendingChatUserId = targetId
-                selected = 3
+                if (signedIn) selected = 3 else showAuth = true
             }
         }
     ) {
@@ -217,7 +222,12 @@ private fun AlrafidainApp() {
             NotificationsScreen(repository, onBack = { showNotifications = false })
         } else when (selected) {
             0 -> FeedScreen(videos, loading, error, ::refreshFeed, replaySignal, repository, signedIn) { showAuth = true }
-            1 -> DiscoverScreen(repository, onOpenMessage = { targetId -> pendingChatUserId = targetId; selected = 3 })
+            1 -> DiscoverScreen(repository, onOpenMessage = { targetId ->
+                if (targetId != repository.currentUserId()) {
+                    pendingChatUserId = targetId
+                    if (signedIn) selected = 3 else showAuth = true
+                }
+            })
             2 -> LiveRoomsScreen(repository, onBack = { selected = 0 }, onStartVideoPost = { if (signedIn) selected = 5 else showAuth = true }, onRequireLogin = { showAuth = true }, onRoomExpanded = { liveRoomExpanded = it })
             3 -> if (signedIn) MessagesScreen(repository, initialPeerId = pendingChatUserId,
                 onInitialPeerHandled = { pendingChatUserId = null }) else GuestGate { showAuth = true }
@@ -2969,14 +2979,16 @@ private fun PublicCommentProfileScreen(
                         Text(if (followBusy) "..." else if (following) "متابَع ✓" else "＋ متابعة",
                             fontWeight = FontWeight.Bold, maxLines = 1)
                     }
-                    if (messageAction != null) {
-                        OutlinedButton(onClick = { messageAction.invoke(userId) },
-                            modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 6.dp),
-                            shape = RoundedCornerShape(25.dp)) {
-                            Icon(Icons.Default.Chat, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("مراسلة", maxLines = 1)
-                        }
+                    OutlinedButton(
+                        onClick = { messageAction?.invoke(userId) },
+                        enabled = messageAction != null && repository.currentUserId() != userId,
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp),
+                        shape = RoundedCornerShape(25.dp)
+                    ) {
+                        Icon(Icons.Default.Chat, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("مراسلة", maxLines = 1)
                     }
                     OutlinedButton(onClick = onBack,
                         modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 5.dp),
