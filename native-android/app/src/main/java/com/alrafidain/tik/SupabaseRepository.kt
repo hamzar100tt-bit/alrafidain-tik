@@ -1069,13 +1069,23 @@ class SupabaseRepository(private val context: Context) {
         return parseVideoRows(publicRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=60"))
     }
     fun searchProfiles(term: String): List<DiscoverProfile> {
-        val q = java.net.URLEncoder.encode("%$term%", "UTF-8")
-        val rows = publicRows("profiles?select=id,username,display_name,avatar_url&or=(username.ilike.$q,display_name.ilike.$q)&limit=30")
+        val cleaned = term.trim()
+        if (cleaned.isEmpty()) return emptyList()
+        val q = java.net.URLEncoder.encode("%$cleaned%", "UTF-8")
+        // Keep existing name/username search and add exact matching for the account's
+        // existing public ID. This does not create or modify any account identifiers.
+        val publicIdFilter = cleaned.takeIf { it.matches(Regex("[0-9]{8}")) }
+            ?.let { ",public_id.eq.$it" }.orEmpty()
+        val rows = publicRows(
+            "profiles?select=id,public_id,username,display_name,avatar_url" +
+                "&or=(username.ilike.$q,display_name.ilike.$q$publicIdFilter)&limit=30"
+        )
         return (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
             DiscoverProfile(row.optString("id"), row.optString("username"),
                 row.optString("display_name").ifBlank { row.optString("username") },
-                row.optString("avatar_url").takeIf { it.isNotBlank() })
+                row.optString("avatar_url").takeIf { it.isNotBlank() },
+                publicId = row.optLong("public_id", 0L))
         }
     }
 
