@@ -134,7 +134,6 @@ class UyaliLiveVideoProcessor(
                 continueChain(filteredFrame)
             } finally {
                 filteredFrame.release()
-                frame.release()
             }
         } catch (error: Exception) {
             Log.w(TAG, "Uyali frame processing failed; forwarding the original frame", error)
@@ -179,6 +178,7 @@ class UyaliLiveVideoProcessor(
 
         var destinationTextureId = 0
         try {
+            while (GLES20.glGetError() != GLES20.GL_NO_ERROR) { /* clear stale GL errors */ }
             if (framebufferId == 0) {
                 val framebuffers = IntArray(1)
                 GLES20.glGenFramebuffers(1, framebuffers, 0)
