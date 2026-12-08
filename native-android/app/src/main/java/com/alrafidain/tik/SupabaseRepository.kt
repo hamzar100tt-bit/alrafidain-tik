@@ -501,7 +501,7 @@ class SupabaseRepository(private val context: Context) {
             "$base/rest/v1/live_rooms?room_key=eq.$encodedRoom&owner_id=eq.$encodedUser&is_live=eq.true"
         )
             .addHeader("Prefer", "return=minimal")
-            .patch("{}".toRequestBody("application/json".toMediaType()))
+            .patch("""{"is_live":false}""".toRequestBody("application/json".toMediaType()))
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
