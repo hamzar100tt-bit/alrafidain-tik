@@ -2469,10 +2469,15 @@ private fun VideoLiveRoomScreen(
                 TextButton(onClick = {
                     showEndBroadcastDialog = false
                     scope.launch {
-                        runCatching { liveRoom.localParticipant.setCameraEnabled(false) }
-                        runCatching { liveRoom.localParticipant.setMicrophoneEnabled(false) }
-                        runCatching { liveRoom.disconnect() }
-                        onBack()
+                        try {
+                            withContext(Dispatchers.IO) { repository.endLiveRoom(roomName) }
+                            runCatching { liveRoom.localParticipant.setCameraEnabled(false) }
+                            runCatching { liveRoom.localParticipant.setMicrophoneEnabled(false) }
+                            runCatching { liveRoom.disconnect() }
+                            onBack()
+                        } catch (e: Exception) {
+                            connectionError = e.message ?: "تعذر إنهاء البث"
+                        }
                     }
                 }) { Text("إنهاء البث", color = Brand) }
             },
