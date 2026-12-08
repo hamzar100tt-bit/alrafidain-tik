@@ -107,7 +107,7 @@ private val audioLiveBackgroundUrls = listOf(
     "https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=1200&q=85"
 )
 
-private data class LiveChatMessage(val userId: String, val text: String, val displayName: String, val avatarUrl: String?, val username: String = "", val accountLevel: Int = 1)
+private data class LiveChatMessage(val userId: String, val text: String, val displayName: String, val avatarUrl: String?, val username: String = "", val accountLevel: Int = 1, val isSystem: Boolean = false)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -815,6 +815,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
     var chatOpen by remember { mutableStateOf(true) }
     var draft by remember { mutableStateOf("") }
     var chat by remember { mutableStateOf<List<LiveChatMessage>>(emptyList()) }
+    var joinNotice by remember(roomName) { mutableStateOf<String?>(null) }
     var myChatProfile by remember { mutableStateOf<SupabaseRepository.DiscoverProfile?>(null) }
     var selectedChatUserId by remember { mutableStateOf<String?>(null) }
     var selectedModerationUserId by remember { mutableStateOf<String?>(null) }
@@ -894,14 +895,32 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
     LaunchedEffect(room) {
         room.events.collect { e ->
             when (e) {
-                is RoomEvent.ParticipantConnected, is RoomEvent.ParticipantDisconnected,
-                is RoomEvent.TrackMuted, is RoomEvent.TrackUnmuted -> refreshSeats()
+                is RoomEvent.ParticipantConnected -> {
+                    refreshSeats()
+                    val joinedId = e.participant.identity?.value.orEmpty()
+                    if (joinedId.isNotBlank() && joinedId != repository.currentUserId()) {
+                        scope.launch {
+                            val joinedProfile = withContext(Dispatchers.IO) {
+                                runCatching { repository.loadPublicProfiles(listOf(joinedId)).firstOrNull() }.getOrNull()
+                            }
+                            val joinedName = joinedProfile?.displayName?.ifBlank { joinedProfile.username }?.ifBlank { "مستخدم" } ?: "مستخدم"
+                            joinNotice = "انضم $joinedName إلى البث"
+                        }
+                    }
+                }
+                is RoomEvent.ParticipantDisconnected, is RoomEvent.TrackMuted, is RoomEvent.TrackUnmuted -> refreshSeats()
                 is RoomEvent.ActiveSpeakersChanged -> {
                     activeSpeakers = e.speakers.mapNotNull { it.identity?.value }.toSet()
                     refreshSeats()
                 }
                 else -> Unit
             }
+        }
+    }
+    LaunchedEffect(joinNotice) {
+        if (joinNotice != null) {
+            delay(4000)
+            joinNotice = null
         }
     }
     LaunchedEffect(roomName, connected) {
@@ -1116,6 +1135,11 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
             // Chat visibility is controlled from the bottom toolbar to keep mic seats clear.
             if (chatOpen) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.Bottom) {
+                    joinNotice?.let { notice ->
+                        Text(notice, color = Color.White.copy(alpha = .78f), fontSize = 10.sp,
+                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 3.dp)
+                                .clip(RoundedCornerShape(12.dp)).background(Color(0x55333333)).padding(horizontal = 9.dp, vertical = 4.dp))
+                    }
                     chat.takeLast(5).forEach { message ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(29.dp).clip(CircleShape).background(Color(0xFFD2E7F8))
@@ -1970,6 +1994,7 @@ private fun VideoLiveRoomScreen(
     }
     var message by remember(roomName) { mutableStateOf("") }
     var chatItems by remember(roomName) { mutableStateOf<List<LiveChatMessage>>(emptyList()) }
+    var joinNotice by remember(roomName) { mutableStateOf<String?>(null) }
     val liveChatListState = rememberLazyListState()
     var chatError by remember(roomName) { mutableStateOf<String?>(null) }
     var sendingChat by remember(roomName) { mutableStateOf(false) }
@@ -2051,6 +2076,26 @@ private fun VideoLiveRoomScreen(
         if (showChat && chatItems.isNotEmpty() &&
             liveChatListState.firstVisibleItemIndex == 0) {
             liveChatListState.animateScrollToItem(0)
+        }
+    }
+    LaunchedEffect(liveRoom) {
+        liveRoom.events.collect { event ->
+            if (event is RoomEvent.ParticipantConnected) {
+                val joinedId = event.participant.identity?.value.orEmpty()
+                if (joinedId.isNotBlank() && joinedId != repository.currentUserId()) {
+                    val joinedProfile = withContext(Dispatchers.IO) {
+                        runCatching { repository.loadPublicProfiles(listOf(joinedId)).firstOrNull() }.getOrNull()
+                    }
+                    val joinedName = joinedProfile?.displayName?.ifBlank { joinedProfile.username }?.ifBlank { "مستخدم" } ?: "مستخدم"
+                    joinNotice = "انضم $joinedName إلى البث"
+                }
+            }
+        }
+    }
+    LaunchedEffect(joinNotice) {
+        if (joinNotice != null) {
+            delay(4000)
+            joinNotice = null
         }
     }
     LaunchedEffect(roomName, connected, chatRefreshKey, showChat) {
@@ -2499,6 +2544,12 @@ private fun VideoLiveRoomScreen(
                         .background(Color(0x88000000)).padding(7.dp))
             }
             if (showChat) {
+                joinNotice?.let { notice ->
+                    Text(notice, color = Color.White.copy(alpha = .78f), fontSize = 10.sp,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp).clip(RoundedCornerShape(12.dp))
+                            .background(Color(0x55333333)).padding(horizontal = 9.dp, vertical = 4.dp),
+                        textAlign = TextAlign.Center)
+                }
                 LazyColumn(
                     state = liveChatListState,
                     reverseLayout = true,
