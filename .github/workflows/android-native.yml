@@ -3,7 +3,7 @@ name: Build Native Android APK # validate current Android source
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    branches: [main, feature/short-id-compact-levels-admin-wallet]
     paths:
       - "native-android/**"
       - ".github/workflows/android-native.yml"
