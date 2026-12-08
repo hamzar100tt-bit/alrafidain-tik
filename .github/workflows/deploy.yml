@@ -2,6 +2,13 @@ name: Build and deploy Alrafidain Tik
 on:
   push:
     branches: [main]
+    paths:
+      - 'public/**'
+      - 'src/**'
+      - 'index.html'
+      - 'vite.config.*'
+      - 'package.json'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 permissions:
   contents: read
