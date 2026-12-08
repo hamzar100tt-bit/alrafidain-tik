@@ -1807,54 +1807,72 @@ private fun LiveBattleScoreBoard(battle: LiveBattleState, modifier: Modifier = M
         label = "live-battle-score-marker"
     )
     val isCompleted = battle.status == "completed"
+    val seconds = if (battle.status == "pending") battle.inviteRemainingSeconds else battle.remainingSeconds
+    val timerText = String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
 
-    // Compact TikTok-style battle ribbon: the pink/blue split and marker follow live gift scores.
-    BoxWithConstraints(
-        modifier = modifier.fillMaxWidth().height(34.dp)
-            .clip(RoundedCornerShape(3.dp))
-            .background(Color(0xFF1DBCE4))
-    ) {
-        val markerSize = 24.dp
+    Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Countdown remains visible directly above the battle ribbon.
         Box(
-            Modifier.fillMaxHeight()
-                .width(maxWidth * animatedFraction)
-                .background(Color(0xFFFF2E86))
-        )
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            Modifier.padding(bottom = 4.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xCC17131F))
+                .padding(horizontal = 10.dp, vertical = 3.dp)
         ) {
             Text(
-                formatLiveGiftValue(battle.challengerScore),
+                if (isCompleted) "انتهى التحدي" else "⏱ $timerText",
                 color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Black
-            )
-            if (isCompleted) {
-                Text("انتهى", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
-            Text(
-                formatLiveGiftValue(battle.opponentScore),
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Black
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
             )
         }
-        Box(
-            Modifier.align(Alignment.CenterStart)
-                .offset(x = (maxWidth - markerSize) * animatedFraction)
-                .size(markerSize)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = .96f)),
-            contentAlignment = Alignment.Center
+        // Compact TikTok-style ribbon: the pink/blue split follows live gift scores.
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().height(34.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(Color(0xFF1DBCE4))
         ) {
-            Icon(
-                Icons.Default.Bolt,
-                contentDescription = "مؤشر نتيجة التحدي",
-                tint = Color(0xFFFFB52E),
-                modifier = Modifier.size(19.dp)
+            val markerSize = 24.dp
+            Box(
+                Modifier.fillMaxHeight()
+                    .width(maxWidth * animatedFraction)
+                    .background(Color(0xFFFF2E86))
             )
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    formatLiveGiftValue(battle.challengerScore),
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Black
+                )
+                if (isCompleted) {
+                    Text("انتهى", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    formatLiveGiftValue(battle.opponentScore),
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Black
+                )
+            }
+            Box(
+                Modifier.align(Alignment.CenterStart)
+                    .offset(x = (maxWidth - markerSize) * animatedFraction)
+                    .size(markerSize)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = .96f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Bolt,
+                    contentDescription = "مؤشر نتيجة التحدي",
+                    tint = Color(0xFFFFB52E),
+                    modifier = Modifier.size(19.dp)
+                )
+            }
         }
     }
 }
@@ -2777,7 +2795,7 @@ private fun VideoLiveRoomScreen(
                 battle = battle,
                 modifier = Modifier.align(Alignment.TopCenter)
                     .padding(horizontal = 0.dp)
-                    .padding(top = if (isHost) 92.dp else 132.dp)
+                    .padding(top = 210.dp)
             )
         }
 
