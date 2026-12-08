@@ -45,7 +45,6 @@ as $$
     on spend.reference_id = t.id and spend.transaction_type = 'gift_spend'
   where r.room_key = p_room_key
     and r.owner_id = p_owner_id
-    and t.receiver_id = p_owner_id
     and t.created_at >= p_started_at
     and t.created_at <= coalesce(p_ends_at, now());
 $$;
