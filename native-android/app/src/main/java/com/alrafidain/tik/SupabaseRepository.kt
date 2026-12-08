@@ -860,7 +860,7 @@ class SupabaseRepository(private val context: Context) {
     fun loadPublicProfile(userId: String): DiscoverProfile {
         // Only request profile fields exposed to signed-in users by the public profiles policy.
         // Wallet/support point totals are private and must not be fetched through this public endpoint.
-        val rows = publicRows("profiles?id=eq.$userId&select=id,public_id,username,display_name,avatar_url,account_level,creator_level&limit=1")
+        val rows = publicRows("profiles?id=eq.$userId&select=id,public_id,username,display_name,avatar_url,account_level,creator_level,bio&limit=1")
         if (rows.length() == 0) throw IOException("الحساب غير موجود")
         val row = rows.getJSONObject(0)
         return DiscoverProfile(row.optString("id"), row.optString("username"),
@@ -868,7 +868,8 @@ class SupabaseRepository(private val context: Context) {
             row.optString("avatar_url").takeIf { it.isNotBlank() },
             row.optInt("account_level", 1).coerceIn(1, 40),
             row.optInt("creator_level", 1).coerceIn(1, 40),
-            row.optLong("public_id", 0L)
+            row.optLong("public_id", 0L),
+            row.optString("bio")
         )
     }
 
