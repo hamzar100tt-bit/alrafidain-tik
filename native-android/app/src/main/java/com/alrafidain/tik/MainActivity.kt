@@ -1549,12 +1549,15 @@ private fun LiveGiftArtwork(
 
 
 @Composable
-private fun LionGiftVideo(modifier: Modifier = Modifier) {
+private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val player = remember {
+    val rawVideo = if (giftKey.contains("phoenix", ignoreCase = true) ||
+        giftKey.contains("dragon", ignoreCase = true)) R.raw.gift_phoenix else R.raw.gift_lion_roar
+    val player = remember(rawVideo) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri("android.resource://${context.packageName}/${R.raw.gift_lion_roar}"))
+            setMediaItem(MediaItem.fromUri("android.resource://${context.packageName}/$rawVideo"))
+            repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
             volume = 0f
             prepare()
             playWhenReady = true
@@ -1607,99 +1610,60 @@ private fun LiveGiftCelebrationOverlay(
         label = "gift-rotation"
     )
     val isLion = gift.giftKey.contains("lion", ignoreCase = true)
+    val isFlyingDragon = gift.giftKey.contains("phoenix", ignoreCase = true) ||
+        gift.giftKey.contains("dragon", ignoreCase = true)
     val isEpic = gift.unitCost * gift.quantity >= 1000
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        if (isLion) {
-            // Horizontal split: broadcaster stays visible above; lion animation appears below.
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                Box(
-                    Modifier.weight(1f).fillMaxWidth().background(Color.Black),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LiveKitRemoteVideo(
-                        room = recipientRoom,
-                        track = recipientTrack,
-                        modifier = Modifier.fillMaxSize(),
-                        mirror = recipientMirror
-                    )
-                }
-                Box(
-                    Modifier.fillMaxWidth().height(2.dp)
-                        .background(Color.White.copy(alpha = 0.72f))
-                )
-                Box(
-                    Modifier.weight(1f).fillMaxWidth().background(Color.Black),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LionGiftVideo(modifier = Modifier.fillMaxSize())
-                }
+    if (isLion || isFlyingDragon) {
+        // Broadcaster remains visible above; the gift video and horizontal support banner appear below.
+        Column(Modifier.fillMaxSize().background(Color.Black)) {
+            Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
+                LiveKitRemoteVideo(room = recipientRoom, track = recipientTrack,
+                    modifier = Modifier.fillMaxSize(), mirror = recipientMirror)
             }
-        } else {
-            LiveGiftArtwork(
-                giftKey = gift.giftKey,
-                fallbackEmoji = gift.giftEmoji,
-                size = if (isEpic) 300 else 230,
-                modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation)
-            )
-        }
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000))))
-                .padding(horizontal = 16.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF35313C)),
-                    contentAlignment = Alignment.Center
+            Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFFFFD36B)))
+            Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
+                LiveGiftVideo(giftKey = gift.giftKey, modifier = Modifier.fillMaxSize())
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
+                        .padding(horizontal = 12.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    if (!gift.senderAvatar.isNullOrBlank()) {
-                        AsyncImage(
-                            model = gift.senderAvatar,
-                            contentDescription = "صورة الداعم ${gift.senderName}",
-                            modifier = Modifier.fillMaxSize().clip(CircleShape),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(27.dp))
+                    Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF35313C)),
+                        contentAlignment = Alignment.Center) {
+                        if (!gift.senderAvatar.isNullOrBlank()) {
+                            AsyncImage(model = gift.senderAvatar, contentDescription = "صورة الداعم",
+                                modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                        } else Icon(Icons.Default.Person, null, tint = Color.White)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(gift.senderName, color = Color(0xFFFFE39B), fontWeight = FontWeight.Black,
+                            fontSize = 14.sp, maxLines = 1)
+                        Text("دعم ${gift.giftName} إلى ${gift.receiverName}",
+                            color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("×${gift.quantity}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                        Text("💎 ${gift.unitCost.toLong() * gift.quantity}",
+                            color = Color(0xFFFFD36B), fontWeight = FontWeight.Black, fontSize = 12.sp)
                     }
                 }
-                Spacer(Modifier.width(10.dp))
-                Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        gift.senderName,
-                        color = Color(0xFFFFE39B),
-                        fontWeight = FontWeight.Black,
-                        fontSize = 17.sp,
-                        maxLines = 1
-                    )
-                    Text(
-                        "LV. ${gift.senderLevel}  •  لفل المضيف LV. ${gift.receiverLevel}",
-                        color = Color(0xFFFFDA85),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                    Text(
-                        "أهدى ${gift.giftName} إلى ${gift.receiverName}",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        maxLines = 2,
-                        textAlign = TextAlign.Start
-                    )
-                    Text(
-                        "${gift.quantity} × ${gift.giftName}  •  💎 ${gift.unitCost.toLong() * gift.quantity}",
-                        color = Color(0xFFFFE3A0),
-                        fontWeight = FontWeight.Black,
-                        fontSize = 13.sp
-                    )
-                }
+            }
+        }
+    } else {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            LiveGiftArtwork(giftKey = gift.giftKey, fallbackEmoji = gift.giftEmoji, size = if (isEpic) 300 else 230,
+                modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation))
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000))))
+                .padding(horizontal = 16.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(gift.senderName, color = Color(0xFFFFE39B), fontWeight = FontWeight.Black, fontSize = 17.sp)
+                Text("أهدى ${gift.giftName} إلى ${gift.receiverName}",
+                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("${gift.quantity} × ${gift.giftName}  •  💎 ${gift.unitCost.toLong() * gift.quantity}",
+                    color = Color(0xFFFFE3A0), fontWeight = FontWeight.Black, fontSize = 13.sp)
             }
         }
     }
