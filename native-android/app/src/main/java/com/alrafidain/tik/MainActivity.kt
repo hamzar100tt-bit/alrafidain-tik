@@ -2048,7 +2048,8 @@ private fun VideoLiveRoomScreen(
         }
     }
     LaunchedEffect(chatItems.size, showChat) {
-        if (showChat && chatItems.isNotEmpty()) {
+        if (showChat && chatItems.isNotEmpty() &&
+            liveChatListState.firstVisibleItemIndex == 0) {
             liveChatListState.animateScrollToItem(0)
         }
     }
@@ -2501,13 +2502,13 @@ private fun VideoLiveRoomScreen(
                 LazyColumn(
                     state = liveChatListState,
                     reverseLayout = true,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 225.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 185.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     items(chatItems.takeLast(40).asReversed()) { item ->
                     Row(
                         Modifier.fillMaxWidth().padding(top = 5.dp),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.Absolute.Right,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(
