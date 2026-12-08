@@ -78,7 +78,7 @@ class UyaliLiveVideoProcessor(
                         height,
                         width,
                         height,
-                        frontCamera,
+                        false,
                         frame.timestampNs,
                         true,
                     )
@@ -90,7 +90,7 @@ class UyaliLiveVideoProcessor(
                         height,
                         width,
                         height,
-                        frontCamera,
+                        false,
                         frame.timestampNs,
                     )
                 }
