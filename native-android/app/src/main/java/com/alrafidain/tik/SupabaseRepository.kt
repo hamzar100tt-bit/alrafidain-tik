@@ -80,7 +80,9 @@ data class LiveBattleState(
     val opponentScore: Long,
     val remainingSeconds: Int,
     val inviteRemainingSeconds: Int,
-    val winnerId: String?
+    val winnerId: String?,
+    val challengerWinStreak: Int = 0,
+    val opponentWinStreak: Int = 0
 )
 
 class SupabaseRepository(private val context: Context) {
@@ -223,6 +225,21 @@ class SupabaseRepository(private val context: Context) {
             val id = row.optString("id")
             if (id.isBlank() || id == "null") return null
             fun nullable(name: String): String? = row.optString(name).takeIf { it.isNotBlank() && it != "null" }
+            var challengerWinStreak = 0
+            var opponentWinStreak = 0
+            runCatching {
+                val streakRequest = authedRequest("$base/rest/v1/live_battles?id=eq.$id&select=challenger_win_streak,opponent_win_streak")
+                    .get().build()
+                client.newCall(streakRequest).execute().use { streakResponse ->
+                    if (streakResponse.isSuccessful) {
+                        val streakRows = JSONArray(streakResponse.body?.string().orEmpty())
+                        if (streakRows.length() > 0) {
+                            challengerWinStreak = streakRows.getJSONObject(0).optInt("challenger_win_streak", 0)
+                            opponentWinStreak = streakRows.getJSONObject(0).optInt("opponent_win_streak", 0)
+                        }
+                    }
+                }
+            }
             return LiveBattleState(
                 id = id,
                 status = row.optString("status"),
@@ -238,7 +255,9 @@ class SupabaseRepository(private val context: Context) {
                 opponentScore = row.optLong("opponent_score", 0L).coerceAtLeast(0L),
                 remainingSeconds = row.optInt("remaining_seconds", 0).coerceAtLeast(0),
                 inviteRemainingSeconds = row.optInt("invite_remaining_seconds", 0).coerceAtLeast(0),
-                winnerId = nullable("winner_id")
+                winnerId = nullable("winner_id"),
+                challengerWinStreak = challengerWinStreak,
+                opponentWinStreak = opponentWinStreak
             )
         }
     }
