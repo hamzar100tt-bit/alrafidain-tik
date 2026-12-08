@@ -21,7 +21,7 @@ data class TikNotification(
     val coinAmount: Long = 0L, val amountIqd: Long = 0L
 )
 
-data class LiveChatItem(val id: String, val userId: String, val body: String, val displayName: String, val avatarUrl: String?, val createdAt: String)
+data class LiveChatItem(val id: String, val userId: String, val body: String, val displayName: String, val avatarUrl: String?, val createdAt: String, val username: String = "", val accountLevel: Int = 1)
 
 data class LiveGiftItem(val key: String, val name: String, val emoji: String, val coinCost: Int)
 data class LiveGiftEvent(
@@ -349,7 +349,8 @@ class SupabaseRepository(private val context: Context) {
             val userId = row.optString("user_id")
             val profile = profiles[userId]
             LiveChatItem(row.optString("id"), userId, row.optString("body"),
-                profile?.displayName ?: "مستخدم", profile?.avatarUrl, row.optString("created_at"))
+                profile?.displayName ?: "مستخدم", profile?.avatarUrl, row.optString("created_at"),
+                profile?.username.orEmpty(), profile?.accountLevel ?: 1)
         }
     }
 
