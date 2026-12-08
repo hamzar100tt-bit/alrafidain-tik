@@ -2823,12 +2823,15 @@ private fun PublicCommentProfileScreen(
     var error by remember(userId) { mutableStateOf<String?>(null) }
     LaunchedEffect(userId) {
         try {
-            val result = withContext(Dispatchers.IO) {
-                Triple(repository.loadPublicProfile(userId), repository.loadPublicProfileStats(userId), repository.isFollowing(userId))
+            // Load the public identity first. Optional counters/follow state must not blank
+            // the entire profile if their table policies reject a request.
+            profile = withContext(Dispatchers.IO) { repository.loadPublicProfile(userId) }
+            stats = withContext(Dispatchers.IO) {
+                runCatching { repository.loadPublicProfileStats(userId) }.getOrNull()
             }
-            profile = result.first
-            stats = result.second
-            following = result.third
+            following = withContext(Dispatchers.IO) {
+                runCatching { repository.isFollowing(userId) }.getOrDefault(false)
+            }
         } catch (e: Exception) { error = e.message ?: "تعذر تحميل الحساب" }
         finally { loading = false }
     }
