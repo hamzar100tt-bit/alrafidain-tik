@@ -92,6 +92,46 @@ import io.livekit.android.compose.ui.VideoTrackView
 
 private const val DESIGNATED_OWNER_PROFILE_ID = "b4bc6de4-5df5-4f8c-a22b-d4a03797fddd"
 
+private suspend fun startUyaliCamera(
+    room: Room,
+    context: android.content.Context,
+): Pair<LocalVideoTrack, UyaliLiveVideoProcessor> {
+    val processor = UyaliLiveVideoProcessor(context.applicationContext, frontCamera = true)
+    val track = room.localParticipant.createVideoTrack(
+        name = "alrafidain-beauty-camera",
+        videoProcessor = processor,
+    )
+    try {
+        track.start()
+        track.startCapture()
+        val published = room.localParticipant.publishVideoTrack(track)
+        if (!published) {
+            throw IllegalStateException("تعذر نشر مسار الكاميرا")
+        }
+        return track to processor
+    } catch (error: Exception) {
+        runCatching { track.stop() }
+        runCatching { processor.close() }
+        runCatching { track.dispose() }
+        throw error
+    }
+}
+
+private fun stopUyaliCamera(
+    room: Room,
+    track: VideoTrack?,
+    processor: UyaliLiveVideoProcessor?,
+) {
+    val localTrack = track as? LocalVideoTrack
+    if (localTrack != null) {
+        runCatching { room.localParticipant.unpublishTrack(localTrack, stopOnUnpublish = true) }
+        runCatching { processor?.close() }
+        runCatching { localTrack.dispose() }
+    } else {
+        runCatching { processor?.close() }
+    }
+}
+
 private val Brand = Color(0xFFFF3157)
 private val Ink = Color(0xFF17171B)
 private val Muted = Color(0xFF777780)
@@ -1939,7 +1979,7 @@ private fun VideoLiveRoomScreen(
     var credentials by remember(roomName) { mutableStateOf<LiveKitCredentials?>(null) }
     var remoteVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
     var localVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
-    var liveFilterProcessor by remember(roomName) { mutableStateOf<LiveYuvFilterProcessor?>(null) }
+    var liveFilterProcessor by remember(roomName) { mutableStateOf<UyaliLiveVideoProcessor?>(null) }
     var selectedLiveLook by remember(roomName) { mutableStateOf(initialLook) }
     var showEndBroadcastDialog by remember(roomName) { mutableStateOf(false) }
     var liveElapsedSeconds by remember(roomName) { mutableLongStateOf(0L) }
@@ -1958,21 +1998,11 @@ private fun VideoLiveRoomScreen(
                     "startup" -> {
                         if (cameraGranted) {
                             CameraCrashDiagnostics.begin(context, "startup_camera_enable")
-                            cameraEnabled = liveRoom.localParticipant.setCameraEnabled(true)
-                            var publishedTrack: VideoTrack? = null
-                            for (attempt in 0 until 12) {
-                                publishedTrack = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
-                                if (publishedTrack != null) break
-                                delay(150)
-                            }
+                            val (publishedTrack, processor) = startUyaliCamera(liveRoom, context)
                             localVideoTrack = publishedTrack
-                            if (localVideoTrack == null) {
-                                connectionError = "ما وصل مسار الكاميرا بعد. اضغط زر الكاميرا لإعادة المحاولة."
-                            } else {
-                                // Keep LiveKit's native camera capture pipeline intact for a reliable preview.
-                                liveFilterProcessor = null
-                                connectionError = null
-                            }
+                            liveFilterProcessor = processor
+                            cameraEnabled = true
+                            connectionError = null
                             CameraCrashDiagnostics.complete(context, "startup_camera_enable")
                         }
                         if (audioGranted) {
@@ -1985,27 +2015,19 @@ private fun VideoLiveRoomScreen(
                     "camera" -> {
                         if (cameraGranted) {
                             val next = !cameraEnabled
-                            if (next) CameraCrashDiagnostics.begin(context, "manual_camera_enable")
-                            cameraEnabled = liveRoom.localParticipant.setCameraEnabled(next)
-                            if (next && cameraEnabled) {
-                                var publishedTrack: VideoTrack? = null
-                                for (attempt in 0 until 12) {
-                                    publishedTrack = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
-                                    if (publishedTrack != null) break
-                                    delay(150)
-                                }
+                            if (next) {
+                                CameraCrashDiagnostics.begin(context, "manual_camera_enable")
+                                val (publishedTrack, processor) = startUyaliCamera(liveRoom, context)
                                 localVideoTrack = publishedTrack
-                            if (localVideoTrack == null) {
-                                connectionError = "ما وصل مسار الكاميرا بعد. اضغط زر الكاميرا لإعادة المحاولة."
-                            } else {
-                                // Keep LiveKit's native camera capture pipeline intact for a reliable preview.
-                                liveFilterProcessor = null
+                                liveFilterProcessor = processor
+                                cameraEnabled = true
                                 connectionError = null
-                            }
                                 CameraCrashDiagnostics.complete(context, "manual_camera_enable")
                             } else {
+                                stopUyaliCamera(liveRoom, localVideoTrack, liveFilterProcessor)
                                 localVideoTrack = null
                                 liveFilterProcessor = null
+                                cameraEnabled = false
                             }
                         }
                         else connectionError = "اسمح للتطبيق باستخدام الكاميرا."
@@ -2021,8 +2043,13 @@ private fun VideoLiveRoomScreen(
             }
         }
     }
+    val latestLocalVideoTrack by rememberUpdatedState(localVideoTrack)
+    val latestUyaliProcessor by rememberUpdatedState(liveFilterProcessor)
     DisposableEffect(liveRoom) {
-        onDispose { liveRoom.disconnect() }
+        onDispose {
+            stopUyaliCamera(liveRoom, latestLocalVideoTrack, latestUyaliProcessor)
+            liveRoom.disconnect()
+        }
     }
     LaunchedEffect(liveRoom) {
         liveRoom.events.collect { event ->
@@ -2276,7 +2303,10 @@ private fun VideoLiveRoomScreen(
                 TextButton(onClick = {
                     showEndBroadcastDialog = false
                     scope.launch {
-                        runCatching { liveRoom.localParticipant.setCameraEnabled(false) }
+                        runCatching { stopUyaliCamera(liveRoom, localVideoTrack, liveFilterProcessor) }
+                        localVideoTrack = null
+                        liveFilterProcessor = null
+                        cameraEnabled = false
                         runCatching { liveRoom.localParticipant.setMicrophoneEnabled(false) }
                         runCatching { liveRoom.disconnect() }
                         onBack()
