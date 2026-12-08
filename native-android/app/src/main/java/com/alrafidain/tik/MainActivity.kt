@@ -2835,7 +2835,7 @@ private fun VideoLiveRoomScreen(
         liveBattleState?.takeIf { it.status == "active" || it.status == "completed" || (it.status == "pending" && it.challengerId == repository.currentUserId()) }?.let { battle ->
             LiveBattleScoreBoard(
                 battle = battle,
-                currentUserId = repository.currentUserId(),
+                currentUserId = repository.currentUserId().orEmpty(),
                 showResult = showBattleResult,
                 modifier = Modifier.align(Alignment.TopCenter)
                     .padding(horizontal = 0.dp)
