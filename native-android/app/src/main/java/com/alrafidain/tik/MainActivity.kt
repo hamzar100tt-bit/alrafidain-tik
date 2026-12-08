@@ -2832,11 +2832,11 @@ private fun PublicCommentProfileScreen(
         } catch (e: Exception) { error = e.message ?: "تعذر تحميل الحساب" }
         finally { loading = false }
     }
-    Column(Modifier.fillMaxWidth().fillMaxHeight(0.90f)
-        .clip(RoundedCornerShape(topStart = 25.dp, topEnd = 25.dp)).background(Color.White)) {
+    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Ink) }
             Text("الملف الشخصي", color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
-            IconButton(onClick = onBack) { Icon(Icons.Default.Close, "إغلاق", tint = Ink) }
+            Spacer(Modifier.width(48.dp))
         }
         if (loading) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = Brand)
@@ -2877,12 +2877,21 @@ private fun PublicCommentProfileScreen(
                     Text("وكيل شحن معتمد", color = Color(0xFF8A5AE8), fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
                 }
-                Text("الداعم LV.${profile?.accountLevel ?: 1}  •  المضيف LV.${profile?.creatorLevel ?: 1}",
-                    color = Color(0xFF6B5A8E), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
                 Text("ID: ${profile?.publicId?.takeIf { it > 0L } ?: "—"}", color = Color(0xFF9A9AA3), fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
-                Spacer(Modifier.height(20.dp))
+                Text(profile?.bio?.ifBlank { "ما أضاف نبذة عن نفسه بعد" } ?: "ما أضاف نبذة عن نفسه بعد",
+                    color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp))
+                SupportLevelCard(
+                    supportPoints = profile?.supportPoints ?: 0L,
+                    accountLevel = profile?.accountLevel ?: 1,
+                    onClick = {}
+                )
+                CreatorLevelCard(
+                    receivedSupportPoints = profile?.receivedSupportPoints ?: 0L,
+                    creatorLevel = profile?.creatorLevel ?: 1
+                )
+                Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("${stats?.posts?.size ?: 0}", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
@@ -4926,9 +4935,9 @@ private fun DiscoverScreen(repository: SupabaseRepository, onOpenMessage: (Strin
             }
         }
         selectedProfileId?.let { profileId ->
-            ModalBottomSheet(
+            androidx.compose.ui.window.Dialog(
                 onDismissRequest = { selectedProfileId = null },
-                containerColor = Color.White
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
             ) {
                 PublicCommentProfileScreen(
                     repository = repository,
