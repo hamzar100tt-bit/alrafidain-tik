@@ -492,6 +492,24 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    /** Marks the broadcaster's room as ended so it disappears from all live-room listings. */
+    fun endLiveRoom(roomKey: String) {
+        val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val encodedRoom = java.net.URLEncoder.encode(roomKey, "UTF-8")
+        val encodedUser = java.net.URLEncoder.encode(userId, "UTF-8")
+        val request = authedRequest(
+            "$base/rest/v1/live_rooms?room_key=eq.$encodedRoom&owner_id=eq.$encodedUser&is_live=eq.true"
+        )
+            .addHeader("Prefer", "return=minimal")
+            .patch("{}".toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("تعذر إنهاء البث في قائمة البثوث (${response.code})")
+            }
+        }
+    }
+
     private fun uploadLiveCover(uri: Uri, roomKey: String): String {
         val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
         val token = accessToken ?: throw IOException("سجّل الدخول أولاً")
