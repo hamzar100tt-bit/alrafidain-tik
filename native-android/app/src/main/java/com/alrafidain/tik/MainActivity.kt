@@ -1,9 +1,19 @@
 package com.alrafidain.tik
 
 import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.util.Rational
 import android.os.Bundle
+import android.os.Build
+import android.os.SystemClock
+import android.Manifest
+import android.content.pm.PackageManager
+import android.widget.Toast
+import android.content.Context
 import android.net.Uri
 import android.content.Intent
 import android.media.MediaMetadataRetriever
@@ -11,11 +21,17 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import coil.compose.AsyncImage
 import androidx.activity.ComponentActivity
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
@@ -78,6 +94,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.UUID
 import io.livekit.android.LiveKit
 import io.livekit.android.room.Room
 import io.livekit.android.events.RoomEvent
@@ -91,6 +110,94 @@ import io.livekit.android.util.flow
 import io.livekit.android.compose.ui.VideoTrackView
 
 private const val DESIGNATED_OWNER_PROFILE_ID = "b4bc6de4-5df5-4f8c-a22b-d4a03797fddd"
+
+private data class GoogleSignInPayload(val idToken: String, val rawNonce: String)
+
+private const val APP_NOTIFICATION_CHANNEL = "alrafidain_updates"
+
+private fun showSystemNotification(context: Context, item: TikNotification) {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val channel = NotificationChannel(
+            APP_NOTIFICATION_CHANNEL,
+            "إشعارات الرافدين تيك",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply { description = "الشحن والتفاعلات وتنبيهات الحساب" }
+        manager.createNotificationChannel(channel)
+    }
+    val intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    }
+    val pendingIntent = PendingIntent.getActivity(
+        context, item.id.hashCode(), intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    val title = item.title.ifBlank {
+        when (item.kind) {
+            "wallet_topup" -> "تم شحن رصيدك"
+            "wallet_withdrawal" -> "تحديث على رصيدك"
+            "follow" -> "متابع جديد"
+            "like" -> "إعجاب جديد"
+            "comment" -> "تعليق جديد"
+            else -> "إشعار جديد من الرافدين تيك"
+        }
+    }
+    val body = item.body.ifBlank {
+        when (item.kind) {
+            "wallet_topup" -> "تمت إضافة ${item.coinAmount} ماسة إلى رصيدك"
+            "wallet_withdrawal" -> "تم تحديث رصيد الماسات"
+            else -> item.actorName
+        }
+    }
+    val notification = Notification.Builder(context, APP_NOTIFICATION_CHANNEL)
+        .setSmallIcon(R.mipmap.ic_launcher)
+        .setContentTitle(title)
+        .setContentText(body)
+        .setStyle(Notification.BigTextStyle().bigText(body))
+        .setAutoCancel(true)
+        .setContentIntent(pendingIntent)
+        .build()
+    manager.notify(item.id.hashCode(), notification)
+}
+
+private fun sha256Hex(value: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { byte ->
+        (byte.toInt() and 0xff).toString(16).padStart(2, '0')
+    }
+}
+
+/**
+ * Uses Android's native account chooser. The web OAuth client ID is required
+ * here; the Android OAuth client is registered separately with the app SHA-1.
+ */
+private suspend fun requestGoogleSignInPayload(
+    context: Context,
+    webClientId: String,
+): GoogleSignInPayload {
+    if (webClientId.isBlank()) {
+        throw IOException("تسجيل Google غير مهيأ بعد. أضف Web Client ID في إعدادات التطبيق.")
+    }
+
+    val rawNonce = UUID.randomUUID().toString()
+    // This is the explicit Google-button flow: it opens Google's account
+    // chooser, lists device Google accounts, and offers Add account when needed.
+    val googleSignInOption = GetSignInWithGoogleOption.Builder(webClientId)
+        .setNonce(sha256Hex(rawNonce))
+        .build()
+    val request = GetCredentialRequest.Builder()
+        .addCredentialOption(googleSignInOption)
+        .build()
+
+    val credentialResult = CredentialManager.create(context).getCredential(
+        context = context,
+        request = request,
+    )
+    val googleCredential = GoogleIdTokenCredential.createFrom(credentialResult.credential.data)
+    val idToken = googleCredential.idToken
+    if (idToken.isBlank()) throw IOException("Google ما رجّع رمز تسجيل صالح.")
+    return GoogleSignInPayload(idToken = idToken, rawNonce = rawNonce)
+}
 
 private val Brand = Color(0xFFFF3157)
 private val Ink = Color(0xFF17171B)
@@ -167,25 +274,137 @@ private fun AlrafidainApp() {
     var replaySignal by remember { mutableIntStateOf(0) }
     var videos by remember { mutableStateOf<List<TikVideo>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
+    var loadingMoreVideos by remember { mutableStateOf(false) }
+    var hasMoreVideos by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var liveRoomExpanded by remember { mutableStateOf(false) }
+    var rootBackPresses by remember { mutableIntStateOf(0) }
+    var lastRootBackAt by remember { mutableLongStateOf(0L) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
 
     fun refreshFeed() {
         scope.launch {
             loading = true
+            loadingMoreVideos = false
+            hasMoreVideos = true
             error = null
-            try { videos = withContext(Dispatchers.IO) { repository.loadVideos() } }
-            catch (e: Exception) { error = e.message ?: "تعذر تحميل الفيديوهات" }
+            try {
+                val firstBatch = withContext(Dispatchers.IO) { repository.loadVideos(limit = 2, offset = 0) }
+                videos = firstBatch
+                hasMoreVideos = firstBatch.size == 2
+            } catch (e: Exception) { error = e.message ?: "تعذر تحميل الفيديوهات" }
             finally { loading = false }
+        }
+    }
+
+    fun loadMoreFeedVideos() {
+        if (loading || loadingMoreVideos || !hasMoreVideos) return
+        scope.launch {
+            loadingMoreVideos = true
+            try {
+                val nextBatch = withContext(Dispatchers.IO) {
+                    repository.loadVideos(limit = 2, offset = videos.size)
+                }
+                videos = videos + nextBatch
+                hasMoreVideos = nextBatch.size == 2
+            } catch (_: Exception) {
+                // Keep the videos already on screen; the next swipe can retry.
+            } finally {
+                loadingMoreVideos = false
+            }
         }
     }
 
     LaunchedEffect(Unit) { refreshFeed() }
 
+    // Ask for Android 13+ notification permission after the user has a session.
+    LaunchedEffect(signedIn) {
+        if (signedIn && Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // While the app is open, watch the user's notification feed and surface new items
+    // as Android notifications. Background delivery after the app is closed needs FCM.
+    LaunchedEffect(signedIn) {
+        if (!signedIn) return@LaunchedEffect
+        val knownIds = mutableSetOf<String>()
+        try {
+            withContext(Dispatchers.IO) { repository.loadNotifications() }.forEach { knownIds.add(it.id) }
+        } catch (_: Exception) { }
+        while (true) {
+            delay(30_000)
+            try {
+                val latest = withContext(Dispatchers.IO) { repository.loadNotifications() }
+                latest.asReversed().filter { knownIds.add(it.id) }.forEach { item ->
+                    if (Build.VERSION.SDK_INT < 33 ||
+                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                    ) showSystemNotification(context, item)
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
+    BackHandler(enabled = true) {
+        when {
+            showAuth -> showAuth = false
+            showNotifications -> showNotifications = false
+            liveRoomExpanded -> liveRoomExpanded = false
+            selected != 0 -> {
+                selected = 0
+                rootBackPresses = 0
+            }
+            else -> {
+                val now = SystemClock.elapsedRealtime()
+                rootBackPresses = if (now - lastRootBackAt <= 2_000L) rootBackPresses + 1 else 1
+                lastRootBackAt = now
+                if (rootBackPresses >= 3) {
+                    (context as? Activity)?.finish()
+                } else {
+                    Toast.makeText(context, "اضغط رجوع ${3 - rootBackPresses} مرات أخرى للخروج", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     if (showAuth) {
         AuthScreen(
             onContinueGuest = { showAuth = false },
+            onGoogleSignIn = {
+                scope.launch {
+                    loading = true
+                    error = null
+                    try {
+                        val googlePayload = requestGoogleSignInPayload(
+                            context = context,
+                            webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID,
+                        )
+                        val message = withContext(Dispatchers.IO) {
+                            repository.authenticateWithGoogle(
+                                idToken = googlePayload.idToken,
+                                rawNonce = googlePayload.rawNonce,
+                            )
+                        }
+                        if (repository.hasSession()) {
+                            signedIn = true
+                            showAuth = false
+                            selected = if (pendingChatUserId != null) 3 else 0
+                            refreshFeed()
+                        } else {
+                            error = message
+                        }
+                    } catch (e: Exception) {
+                        error = e.message ?: "تعذر تسجيل الدخول باستخدام Google"
+                    } finally {
+                        loading = false
+                    }
+                }
+            },
             onAuth = { email, password, create ->
                 scope.launch {
                     loading = true
@@ -222,7 +441,13 @@ private fun AlrafidainApp() {
         if (showNotifications) {
             NotificationsScreen(repository, onBack = { showNotifications = false })
         } else when (selected) {
-            0 -> FeedScreen(videos, loading, error, ::refreshFeed, replaySignal, repository, signedIn) { showAuth = true }
+            0 -> FeedScreen(
+                videos, loading, error, ::refreshFeed, replaySignal, repository, signedIn,
+                onLogin = { showAuth = true },
+                onLoadMore = ::loadMoreFeedVideos,
+                loadingMore = loadingMoreVideos,
+                hasMore = hasMoreVideos
+            )
             1 -> DiscoverScreen(repository, onOpenMessage = { targetId ->
                 if (targetId != repository.currentUserId()) {
                     pendingChatUserId = targetId
@@ -355,6 +580,11 @@ private fun LiveRoomsScreen(
             onBack = {
                 openedAudioRoom = null
                 onRoomExpanded(false)
+                scope.launch {
+                    runCatching { withContext(Dispatchers.IO) { repository.loadLiveRooms() } }
+                        .onSuccess { rooms = it; roomsError = null }
+                        .onFailure { roomsError = it.message ?: "تعذر تحديث قائمة البثوث" }
+                }
             }
         )
         return
@@ -835,6 +1065,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
     var liked by remember { mutableStateOf(false) }
     var isFollowingHost by remember { mutableStateOf(false) }
     var followHostBusy by remember { mutableStateOf(false) }
+    var showEndAudioBroadcastDialog by remember { mutableStateOf(false) }
 
     fun refreshSeats() {
         val me = repository.currentUserId()
@@ -988,8 +1219,22 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
             // Live room header: close, PiP minimize, share, add/invite, host name + account ID.
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.Close, "الخروج من البث", tint = Color.White, modifier = Modifier.size(23.dp))
+                IconButton(
+                    onClick = {
+                        if (host?.ownerId == repository.currentUserId()) {
+                            showEndAudioBroadcastDialog = true
+                        } else {
+                            onBack()
+                        }
+                    },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Close,
+                        if (host?.ownerId == repository.currentUserId()) "إنهاء البث" else "الخروج من البث",
+                        tint = Color.White,
+                        modifier = Modifier.size(23.dp)
+                    )
                 }
                 IconButton(onClick = {
                     val activity = context as? Activity
@@ -1297,6 +1542,31 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             PublicCommentProfileScreen(repository, profileUserId, onBack = { selectedChatUserId = null })
         }
+    }
+    if (showEndAudioBroadcastDialog) {
+        AlertDialog(
+            onDismissRequest = { showEndAudioBroadcastDialog = false },
+            title = { Text("إنهاء البث؟") },
+            text = { Text("راح ينتهي البث الصوتي وتختفي الغرفة من قائمة البثوث.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showEndAudioBroadcastDialog = false
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { repository.endLiveRoom(roomName) }
+                            runCatching { room.localParticipant.setMicrophoneEnabled(false) }
+                            runCatching { room.disconnect() }
+                            onBack()
+                        } catch (e: Exception) {
+                            error = e.message ?: "تعذر إنهاء البث"
+                        }
+                    }
+                }) { Text("إنهاء البث", color = Brand) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEndAudioBroadcastDialog = false }) { Text("إلغاء") }
+            }
+        )
     }
     if (menuOpen) AlertDialog(
         onDismissRequest = { menuOpen = false },
@@ -2276,10 +2546,15 @@ private fun VideoLiveRoomScreen(
                 TextButton(onClick = {
                     showEndBroadcastDialog = false
                     scope.launch {
-                        runCatching { liveRoom.localParticipant.setCameraEnabled(false) }
-                        runCatching { liveRoom.localParticipant.setMicrophoneEnabled(false) }
-                        runCatching { liveRoom.disconnect() }
-                        onBack()
+                        try {
+                            withContext(Dispatchers.IO) { repository.endLiveRoom(roomName) }
+                            runCatching { liveRoom.localParticipant.setCameraEnabled(false) }
+                            runCatching { liveRoom.localParticipant.setMicrophoneEnabled(false) }
+                            runCatching { liveRoom.disconnect() }
+                            onBack()
+                        } catch (e: Exception) {
+                            connectionError = e.message ?: "تعذر إنهاء البث"
+                        }
                     }
                 }) { Text("إنهاء البث", color = Brand) }
             },
@@ -3358,6 +3633,7 @@ private fun PublicCommentProfileScreen(
 @Composable
 private fun AuthScreen(
     onContinueGuest: () -> Unit,
+    onGoogleSignIn: () -> Unit,
     onAuth: (String, String, Boolean) -> Unit,
     loading: Boolean,
     error: String?
@@ -3376,6 +3652,19 @@ private fun AuthScreen(
         Text(if (createAccount) "أنشئ حسابك وابدأ المشاركة" else "سجّل الدخول لمتابعة الفيديوهات",
             color = Muted, fontSize = 14.sp)
         Spacer(Modifier.height(28.dp))
+        OutlinedButton(
+            onClick = onGoogleSignIn,
+            enabled = !loading,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Text("G", color = Color(0xFF4285F4), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.width(10.dp))
+            Text("المتابعة باستخدام Google", color = Ink, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("أو باستخدام البريد الإلكتروني", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
         OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("البريد الإلكتروني") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(12.dp))
@@ -3414,7 +3703,8 @@ private fun GuestGate(onLogin: () -> Unit) {
 @Composable
 private fun FeedScreen(
     videos: List<TikVideo>, loading: Boolean, error: String?, onRefresh: () -> Unit, replaySignal: Int,
-    repository: SupabaseRepository, signedIn: Boolean, onLogin: () -> Unit
+    repository: SupabaseRepository, signedIn: Boolean, onLogin: () -> Unit,
+    onLoadMore: () -> Unit, loadingMore: Boolean, hasMore: Boolean
 ) {
     when {
         loading && videos.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -3430,6 +3720,11 @@ private fun FeedScreen(
         }
         else -> {
             val pagerState = rememberPagerState(pageCount = { videos.size })
+            LaunchedEffect(pagerState.currentPage, videos.size, loadingMore, hasMore) {
+                if (hasMore && !loadingMore && pagerState.currentPage >= videos.size - 1) {
+                    onLoadMore()
+                }
+            }
             VerticalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
@@ -5546,7 +5841,22 @@ private fun LiveBroadcastSetupScreen(
     var selectedFilter by remember { mutableIntStateOf(0) }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> onCoverSelected(uri) }
     val filters = listOf("طبيعي", "دافئ", "وردي", "بارد", "سينمائي")
-    val filterTints = listOf(Color.Transparent, Color(0x22FFB36B), Color(0x22FF6F9D), Color(0x223A9BFF), Color(0x330B1028))
+    // Visible live-preview color grades. The matching Look is also passed to
+    // LiveYuvFilterProcessor when broadcasting, so viewers receive the selected look.
+    val filterTints = listOf(
+        Color.Transparent,
+        Color(0x44FFB36B),
+        Color(0x44FF6F9D),
+        Color(0x443A9BFF),
+        Color(0x550B1028)
+    )
+    val filterSwatches = listOf(
+        Color(0xFF777777),
+        Color(0xFFFFB36B),
+        Color(0xFFFF6F9D),
+        Color(0xFF3A9BFF),
+        Color(0xFF30364A)
+    )
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         cameraGranted = granted
         if (!granted) cameraError = "لازم تسمح للكاميرا حتى تشوف المعاينة قبل البث"
@@ -5602,7 +5912,12 @@ private fun LiveBroadcastSetupScreen(
                     .background(if (selectedFilter == index) Brand else Color(0xFF242424))
                     .clickable { selectedFilter = index }.padding(vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(24.dp).clip(CircleShape).background(filterTints[index].let { if (it == Color.Transparent) Color(0xFF777777) else it }))
+                    Box(
+                        Modifier.size(28.dp)
+                            .clip(CircleShape)
+                            .background(filterSwatches[index])
+                            .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                    )
                     Text(filter, color = Color.White, fontSize = 10.sp, maxLines = 1)
                 }
             }

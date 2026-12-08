@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Google Web Client ID is injected securely by the GitHub Actions workflow.
+val googleWebClientId = providers.gradleProperty("GOOGLE_WEB_CLIENT_ID")
+    .orElse(providers.environmentVariable("GOOGLE_WEB_CLIENT_ID"))
+    .getOrElse("")
+val escapedGoogleWebClientId = googleWebClientId
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
 android {
     namespace = "com.alrafidain.tik"
     compileSdk = 35
@@ -14,6 +22,7 @@ android {
         versionName = "1.3.0-native"
         buildConfigField("String", "SUPABASE_URL", "\"https://gxzbgwgovtejjsmkouuv.supabase.co\"")
         buildConfigField("String", "SUPABASE_KEY", "\"sb_publishable_My_DP4QQei1tdT32rYLeGg_9XYinUWp\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$escapedGoogleWebClientId\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
@@ -40,6 +49,9 @@ dependencies {
     implementation("androidx.media3:media3-transformer:1.5.1")
     implementation("androidx.media3:media3-effect:1.5.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.livekit:livekit-android:2.30.0")
     implementation("io.livekit:livekit-android-compose-components:2.4.2")

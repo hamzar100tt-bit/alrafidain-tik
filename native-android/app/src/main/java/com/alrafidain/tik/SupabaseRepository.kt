@@ -6,6 +6,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -492,6 +493,24 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    /** Marks the broadcaster's room as ended so it disappears from all live-room listings. */
+    fun endLiveRoom(roomKey: String) {
+        val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val encodedRoom = java.net.URLEncoder.encode(roomKey, "UTF-8")
+        val encodedUser = java.net.URLEncoder.encode(userId, "UTF-8")
+        val request = authedRequest(
+            "$base/rest/v1/live_rooms?room_key=eq.$encodedRoom&owner_id=eq.$encodedUser&is_live=eq.true"
+        )
+            .addHeader("Prefer", "return=minimal")
+            .patch("""{"is_live":false,"ended_at":"${java.time.Instant.now()}"}""".toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("تعذر إنهاء البث في قائمة البثوث (${response.code})")
+            }
+        }
+    }
+
     private fun uploadLiveCover(uri: Uri, roomKey: String): String {
         val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
         val token = accessToken ?: throw IOException("سجّل الدخول أولاً")
@@ -510,6 +529,49 @@ class SupabaseRepository(private val context: Context) {
         }
         return base + "/storage/v1/object/public/live-covers/" + path + "?v=" + System.currentTimeMillis()
     }
+    fun authenticateWithGoogle(idToken: String, rawNonce: String): String {
+        if (idToken.isBlank() || rawNonce.isBlank()) {
+            throw IOException("بيانات تسجيل Google غير مكتملة")
+        }
+
+        val payload = JSONObject()
+            .put("provider", "google")
+            .put("id_token", idToken)
+            .put("nonce", rawNonce)
+        val request = Request.Builder()
+            .url("$base/auth/v1/token?grant_type=id_token")
+            .addHeader("apikey", key)
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
+            if (!response.isSuccessful) {
+                val message = listOf("msg", "message", "error_description", "error")
+                    .firstNotNullOfOrNull { field ->
+                        json.optString(field).takeIf { it.isNotBlank() && it != "null" }
+                    }
+                throw IOException(message ?: "فشل تسجيل الدخول باستخدام Google (${response.code})")
+            }
+
+            val token = json.optString("access_token").takeIf { it.isNotBlank() }
+                ?: throw IOException("Supabase ما رجّع جلسة تسجيل الدخول")
+            val refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() }
+                ?: throw IOException("Supabase ما رجّع رمز تحديث الجلسة")
+            val userId = json.optJSONObject("user")?.optString("id")?.takeIf { it.isNotBlank() }
+                ?: throw IOException("تعذر تحديد حساب Google داخل الرافدين تيك")
+
+            prefs.edit()
+                .putString("access_token", token)
+                .putString("refresh_token", refreshToken)
+                .putString("user_id", userId)
+                .apply()
+            return "تم تسجيل الدخول باستخدام Google"
+        }
+    }
+
     fun hasSession(): Boolean = !accessToken.isNullOrBlank()
     fun signOut() {
         accessToken = null
@@ -544,10 +606,12 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
-    fun loadVideos(): List<TikVideo> {
+    fun loadVideos(limit: Int = 2, offset: Int = 0): List<TikVideo> {
         val token = accessToken ?: key
+        val safeLimit = limit.coerceIn(1, 20)
+        val safeOffset = offset.coerceAtLeast(0)
         val request = Request.Builder()
-            .url("$base/rest/v1/videos?select=id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)&order=created_at.desc&limit=30")
+            .url("$base/rest/v1/videos?select=id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)&order=created_at.desc&limit=$safeLimit&offset=$safeOffset")
             .addHeader("apikey", key).addHeader("Authorization", "Bearer $token").get().build()
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
@@ -1008,13 +1072,23 @@ class SupabaseRepository(private val context: Context) {
         return parseVideoRows(publicRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=60"))
     }
     fun searchProfiles(term: String): List<DiscoverProfile> {
-        val q = java.net.URLEncoder.encode("%$term%", "UTF-8")
-        val rows = publicRows("profiles?select=id,username,display_name,avatar_url&or=(username.ilike.$q,display_name.ilike.$q)&limit=30")
+        val cleaned = term.trim()
+        if (cleaned.isEmpty()) return emptyList()
+        val q = java.net.URLEncoder.encode("%$cleaned%", "UTF-8")
+        // Keep existing name/username search and add exact matching for the account's
+        // existing public ID. This does not create or modify any account identifiers.
+        val publicIdFilter = cleaned.takeIf { it.matches(Regex("[0-9]{8}")) }
+            ?.let { ",public_id.eq.$it" }.orEmpty()
+        val rows = publicRows(
+            "profiles?select=id,public_id,username,display_name,avatar_url" +
+                "&or=(username.ilike.$q,display_name.ilike.$q$publicIdFilter)&limit=30"
+        )
         return (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
             DiscoverProfile(row.optString("id"), row.optString("username"),
                 row.optString("display_name").ifBlank { row.optString("username") },
-                row.optString("avatar_url").takeIf { it.isNotBlank() })
+                row.optString("avatar_url").takeIf { it.isNotBlank() },
+                publicId = row.optLong("public_id", 0L))
         }
     }
 
@@ -1174,31 +1248,54 @@ class SupabaseRepository(private val context: Context) {
 
     fun uploadVideo(uri: Uri, caption: String): String {
         val token = accessToken ?: throw IOException("سجّل الدخول أولاً")
-        val userId = prefs.getString("user_id", null) ?: throw IOException("تعذر تحديد الحساب الحالي")
+        val userId = currentUserId() ?: throw IOException("تعذر تحديد الحساب الحالي")
         val mime = context.contentResolver.getType(uri) ?: "video/mp4"
         if (!mime.startsWith("video/")) throw IOException("الملف المحدد ليس فيديو")
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw IOException("تعذر قراءة الفيديو من الجهاز")
-        if (bytes.isEmpty()) throw IOException("الفيديو فارغ")
-        if (bytes.size > 100 * 1024 * 1024) throw IOException("حجم الفيديو أكبر من 100 ميغابايت")
-        val path = "$userId/${UUID.randomUUID()}.mp4"
-        val upload = Request.Builder().url("$base/storage/v1/object/videos/$path")
-            .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
-            .addHeader("Content-Type", mime).addHeader("x-upsert", "false")
-            .put(bytes.toRequestBody(mime.toMediaType())).build()
-        client.newCall(upload).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("فشل رفع الفيديو إلى التخزين (${response.code})")
+
+        // Stream the selected content into a temporary cache file instead of
+        // readBytes(), which could hold a video of up to 100 MB in RAM.
+        val tempVideo = java.io.File.createTempFile("alrafidain_upload_", ".video", context.cacheDir)
+        try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IOException("تعذر قراءة الفيديو من الجهاز")
+            input.use { source ->
+                tempVideo.outputStream().buffered().use { destination ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var totalBytes = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        totalBytes += count
+                        if (totalBytes > 100L * 1024L * 1024L) {
+                            throw IOException("حجم الفيديو أكبر من 100 ميغابايت")
+                        }
+                        destination.write(buffer, 0, count)
+                    }
+                }
+            }
+            if (tempVideo.length() == 0L) throw IOException("الفيديو فارغ")
+
+            val path = "$userId/${UUID.randomUUID()}.mp4"
+            val upload = Request.Builder().url("$base/storage/v1/object/videos/$path")
+                .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
+                .addHeader("Content-Type", mime).addHeader("x-upsert", "false")
+                .put(tempVideo.asRequestBody(mime.toMediaType())).build()
+            client.newCall(upload).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("فشل رفع الفيديو إلى التخزين (${response.code})")
+            }
+            val publicUrl = "$base/storage/v1/object/public/videos/$path"
+            val row = JSONObject().put("user_id", userId).put("caption", caption)
+                .put("storage_path", path).put("video_url", publicUrl).put("media_type", "video")
+            val insert = Request.Builder().url("$base/rest/v1/videos")
+                .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
+                .addHeader("Content-Type", "application/json").addHeader("Prefer", "return=minimal")
+                .post(row.toString().toRequestBody("application/json".toMediaType())).build()
+            client.newCall(insert).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("تم رفع الملف لكن تعذر تسجيله في قائمة الفيديوهات (${response.code})")
+            }
+            return "تم نشر الفيديو بنجاح"
+        } finally {
+            tempVideo.delete()
         }
-        val publicUrl = "$base/storage/v1/object/public/videos/$path"
-        val row = JSONObject().put("user_id", userId).put("caption", caption)
-            .put("storage_path", path).put("video_url", publicUrl).put("media_type", "video")
-        val insert = Request.Builder().url("$base/rest/v1/videos")
-            .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
-            .addHeader("Content-Type", "application/json").addHeader("Prefer", "return=minimal")
-            .post(row.toString().toRequestBody("application/json".toMediaType())).build()
-        client.newCall(insert).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("تم رفع الملف لكن تعذر تسجيله في قائمة الفيديوهات (${response.code})")
-        }
-        return "تم نشر الفيديو بنجاح"
     }
 }
