@@ -298,7 +298,7 @@ private fun AlrafidainApp() {
                         selected = selected == index,
                         onClick = { selected = index },
                         icon = { Icon(icons[index], contentDescription = label, modifier = Modifier.size(20.dp)) },
-                        label = { Text(label, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+                        label = { Text(label, fontSize = if (compact) 8.sp else 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Brand,
                             selectedTextColor = Brand,
@@ -1693,78 +1693,78 @@ private fun LiveGiftRoomStatsBar(
 ) {
     val personalDiamonds = if (isHost) stats.myReceivedDiamonds else stats.mySentDiamonds
     val personalLabel = if (isHost) "استلمت" else "دعمك"
-    Column(
-        modifier.clip(RoundedCornerShape(15.dp))
-            .background(Color(0xB8171420))
-            .padding(horizontal = 8.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
+    if (isHost) {
+        Column(
+            modifier.clip(RoundedCornerShape(18.dp))
+                .background(Color(0x33171420))
+                .padding(horizontal = 5.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            LiveGiftStatChip("💎", "دعم البث", stats.totalDiamonds, Modifier.weight(1f))
-            LiveGiftStatChip("🎁", "الهدايا", stats.giftUnits, Modifier.weight(1f))
-            LiveGiftStatChip("👥", "الداعمين", stats.supporterCount, Modifier.weight(1f))
-            LiveGiftStatChip("⭐", personalLabel, personalDiamonds, Modifier.weight(1f))
-        }
-        if (stats.topSupporters.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                stats.topSupporters.forEachIndexed { index, supporter ->
-                    Row(
-                        Modifier.clip(RoundedCornerShape(18.dp))
-                            .background(Color(0x754A3B22))
-                            .padding(horizontal = 7.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            when (index) { 0 -> "🥇"; 1 -> "🥈"; else -> "🥉" },
-                            fontSize = 12.sp
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Box(
-                            Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF4B4253)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (!supporter.avatarUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = supporter.avatarUrl,
-                                    contentDescription = "صورة الداعم ${supporter.displayName}",
-                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                    contentScale = ContentScale.Crop
-                                )
-                            } else {
-                                Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(15.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                LiveGiftStatChip("💎", "دعم", stats.totalDiamonds, Modifier.weight(1f), compact = true)
+                LiveGiftStatChip("🎁", "هدايا", stats.giftUnits, Modifier.weight(1f), compact = true)
+                LiveGiftStatChip("👥", "داعمين", stats.supporterCount, Modifier.weight(1f), compact = true)
+                LiveGiftStatChip("⭐", "دعمك", personalDiamonds, Modifier.weight(1f), compact = true)
+            }
+            if (stats.topSupporters.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    stats.topSupporters.take(5).forEachIndexed { index, supporter ->
+                        Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x334A3B22)).padding(horizontal = 5.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(when (index) { 0 -> "🥇"; 1 -> "🥈"; else -> "🥉" }, fontSize = 10.sp)
+                            Spacer(Modifier.width(3.dp))
+                            Box(Modifier.size(19.dp).clip(CircleShape).background(Color(0x554B4253)), contentAlignment = Alignment.Center) {
+                                if (!supporter.avatarUrl.isNullOrBlank()) {
+                                    AsyncImage(model = supporter.avatarUrl, contentDescription = supporter.displayName,
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                                } else Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(12.dp))
                             }
+                            Spacer(Modifier.width(4.dp))
+                            Text(supporter.displayName, color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(" 💎\${formatLiveGiftValue(supporter.diamonds)}", color = Color(0xFFFFDA85), fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold, maxLines = 1)
                         }
-                        Spacer(Modifier.width(5.dp))
-                        Column {
-                            Text(
-                                supporter.displayName,
-                                color = Color.White,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                            )
-                            Text(
-                                "LV. ${supporter.accountLevel}  •  💎 ${formatLiveGiftValue(supporter.diamonds)}",
-                                color = Color(0xFFFFDA85),
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                            Text(
-                                "🎁 ${supporter.giftCount} هدية",
-                                color = Color.White.copy(alpha = .72f),
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                    }
+                }
+            }
+        }
+    } else {
+        Column(
+            modifier.clip(RoundedCornerShape(15.dp)).background(Color(0xB8171420))
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                LiveGiftStatChip("💎", "دعم البث", stats.totalDiamonds, Modifier.weight(1f))
+                LiveGiftStatChip("🎁", "الهدايا", stats.giftUnits, Modifier.weight(1f))
+                LiveGiftStatChip("👥", "الداعمين", stats.supporterCount, Modifier.weight(1f))
+                LiveGiftStatChip("⭐", personalLabel, personalDiamonds, Modifier.weight(1f))
+            }
+            if (stats.topSupporters.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    stats.topSupporters.forEachIndexed { index, supporter ->
+                        Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x754A3B22)).padding(horizontal = 7.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(when (index) { 0 -> "🥇"; 1 -> "🥈"; else -> "🥉" }, fontSize = 12.sp)
+                            Spacer(Modifier.width(4.dp))
+                            Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF4B4253)), contentAlignment = Alignment.Center) {
+                                if (!supporter.avatarUrl.isNullOrBlank()) AsyncImage(model = supporter.avatarUrl,
+                                    contentDescription = "صورة الداعم \${supporter.displayName}", modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                    contentScale = ContentScale.Crop)
+                                else Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                            }
+                            Spacer(Modifier.width(5.dp))
+                            Column {
+                                Text(supporter.displayName, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text("LV. \${supporter.accountLevel}  •  💎 \${formatLiveGiftValue(supporter.diamonds)}",
+                                    color = Color(0xFFFFDA85), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text("🎁 \${supporter.giftCount} هدية", color = Color.White.copy(alpha = .72f), fontSize = 8.sp,
+                                    fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
@@ -1778,12 +1778,13 @@ private fun LiveGiftStatChip(
     emoji: String,
     label: String,
     amount: Long,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     Column(
-        modifier.clip(RoundedCornerShape(9.dp))
-            .background(Color(0x662E2637))
-            .padding(horizontal = 4.dp, vertical = 5.dp),
+        modifier.clip(RoundedCornerShape(if (compact) 7.dp else 9.dp))
+            .background(if (compact) Color(0x22352D40) else Color(0x662E2637))
+            .padding(horizontal = if (compact) 2.dp else 4.dp, vertical = if (compact) 3.dp else 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
@@ -1791,7 +1792,7 @@ private fun LiveGiftStatChip(
         Text(
             formatLiveGiftValue(amount),
             color = Color.White,
-            fontSize = 12.sp,
+            fontSize = if (compact) 10.sp else 12.sp,
             fontWeight = FontWeight.Black,
             maxLines = 1
         )
@@ -2472,9 +2473,8 @@ private fun VideoLiveRoomScreen(
         LiveGiftRoomStatsBar(
             stats = liveGiftRoomStats,
             isHost = isHost,
-            modifier = Modifier.align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = if (isHost) 72.dp else 12.dp, top = 130.dp)
+            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                .padding(start = if (isHost) 8.dp else 12.dp, end = if (isHost) 8.dp else 12.dp, top = if (isHost) 112.dp else 130.dp)
         )
 
         if (showHeart) {
