@@ -606,10 +606,12 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
-    fun loadVideos(): List<TikVideo> {
+    fun loadVideos(limit: Int = 2, offset: Int = 0): List<TikVideo> {
         val token = accessToken ?: key
+        val safeLimit = limit.coerceIn(1, 20)
+        val safeOffset = offset.coerceAtLeast(0)
         val request = Request.Builder()
-            .url("$base/rest/v1/videos?select=id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)&order=created_at.desc&limit=30")
+            .url("$base/rest/v1/videos?select=id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)&order=created_at.desc&limit=$safeLimit&offset=$safeOffset")
             .addHeader("apikey", key).addHeader("Authorization", "Bearer $token").get().build()
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
