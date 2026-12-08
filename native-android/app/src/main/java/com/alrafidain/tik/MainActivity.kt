@@ -1,0 +1,5291 @@
+package com.alrafidain.tik
+
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.util.Rational
+import android.os.Bundle
+import android.net.Uri
+import android.content.Intent
+import android.media.MediaMetadataRetriever
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import coil.compose.AsyncImage
+import androidx.activity.ComponentActivity
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import io.livekit.android.LiveKit
+import io.livekit.android.room.Room
+import io.livekit.android.events.RoomEvent
+import io.livekit.android.events.collect
+import io.livekit.android.room.participant.Participant
+import io.livekit.android.room.track.VideoTrack
+import io.livekit.android.room.track.LocalVideoTrack
+import io.livekit.android.room.track.CameraPosition
+import io.livekit.android.room.track.Track
+import io.livekit.android.util.flow
+import io.livekit.android.compose.ui.VideoTrackView
+
+private const val DESIGNATED_OWNER_PROFILE_ID = "b4bc6de4-5df5-4f8c-a22b-d4a03797fddd"
+
+private val Brand = Color(0xFFFF3157)
+private val Ink = Color(0xFF17171B)
+private val Muted = Color(0xFF777780)
+private val Canvas = Color(0xFFF7F7F8)
+private val LocalOpenDirectMessage = compositionLocalOf<((String) -> Unit)?> { null }
+
+private val audioLiveBackgroundUrls = listOf(
+    "https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=1200&q=85",
+    "https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=1200&q=85",
+    "https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=1200&q=85",
+    "https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1200&q=85",
+    "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=85",
+    "https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=1200&q=85"
+)
+
+private data class LiveChatMessage(val userId: String, val text: String, val displayName: String, val avatarUrl: String?, val username: String = "", val accountLevel: Int = 1, val isSystem: Boolean = false)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val savedCrash = java.io.File(filesDir, "last_crash.txt")
+        val pendingCameraReport = CameraCrashDiagnostics.pendingReport(this)
+        if (savedCrash.exists() || pendingCameraReport != null) {
+            val report = if (savedCrash.exists()) savedCrash.readText() else pendingCameraReport.orEmpty()
+            setContent {
+                CrashReportScreen(report) {
+                    CameraCrashDiagnostics.clear(this@MainActivity)
+                    recreate()
+                }
+            }
+            return
+        }
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.BLACK
+        applyImmersiveNavigation()
+        setContent { NativeTheme { AlrafidainApp() } }
+    }
+
+    private fun applyImmersiveNavigation() {
+        window.decorView.systemUiVisibility =
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+            android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyImmersiveNavigation()
+    }
+}
+
+@Composable
+private fun NativeTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = lightColorScheme(primary = Brand, onPrimary = Color.White, background = Canvas,
+            surface = Color.White, onSurface = Ink, onBackground = Ink),
+        content = content
+    )
+}
+
+@Composable
+private fun AlrafidainApp() {
+    val context = LocalContext.current
+    val repository = remember { SupabaseRepository(context.applicationContext) }
+    var signedIn by remember { mutableStateOf(repository.hasSession()) }
+    var showAuth by remember { mutableStateOf(false) }
+    var showNotifications by remember { mutableStateOf(false) }
+    var pendingChatUserId by remember { mutableStateOf<String?>(null) }
+    var selected by remember { mutableIntStateOf(0) }
+    var replaySignal by remember { mutableIntStateOf(0) }
+    var videos by remember { mutableStateOf<List<TikVideo>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var liveRoomExpanded by remember { mutableStateOf(false) }
+
+    fun refreshFeed() {
+        scope.launch {
+            loading = true
+            error = null
+            try { videos = withContext(Dispatchers.IO) { repository.loadVideos() } }
+            catch (e: Exception) { error = e.message ?: "تعذر تحميل الفيديوهات" }
+            finally { loading = false }
+        }
+    }
+
+    LaunchedEffect(Unit) { refreshFeed() }
+
+    if (showAuth) {
+        AuthScreen(
+            onContinueGuest = { showAuth = false },
+            onAuth = { email, password, create ->
+                scope.launch {
+                    loading = true
+                    error = null
+                    try {
+                        val message = withContext(Dispatchers.IO) { repository.authenticate(email, password, create) }
+                        if (repository.hasSession()) {
+                            signedIn = true
+                            showAuth = false
+                            selected = if (pendingChatUserId != null) 3 else 0
+                            refreshFeed()
+                        } else error = message
+                    } catch (e: Exception) { error = e.message ?: "حدث خطأ" }
+                    finally { loading = false }
+                }
+            },
+            loading = loading,
+            error = error
+        )
+        return
+    }
+
+    val labels = listOf("الرئيسية", "اكتشف", "لايف", "الرسائل", "حسابي")
+    val icons = listOf(Icons.Default.Home, Icons.Default.Explore, Icons.Default.Videocam, Icons.Default.ChatBubble, Icons.Default.Person)
+    CompositionLocalProvider(
+        LocalOpenDirectMessage provides { targetId ->
+            if (targetId != repository.currentUserId()) {
+                pendingChatUserId = targetId
+                if (signedIn) selected = 3 else showAuth = true
+            }
+        }
+    ) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (showNotifications) {
+            NotificationsScreen(repository, onBack = { showNotifications = false })
+        } else when (selected) {
+            0 -> FeedScreen(videos, loading, error, ::refreshFeed, replaySignal, repository, signedIn) { showAuth = true }
+            1 -> DiscoverScreen(repository, onOpenMessage = { targetId ->
+                if (targetId != repository.currentUserId()) {
+                    pendingChatUserId = targetId
+                    if (signedIn) selected = 3 else showAuth = true
+                }
+            })
+            2 -> LiveRoomsScreen(repository, onBack = { selected = 0 }, onStartVideoPost = { if (signedIn) selected = 5 else showAuth = true }, onRequireLogin = { showAuth = true }, onRoomExpanded = { liveRoomExpanded = it })
+            3 -> if (signedIn) MessagesScreen(repository, initialPeerId = pendingChatUserId,
+                onInitialPeerHandled = { pendingChatUserId = null }) else GuestGate { showAuth = true }
+            4 -> if (signedIn) ProfileScreen(repository, onSignOut = { repository.signOut(); signedIn = false; selected = 0 }) else GuestGate { showAuth = true }
+            5 -> if (signedIn) NativeCameraScreen(repository, onBack = { selected = 2 }, onUploaded = { refreshFeed(); selected = 0 }) else GuestGate { showAuth = true }
+            6 -> UploadScreen(repository, onBack = { selected = 0 }, onUploaded = { refreshFeed(); selected = 0 })
+        }
+
+        if (selected == 0) {
+            IconButton(
+                onClick = { selected = 6 },
+                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 10.dp, top = 6.dp)
+                    .size(46.dp).background(Color.Black.copy(alpha = .28f), CircleShape)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "إضافة فيديو أو صورة", tint = Color.White, modifier = Modifier.size(34.dp))
+            }
+            IconButton(
+                onClick = { if (signedIn) showNotifications = true else showAuth = true },
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 10.dp, top = 6.dp)
+            ) {
+                Icon(Icons.Default.Notifications, contentDescription = "الإشعارات", tint = Color.White, modifier = Modifier.size(27.dp))
+            }
+        }
+        if (selected == 3) {
+            Row(
+                Modifier.align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(end = 10.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { selected = 0 }) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "رجوع", tint = Ink, modifier = Modifier.size(27.dp))
+                }
+            }
+        } else if (selected != 0 && selected != 2 && selected != 4 && selected != 5) Row(
+            Modifier.align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .background(Color.Transparent)
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            IconButton(onClick = { if (signedIn) showNotifications = true else showAuth = true }) {
+                Icon(Icons.Default.Notifications, contentDescription = "الإشعارات", tint = Ink)
+            }
+            Text("R", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color(0xFFD7A64A))
+        }
+
+        if (selected != 6 && !(selected == 2 && liveRoomExpanded)) {
+            NavigationBar(
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = if (selected == 2) 8.dp else 0.dp)
+                    .fillMaxWidth()
+                    .height(60.dp),
+                containerColor = when (selected) {
+                    1, 3, 4, 5 -> Color.White
+                    2 -> Color(0xFF09070D)
+                    else -> Color.Transparent
+                },
+                tonalElevation = 0.dp,
+                windowInsets = WindowInsets(0)
+            ) {
+                labels.forEachIndexed { index, label ->
+                    NavigationBarItem(
+                        selected = selected == index,
+                        onClick = { selected = index },
+                        icon = { Icon(icons[index], contentDescription = label, modifier = Modifier.size(20.dp)) },
+                        label = { Text(label, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Brand,
+                            selectedTextColor = Brand,
+                            indicatorColor = if (selected in listOf(1, 3, 4, 5)) Color(0xFFFFE7ED) else Color.White.copy(alpha = 0.16f),
+                            unselectedIconColor = if (selected in listOf(1, 3, 4, 5)) Muted else Color.White.copy(alpha = 0.82f),
+                            unselectedTextColor = if (selected in listOf(1, 3, 4, 5)) Muted else Color.White.copy(alpha = 0.82f)
+                        )
+                    )
+                }
+            }
+        }
+    }
+    }
+}
+
+@Composable
+private fun LiveRoomsScreen(
+    repository: SupabaseRepository,
+    onBack: () -> Unit,
+    onStartVideoPost: () -> Unit,
+    onRequireLogin: () -> Unit,
+    onRoomExpanded: (Boolean) -> Unit
+) {
+    var openedVideoRoom by remember { mutableStateOf<String?>(null) }
+    var openedVideoRoomIsHost by remember { mutableStateOf(false) }
+    var openedAudioRoom by remember { mutableStateOf<String?>(null) }
+    var showCreateAudioRoom by remember { mutableStateOf(false) }
+    var showCreateVideoRoom by remember { mutableStateOf(false) }
+    var pendingLiveLook by remember { mutableStateOf(LiveYuvFilterProcessor.Look.NATURAL) }
+    var selectedAudioBackground by remember { mutableIntStateOf(0) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var searchText by remember { mutableStateOf("") }
+    var rooms by remember { mutableStateOf<List<LiveRoomInfo>>(emptyList()) }
+    var roomsLoading by remember { mutableStateOf(true) }
+    var roomsError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        try {
+            rooms = withContext(Dispatchers.IO) { repository.loadLiveRooms() }
+            roomsError = null
+        } catch (e: Exception) {
+            roomsError = e.message ?: "تعذر تحميل الغرف المباشرة"
+        } finally {
+            roomsLoading = false
+        }
+    }
+
+    if (openedAudioRoom != null) {
+        AudioLiveRoomScreen(
+            repository = repository,
+            roomName = openedAudioRoom!!,
+            backgroundStyle = selectedAudioBackground,
+            onBack = {
+                openedAudioRoom = null
+                onRoomExpanded(false)
+            }
+        )
+        return
+    }
+
+    if (openedVideoRoom != null) {
+        VideoLiveRoomScreen(
+            repository = repository,
+            roomName = openedVideoRoom!!,
+            isHost = openedVideoRoomIsHost,
+            initialLook = pendingLiveLook,
+            onBack = {
+                openedVideoRoom = null
+                openedVideoRoomIsHost = false
+                onRoomExpanded(false)
+                scope.launch {
+                    runCatching { withContext(Dispatchers.IO) { repository.loadLiveRooms() } }
+                        .onSuccess { rooms = it; roomsError = null }
+                        .onFailure { roomsError = it.message ?: "تعذر تحديث قائمة البثوث" }
+                }
+            },
+            onRequireLogin = onRequireLogin
+        )
+        return
+    }
+
+    if (showCreateVideoRoom) {
+        LiveRoomVideoSetupRoute(
+            repository = repository,
+            onCancel = { showCreateVideoRoom = false },
+            onCreated = { roomKey, selectedLook ->
+                pendingLiveLook = selectedLook
+                showCreateVideoRoom = false
+                onRoomExpanded(true)
+                openedVideoRoom = roomKey
+                openedVideoRoomIsHost = true
+            }
+        )
+        return
+    }
+
+    if (showCreateAudioRoom) {
+        LiveRoomAudioSetupRoute(
+            repository = repository,
+            initialBackground = selectedAudioBackground,
+            onCancel = { showCreateAudioRoom = false },
+            onCreated = { roomKey, chosenBackground ->
+                selectedAudioBackground = chosenBackground
+                showCreateAudioRoom = false
+                onRoomExpanded(true)
+                openedAudioRoom = roomKey
+            }
+        )
+        return
+    }
+
+    LiveRoomDirectoryScreen(
+        rooms = rooms.filter {
+            (it.roomType == "audio" || it.roomType == "video") &&
+                it.title.contains(searchText.trim(), ignoreCase = true)
+        },
+        loading = roomsLoading,
+        error = roomsError,
+        searchOpen = searchOpen,
+        searchText = searchText,
+        onSearchToggle = { searchOpen = !searchOpen },
+        onSearchChange = { searchText = it },
+        onRetry = {
+            scope.launch {
+                roomsLoading = true
+                try {
+                    rooms = withContext(Dispatchers.IO) { repository.loadLiveRooms() }
+                    roomsError = null
+                } catch (e: Exception) {
+                    roomsError = e.message ?: "تعذر تحميل الغرف المباشرة"
+                } finally {
+                    roomsLoading = false
+                }
+            }
+        },
+        onBack = onBack,
+        onCreateVideo = { showCreateVideoRoom = true },
+        onCreateAudio = { showCreateAudioRoom = true },
+        onOpenRoom = { room ->
+            onRoomExpanded(true)
+            if (room.roomType == "video") {
+                openedVideoRoom = room.roomKey
+                openedVideoRoomIsHost = false
+            } else {
+                openedAudioRoom = room.roomKey
+            }
+        }
+    )
+}
+
+@Composable
+private fun LiveRoomVideoSetupRoute(
+    repository: SupabaseRepository,
+    onCancel: () -> Unit,
+    onCreated: (String, LiveYuvFilterProcessor.Look) -> Unit
+) {
+    var title by remember { mutableStateOf("بث الرافدين المباشر") }
+    var pendingLook by remember { mutableStateOf(LiveYuvFilterProcessor.Look.NATURAL) }
+    var coverUri by remember { mutableStateOf<Uri?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LiveBroadcastSetupScreen(
+        title = title,
+        onTitleChange = { title = it },
+        busy = creating,
+        error = error,
+        coverUri = coverUri,
+        onCoverSelected = { coverUri = it },
+        onCancel = { if (!creating) onCancel() },
+        onStart = { selectedLook ->
+            pendingLook = selectedLook
+            creating = true
+            error = null
+            scope.launch {
+                try {
+                    val roomKey = withContext(Dispatchers.IO) {
+                        repository.createLiveRoom(title.trim(), "video", coverUri)
+                    }
+                    onCreated(roomKey, pendingLook)
+                } catch (e: Exception) {
+                    error = e.message ?: "تعذر إنشاء بث الفيديو"
+                } finally {
+                    creating = false
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun LiveRoomAudioSetupRoute(
+    repository: SupabaseRepository,
+    initialBackground: Int,
+    onCancel: () -> Unit,
+    onCreated: (String, Int) -> Unit
+) {
+    var title by remember { mutableStateOf("غرفة الرافدين الصوتية") }
+    var selectedBackground by remember(initialBackground) { mutableIntStateOf(initialBackground) }
+    var creating by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    AudioRoomSetupScreen(
+        title = title,
+        onTitleChange = { title = it },
+        selectedBackground = selectedBackground,
+        onBackgroundChange = { selectedBackground = it },
+        busy = creating,
+        error = error,
+        onCancel = { if (!creating) onCancel() },
+        onCreate = {
+            creating = true
+            error = null
+            scope.launch {
+                try {
+                    val roomKey = withContext(Dispatchers.IO) {
+                        repository.createLiveRoom(title.trim(), "audio")
+                    }
+                    onCreated(roomKey, selectedBackground)
+                } catch (e: Exception) {
+                    error = e.message ?: "تعذر إنشاء الغرفة الصوتية"
+                } finally {
+                    creating = false
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun LiveRoomDirectoryScreen(
+    rooms: List<LiveRoomInfo>,
+    loading: Boolean,
+    error: String?,
+    searchOpen: Boolean,
+    searchText: String,
+    onSearchToggle: () -> Unit,
+    onSearchChange: (String) -> Unit,
+    onRetry: () -> Unit,
+    onBack: () -> Unit,
+    onCreateVideo: () -> Unit,
+    onCreateAudio: () -> Unit,
+    onOpenRoom: (LiveRoomInfo) -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFF09070D))
+            .statusBarsPadding().padding(bottom = 96.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, "رجوع إلى الرئيسية", tint = Color.White)
+            }
+            Spacer(Modifier.weight(1f))
+            Text("البث المباشر", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onSearchToggle) {
+                Icon(Icons.Default.Search, "بحث عن غرفة", tint = Color.White)
+            }
+        }
+        if (searchOpen) {
+            OutlinedTextField(
+                value = searchText,
+                onValueChange = onSearchChange,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                singleLine = true,
+                placeholder = { Text("اكتب اسم الغرفة") },
+                leadingIcon = { Icon(Icons.Default.Search, null) },
+                trailingIcon = {
+                    IconButton(onClick = { onSearchChange("") }) {
+                        Icon(Icons.Default.Close, "مسح")
+                    }
+                }
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(Color(0xFF211D29))
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Videocam, null, tint = Brand, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("غرف البث المباشر", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Spacer(Modifier.weight(1f))
+            Text("${rooms.size} غرفة", color = Color(0xFFC9B5D4), fontSize = 12.sp)
+        }
+        Text("غرف مباشرة الآن", color = Color(0xFFFFC04D), modifier = Modifier.padding(18.dp))
+        when {
+            loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Brand)
+            }
+            error != null -> Column(
+                Modifier.weight(1f).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(error, color = Color.White)
+                TextButton(onClick = onRetry) { Text("إعادة المحاولة", color = Color.White) }
+            }
+            rooms.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("ماكو غرف مباشرة حالياً", color = Color.LightGray)
+            }
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(rooms.size) { index ->
+                    val room = rooms[index]
+                    LiveRoomDirectoryCard(room = room, index = index) { onOpenRoom(room) }
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = onCreateVideo,
+                modifier = Modifier.weight(1f).height(54.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Brand),
+                shape = RoundedCornerShape(28.dp)
+            ) {
+                Icon(Icons.Default.Videocam, null)
+                Spacer(Modifier.width(6.dp))
+                Text("بث فيديو", maxLines = 1, fontWeight = FontWeight.Bold)
+            }
+            Button(
+                onClick = onCreateAudio,
+                modifier = Modifier.weight(1f).height(54.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9226C5)),
+                shape = RoundedCornerShape(28.dp)
+            ) {
+                Icon(Icons.Default.Headphones, null)
+                Spacer(Modifier.width(6.dp))
+                Text("بث صوتي", maxLines = 1, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, onClick: () -> Unit) {
+    val cardColors = listOf(Color(0xFF573C67), Color(0xFF17456A), Color(0xFF70483E))
+    Column(
+        Modifier.clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF251B2B))
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(130.dp)
+                .background(cardColors[index % cardColors.size], RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!room.coverUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = room.coverUrl,
+                    contentDescription = "غلاف البث",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    if (room.roomType == "video") Icons.Default.Videocam else Icons.Default.Groups,
+                    null,
+                    tint = Color.White,
+                    modifier = Modifier.size(54.dp)
+                )
+            }
+            Text(
+                "LIVE",
+                color = Color.White,
+                modifier = Modifier.align(Alignment.TopEnd).padding(7.dp)
+                    .clip(RoundedCornerShape(8.dp)).background(Brand).padding(6.dp),
+                fontSize = 11.sp
+            )
+        }
+        Text(room.title, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
+        Text(
+            "المضيف: ${room.ownerName}",
+            color = Color.LightGray,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun AudioRoomSetupScreen(
+    title: String,
+    onTitleChange: (String) -> Unit,
+    selectedBackground: Int,
+    onBackgroundChange: (Int) -> Unit,
+    busy: Boolean,
+    error: String?,
+    onCancel: () -> Unit,
+    onCreate: () -> Unit
+) {
+    val backgrounds = listOf("ملعب كرة القدم", "خلفية زرقاء", "غرفة ألعاب", "مدينة ليلية", "شاطئ الغروب", "مسجد ليلي")
+    val icons = listOf("⚽", "🌊", "🎮", "🌃", "🌅", "🕌")
+    val colors = listOf(
+        listOf(Color(0xFF062C58), Color(0xFF087C9B), Color(0xFF164A32)),
+        listOf(Color(0xFF0066CC), Color(0xFF123A9C), Color(0xFF061B4A)),
+        listOf(Color(0xFF35105D), Color(0xFF711D86), Color(0xFF120D2B)),
+        listOf(Color(0xFF071B3D), Color(0xFF183C66), Color(0xFF030A19)),
+        listOf(Color(0xFFFFA45B), Color(0xFFB84F73), Color(0xFF253C70)),
+        listOf(Color(0xFF102A53), Color(0xFF28517A), Color(0xFF08192E))
+    )
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFF050817)).statusBarsPadding()
+            .navigationBarsPadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onCancel, enabled = !busy) {
+                Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White)
+            }
+            Spacer(Modifier.weight(1f))
+            Text("إنشاء بث صوتي مباشر", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f))
+            Icon(Icons.Default.Mic, null, tint = Color(0xFF31C8FF), modifier = Modifier.size(28.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("غرفتك الصوتية • 8 مقاعد للمايك", color = Color(0xFFB7C9E2), fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = title,
+            onValueChange = onTitleChange,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("اكتب اسم الغرفة") },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                focusedBorderColor = Color(0xFF24B9F4),
+                unfocusedBorderColor = Color(0xFF385878),
+                cursorColor = Color.White
+            )
+        )
+        Spacer(Modifier.height(14.dp))
+        Text("اختر خلفية البث", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxWidth().height(300.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            items(backgrounds.size) { index ->
+                val chosen = selectedBackground == index
+                Column(
+                    Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Brush.verticalGradient(colors[index]))
+                        .border(
+                            if (chosen) 3.dp else 1.dp,
+                            if (chosen) Color(0xFFE43DFF) else Color(0xFF287EB2),
+                            RoundedCornerShape(16.dp)
+                        )
+                        .clickable { onBackgroundChange(index) }.padding(11.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(icons[index], fontSize = 28.sp)
+                    Text(backgrounds[index], color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    if (chosen) Icon(Icons.Default.CheckCircle, "محدد", tint = Color.White, modifier = Modifier.size(23.dp))
+                }
+            }
+        }
+        if (error != null) {
+            Text(error, color = Color(0xFFFF7B91), modifier = Modifier.padding(top = 8.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Button(
+            enabled = !busy && title.isNotBlank(),
+            onClick = onCreate,
+            modifier = Modifier.fillMaxWidth().height(58.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B24E8), contentColor = Color.White),
+            shape = RoundedCornerShape(30.dp)
+        ) {
+            if (busy) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp))
+            else Text("بدء البث الآن  ◉", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        TextButton(onClick = onCancel, enabled = !busy) { Text("إلغاء", color = Color(0xFFB9C9E0)) }
+    }
+}
+
+@Composable
+private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String, backgroundStyle: Int, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val room = remember(roomName) { LiveKit.create(context.applicationContext) }
+    val scope = rememberCoroutineScope()
+    var connected by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("جارٍ الاتصال بالغرفة...") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var micEnabled by remember { mutableStateOf(false) }
+    var canSpeak by remember { mutableStateOf(false) }
+    var connecting by remember { mutableStateOf(true) }
+    var seatIds by remember { mutableStateOf<List<String?>>(List(8) { null }) }
+    var seatProfiles by remember { mutableStateOf<List<SupabaseRepository.DiscoverProfile>>(emptyList()) }
+    var activeSpeakers by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var lastLoadedProfileIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var host by remember { mutableStateOf<LiveRoomInfo?>(null) }
+    var viewerCount by remember { mutableStateOf(1) }
+    var viewerProfiles by remember { mutableStateOf<List<SupabaseRepository.DiscoverProfile>>(emptyList()) }
+    var viewersDialog by remember { mutableStateOf(false) }
+    var chatOpen by remember { mutableStateOf(true) }
+    var draft by remember { mutableStateOf("") }
+    var chat by remember { mutableStateOf<List<LiveChatMessage>>(emptyList()) }
+    var joinNotice by remember(roomName) { mutableStateOf<String?>(null) }
+    var myChatProfile by remember { mutableStateOf<SupabaseRepository.DiscoverProfile?>(null) }
+    var selectedChatUserId by remember { mutableStateOf<String?>(null) }
+    var selectedModerationUserId by remember { mutableStateOf<String?>(null) }
+    var moderationBusy by remember { mutableStateOf(false) }
+    var moderationMessage by remember { mutableStateOf<String?>(null) }
+    var giftsOpen by remember { mutableStateOf(false) }
+    var quickGift by remember { mutableStateOf(false) }
+    var selectedGiftReceiverId by remember { mutableStateOf<String?>(null) }
+    var giftHistoryOpen by remember { mutableStateOf(false) }
+    var giftHistory by remember { mutableStateOf<List<String>>(emptyList()) }
+    var giftBusy by remember { mutableStateOf(false) }
+    var chatComposerOpen by remember { mutableStateOf(false) }
+    var showAudioControls by remember { mutableStateOf(false) }
+    var audioEffectsOpen by remember { mutableStateOf(false) }
+    var inviteOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var liked by remember { mutableStateOf(false) }
+    var isFollowingHost by remember { mutableStateOf(false) }
+    var followHostBusy by remember { mutableStateOf(false) }
+
+    fun refreshSeats() {
+        val me = repository.currentUserId()
+        viewerCount = 1 + room.remoteParticipants.size
+        scope.launch {
+            val assignments = withContext(Dispatchers.IO) {
+                runCatching { repository.loadLiveRoomSpeakers(roomName) }.getOrDefault(emptyMap())
+            }
+            val slots = MutableList<String?>(8) { null }
+            host?.ownerId?.takeIf { it.isNotBlank() }?.let { slots[0] = it }
+            assignments.forEach { (seatNumber, userId) ->
+                if (seatNumber in 2..8) slots[seatNumber - 1] = userId
+            }
+            if (slots[0] == null && me != null && canSpeak && host?.ownerId == me) slots[0] = me
+            seatIds = slots
+            val seatUsers = slots.filterNotNull()
+            val allIds = (listOfNotNull(me) + room.remoteParticipants.values.mapNotNull { it.identity?.value }).distinct()
+            val profileIds = (seatUsers + allIds).toSet()
+            if (profileIds != lastLoadedProfileIds) {
+                lastLoadedProfileIds = profileIds
+                withContext(Dispatchers.IO) {
+                    runCatching { repository.loadPublicProfiles(seatUsers) }.onSuccess { seatProfiles = it }
+                    runCatching { repository.loadPublicProfiles(allIds) }.onSuccess { viewerProfiles = it }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(host?.ownerId) {
+        val ownerId = host?.ownerId
+        val me = repository.currentUserId()
+        if (!ownerId.isNullOrBlank() && ownerId != me) {
+            isFollowingHost = withContext(Dispatchers.IO) {
+                runCatching { repository.isFollowing(ownerId) }.getOrDefault(false)
+            }
+        } else isFollowingHost = false
+    }
+
+    val latestCanSpeak by rememberUpdatedState(canSpeak)
+    val latestHostOwnerId by rememberUpdatedState(host?.ownerId)
+    DisposableEffect(room, roomName) {
+        onDispose {
+            // Release a guest speaker seat when leaving; the room host does not own a guest-seat row.
+            if (latestCanSpeak && latestHostOwnerId != repository.currentUserId()) {
+                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                    runCatching { repository.leaveLiveRoomSeat(roomName) }
+                }
+            }
+            room.disconnect()
+        }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scope.launch {
+            try { room.localParticipant.setMicrophoneEnabled(true); micEnabled = true; refreshSeats() }
+            catch (e: Exception) { error = e.message ?: "تعذر تشغيل المايك" }
+        } else error = "اسمح للتطبيق باستخدام المايك."
+    }
+    LaunchedEffect(room) {
+        room.events.collect { e ->
+            when (e) {
+                is RoomEvent.ParticipantConnected -> {
+                    refreshSeats()
+                    val joinedId = e.participant.identity?.value.orEmpty()
+                    if (joinedId.isNotBlank() && joinedId != repository.currentUserId()) {
+                        scope.launch {
+                            val joinedProfile = withContext(Dispatchers.IO) {
+                                runCatching { repository.loadPublicProfiles(listOf(joinedId)).firstOrNull() }.getOrNull()
+                            }
+                            val joinedName = joinedProfile?.displayName?.ifBlank { joinedProfile.username }?.ifBlank { "مستخدم" } ?: "مستخدم"
+                            joinNotice = "انضم $joinedName إلى البث"
+                        }
+                    }
+                }
+                is RoomEvent.ParticipantDisconnected, is RoomEvent.TrackMuted, is RoomEvent.TrackUnmuted -> refreshSeats()
+                is RoomEvent.ActiveSpeakersChanged -> {
+                    activeSpeakers = e.speakers.mapNotNull { it.identity?.value }.toSet()
+                    refreshSeats()
+                }
+                else -> Unit
+            }
+        }
+    }
+    LaunchedEffect(joinNotice) {
+        if (joinNotice != null) {
+            delay(4000)
+            joinNotice = null
+        }
+    }
+    LaunchedEffect(roomName, connected) {
+        if (connected) {
+            while (true) {
+                try {
+                    val latest = withContext(Dispatchers.IO) { repository.loadLiveChatMessages(roomName) }
+                    chat = latest.map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl, it.username, it.accountLevel) }
+                } catch (_: Exception) { }
+                delay(2500)
+            }
+        }
+    }
+
+    LaunchedEffect(roomName) {
+        try {
+            // Get the LiveKit token first; room metadata and the local profile load alongside it.
+            val tokenTask = async(Dispatchers.IO) { repository.requestLiveKitToken(roomName, "viewer") }
+            val hostTask = async(Dispatchers.IO) {
+                repository.loadLiveRooms().firstOrNull { it.roomKey == roomName }
+            }
+            val profileTask = async(Dispatchers.IO) {
+                val me = repository.currentUserId()
+                if (me.isNullOrBlank()) null else runCatching {
+                    val profile = repository.loadProfile()
+                    SupabaseRepository.DiscoverProfile(
+                        me, profile.optString("username"),
+                        profile.optString("display_name").ifBlank { profile.optString("username").ifBlank { "مستخدم" } },
+                        profile.optString("avatar_url").takeIf { it.isNotBlank() }
+                    )
+                }.getOrNull()
+            }
+            val c = tokenTask.await()
+            canSpeak = c.role == "host" || c.role == "speaker"
+            room.connect(c.serverUrl, c.participantToken)
+            connected = true
+            status = if (canSpeak) "أنت المضيف" else "متصل — مستمع"
+            viewerCount = 1 + room.remoteParticipants.size
+            host = hostTask.await()
+            myChatProfile = profileTask.await()
+            if (canSpeak) permission.launch(android.Manifest.permission.RECORD_AUDIO)
+            refreshSeats()
+        } catch (e: Exception) { status = "تعذر الاتصال"; error = e.message ?: "فشل الاتصال بالغرفة" }
+        finally { connecting = false }
+    }
+
+    val sky = when (backgroundStyle) {
+        0 -> Brush.verticalGradient(listOf(Color(0xFF062C58), Color(0xFF087C9B), Color(0xFF164A32)))
+        1 -> Brush.verticalGradient(listOf(Color(0xFF0066CC), Color(0xFF123A9C), Color(0xFF061B4A)))
+        2 -> Brush.verticalGradient(listOf(Color(0xFF35105D), Color(0xFF711D86), Color(0xFF120D2B)))
+        3 -> Brush.verticalGradient(listOf(Color(0xFF071B3D), Color(0xFF183C66), Color(0xFF030A19)))
+        4 -> Brush.verticalGradient(listOf(Color(0xFFFFA45B), Color(0xFFB84F73), Color(0xFF253C70)))
+        5 -> Brush.verticalGradient(listOf(Color(0xFF102A53), Color(0xFF28517A), Color(0xFF08192E)))
+        else -> Brush.verticalGradient(listOf(Color(0xFF070D35), Color(0xFF10134B), Color(0xFF24105A)))
+    }
+    Box(Modifier.fillMaxSize().background(sky)) {
+        AsyncImage(
+            model = audioLiveBackgroundUrls.getOrElse(backgroundStyle) { audioLiveBackgroundUrls.first() },
+            contentDescription = "خلفية البث المختارة",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f)))
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            // Live room header: close, PiP minimize, share, add/invite, host name + account ID.
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.Close, "الخروج من البث", tint = Color.White, modifier = Modifier.size(23.dp))
+                }
+                IconButton(onClick = {
+                    val activity = context as? Activity
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && activity != null) {
+                        runCatching {
+                            activity.enterPictureInPictureMode(
+                                PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build()
+                            )
+                        }.onFailure { error = "تعذر تصغير البث على هذا الجهاز" }
+                    } else error = "تصغير البث يحتاج Android 8 أو أحدث"
+                }, modifier = Modifier.size(42.dp)) {
+                    Icon(Icons.Default.Fullscreen, "تصغير البث", tint = Color.White, modifier = Modifier.size(21.dp))
+                }
+                IconButton(onClick = {
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_TEXT, "انضم إلى بث " + (host?.title ?: "غرفة الرافدين") + " على الرافدين تيك")
+                    }
+                    runCatching { context.startActivity(android.content.Intent.createChooser(send, "مشاركة البث")) }
+                        .onFailure { error = "تعذرت مشاركة البث" }
+                }, modifier = Modifier.size(42.dp)) {
+                    Icon(Icons.Default.Share, "مشاركة البث", tint = Color.White, modifier = Modifier.size(25.dp))
+                }
+                Spacer(Modifier.width(4.dp))
+                IconButton(
+                    enabled = !followHostBusy && !host?.ownerId.isNullOrBlank() && host?.ownerId != repository.currentUserId(),
+                    onClick = {
+                        val ownerId = host?.ownerId ?: return@IconButton
+                        followHostBusy = true
+                        scope.launch {
+                            try {
+                                isFollowingHost = withContext(Dispatchers.IO) { repository.toggleFollow(ownerId) }
+                            } catch (e: Exception) {
+                                error = e.message ?: "تعذرت متابعة صاحب البث"
+                            } finally { followHostBusy = false }
+                        }
+                    },
+                    modifier = Modifier.size(22.dp).background(Color(0xFF17C9C6), CircleShape)
+                ) {
+                    Icon(
+                        if (isFollowingHost) Icons.Default.Check else Icons.Default.Add,
+                        if (isFollowingHost) "تتابع صاحب البث" else "متابعة صاحب البث",
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                Column(
+                    Modifier.weight(1f).padding(start = 8.dp)
+                        .clickable(enabled = !host?.ownerId.isNullOrBlank()) { selectedChatUserId = host?.ownerId },
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(host?.ownerName ?: "صاحب البث", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+                        if (host?.ownerId == DESIGNATED_OWNER_PROFILE_ID) {
+                            Icon(Icons.Default.Verified, contentDescription = "حساب موثق", tint = Color(0xFF168BFA),
+                                modifier = Modifier.padding(start = 4.dp).size(16.dp))
+                        }
+                    }
+                    val hostPublicId = (seatProfiles + viewerProfiles).firstOrNull { it.id == host?.ownerId }?.publicId
+                    Text("ID: ${hostPublicId?.takeIf { it > 0L } ?: "—"}", color = Color.White.copy(alpha = .8f), fontSize = 9.sp, maxLines = 1)
+                    Text(if (connected) "● بث مباشر" else status, color = Color.White.copy(alpha = .9f), fontSize = 9.sp)
+                }
+                Spacer(Modifier.width(7.dp))
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF244F7D))
+                        .clickable(enabled = !host?.ownerId.isNullOrBlank()) { selectedChatUserId = host?.ownerId },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val avatar = host?.ownerAvatar
+                    if (!avatar.isNullOrBlank()) AsyncImage(model = avatar, contentDescription = "صورة صاحب البث", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    else Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(23.dp))
+                }
+            }
+            // Room counters and participant avatars.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(20.dp))
+                    .background(Color(0x55304F7A)).clickable { viewersDialog = true }.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                    Text(" $viewerCount", color = Color.White, fontSize = 13.sp)
+                }
+                Spacer(Modifier.width(7.dp))
+                Spacer(Modifier.weight(1f))
+                Text("🏠 ${host?.title ?: "غرفة الرافدين"}", color = Color.White, fontSize = 12.sp,
+                    modifier = Modifier.background(Color(0x55304F7A), RoundedCornerShape(18.dp)).padding(horizontal = 11.dp, vertical = 6.dp), maxLines = 1)
+            }
+
+            // Eight voice seats in the same 4-by-2 order as the reference room.
+            LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(158.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                items(8) { i ->
+                    val id = seatIds.getOrNull(i)
+                    val profile = id?.let { userId -> seatProfiles.firstOrNull { it.id == userId } }
+                    val isSpeaking = id != null && activeSpeakers.contains(id)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(58.dp).clip(CircleShape)
+                            .border(2.dp, if (isSpeaking) Color(0xFF31F0D0) else Color(0xFFD05BFF), CircleShape)
+                            .background(if (isSpeaking) Color(0xFF16B98D) else if (profile != null) Color(0xFF25194F) else Color(0x553A2C79))
+                            .clickable(enabled = id != null || (i > 0 && connected && !connecting)) {
+                                if (id != null) {
+                                    if (id == repository.currentUserId()) showAudioControls = true
+                                    else selectedChatUserId = id
+                                } else if (i > 0) {
+                                    connecting = true
+                                    scope.launch {
+                                        try {
+                                            val credentials = withContext(Dispatchers.IO) {
+                                                repository.joinLiveRoomSeat(roomName, i + 1)
+                                            }
+                                            room.disconnect()
+                                            room.connect(credentials.serverUrl, credentials.participantToken)
+                                            canSpeak = true
+                                            connected = true
+                                            status = "انضممت إلى المقعد ${i + 1}"
+                                            val hasMicPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+                                                context, android.Manifest.permission.RECORD_AUDIO
+                                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                            if (hasMicPermission) {
+                                                room.localParticipant.setMicrophoneEnabled(true)
+                                                micEnabled = true
+                                            } else permission.launch(android.Manifest.permission.RECORD_AUDIO)
+                                            delay(350)
+                                            refreshSeats()
+                                        } catch (e: Exception) {
+                                            error = e.message ?: "تعذر الانضمام للمقعد ${i + 1}"
+                                        } finally { connecting = false }
+                                    }
+                                }
+                            },
+                            contentAlignment = Alignment.Center) {
+                            if (!profile?.avatarUrl.isNullOrBlank()) AsyncImage(model = profile?.avatarUrl, contentDescription = profile?.displayName,
+                                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            else Icon(if (profile == null) Icons.Default.Add else Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                            if (isSpeaking) Icon(Icons.Default.Mic, null, tint = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).size(13.dp))
+                        }
+                        val seatLabel = profile?.displayName?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: profile?.username?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: "مقعد ${i + 1}"
+                        Text(seatLabel, color = Color.White, fontSize = 12.sp, maxLines = 1, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            // Chat visibility is controlled from the bottom toolbar to keep mic seats clear.
+            if (chatOpen) {
+                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.Bottom) {
+                    joinNotice?.let { notice ->
+                        Text(notice, color = Color.White.copy(alpha = .78f), fontSize = 10.sp,
+                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 3.dp)
+                                .clip(RoundedCornerShape(12.dp)).background(Color(0x55333333)).padding(horizontal = 9.dp, vertical = 4.dp))
+                    }
+                    chat.takeLast(5).forEach { message ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(29.dp).clip(CircleShape).background(Color(0xFFD2E7F8))
+                                .clickable { if (message.userId.isNotBlank()) selectedChatUserId = message.userId },
+                                contentAlignment = Alignment.Center) {
+                                if (!message.avatarUrl.isNullOrBlank()) AsyncImage(
+                                    model = message.avatarUrl, contentDescription = message.displayName,
+                                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+                                ) else Icon(Icons.Default.AccountCircle, null, tint = Color(0xFF176B78))
+                            }
+                            Column(Modifier.padding(start = 7.dp).clip(RoundedCornerShape(15.dp))
+                                .background(Color(0x55304F7A)).clickable {
+                                    if (message.userId.isNotBlank()) selectedChatUserId = message.userId
+                                }.padding(horizontal = 11.dp, vertical = 6.dp)) {
+                                Text(message.displayName, color = Color(0xFF9FE8FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(message.text, color = Color.White, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                    error?.let { Text(it, color = Color(0xFFFFD0D8), fontSize = 12.sp, modifier = Modifier.padding(vertical = 3.dp)) }
+                }
+            } else Spacer(Modifier.weight(1f))
+
+            // Single compact bottom toolbar matching the supplied live-room reference.
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp)
+                    .clip(RoundedCornerShape(32.dp))
+                    .border(1.5.dp, Color(0xFFB44BFF), RoundedCornerShape(32.dp))
+                    .background(Color(0xDD100B35))
+                    .padding(horizontal = 5.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("🎁", fontSize = 27.sp, modifier = Modifier.clickable { quickGift = false; giftsOpen = true }.padding(horizontal = 7.dp, vertical = 5.dp))
+                Text("🌹", fontSize = 26.sp, modifier = Modifier.clickable { quickGift = true; giftsOpen = true }.padding(horizontal = 7.dp, vertical = 5.dp))
+                Text("🏷️", fontSize = 25.sp, modifier = Modifier.clickable {
+                    scope.launch {
+                        giftHistory = runCatching { withContext(Dispatchers.IO) { repository.loadLiveGiftHistory(roomName) } }.getOrDefault(emptyList())
+                        giftHistoryOpen = true
+                    }
+                }.padding(horizontal = 7.dp, vertical = 5.dp))
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Default.Menu, "الخيارات الإضافية", tint = Color.White, modifier = Modifier.size(29.dp))
+                }
+                Text(
+                    "الإنضمام ✋",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(28.dp))
+                        .background(Color(0x664A4D91))
+                        .clickable(enabled = connected && !connecting && !canSpeak) {
+                            connecting = true
+                            scope.launch {
+                                try {
+                                    val credentials = withContext(Dispatchers.IO) {
+                                        val occupied = repository.loadLiveRoomSpeakers(roomName).keys
+                                        val firstFreeSeat = (2..8).firstOrNull { it !in occupied }
+                                            ?: throw IllegalStateException("كل المقاعد مشغولة حالياً")
+                                        repository.joinLiveRoomSeat(roomName, firstFreeSeat)
+                                    }
+                                    room.disconnect()
+                                    room.connect(credentials.serverUrl, credentials.participantToken)
+                                    canSpeak = true
+                                    connected = true
+                                    status = "انضممت إلى المايك"
+                                    val hasMicPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+                                        context, android.Manifest.permission.RECORD_AUDIO
+                                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                    if (hasMicPermission) {
+                                        room.localParticipant.setMicrophoneEnabled(true)
+                                        micEnabled = true
+                                    } else permission.launch(android.Manifest.permission.RECORD_AUDIO)
+                                    kotlinx.coroutines.delay(350)
+                                    refreshSeats()
+                                } catch (e: Exception) { error = e.message ?: "تعذر طلب الصعود للمايك" }
+                                finally { connecting = false }
+                            }
+                        }
+                        .padding(horizontal = 15.dp, vertical = 11.dp)
+                )
+                IconButton(onClick = { chatOpen = true; chatComposerOpen = true }) {
+                    Icon(Icons.Default.ChatBubbleOutline, "كتابة تعليق أو دردشة", tint = Color.White, modifier = Modifier.size(27.dp))
+                }
+            }
+
+        }
+        if (chatComposerOpen) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(Color(0xF21A1425))
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("اكتب تعليقك مباشرة...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(26.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = Color(0xFFB44BFF), unfocusedBorderColor = Color(0xFF76658A),
+                        cursorColor = Color.White, focusedPlaceholderColor = Color.LightGray,
+                        unfocusedPlaceholderColor = Color.LightGray
+                    )
+                )
+                IconButton(
+                    enabled = draft.isNotBlank(),
+                    onClick = {
+                        val message = draft.trim()
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { repository.sendLiveChatMessage(roomName, message) }
+                                chat = withContext(Dispatchers.IO) { repository.loadLiveChatMessages(roomName) }
+                                    .map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl, it.username, it.accountLevel) }
+                                draft = ""
+                            } catch (e: Exception) { error = e.message ?: "تعذر إرسال التعليق" }
+                        }
+                    }
+                ) {
+                    Icon(Icons.Default.Send, "إرسال التعليق", tint = if (draft.isBlank()) Color.Gray else Color(0xFFD65BFF))
+                }
+                IconButton(onClick = { chatComposerOpen = false }) {
+                    Icon(Icons.Default.Close, "إغلاق الكتابة", tint = Color.White)
+                }
+            }
+        }
+    }
+    if (viewersDialog) {
+        AlertDialog(
+            onDismissRequest = { viewersDialog = false },
+            title = { Text("المشاهدون ($viewerCount)") },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    if (viewerProfiles.isEmpty()) Text("لا توجد حسابات ظاهرة حالياً")
+                    viewerProfiles.forEach { viewer ->
+                        Row(Modifier.fillMaxWidth().clickable { selectedModerationUserId = viewer.id }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFFE4EAF3)), contentAlignment = Alignment.Center) {
+                                if (!viewer.avatarUrl.isNullOrBlank()) AsyncImage(model = viewer.avatarUrl, contentDescription = viewer.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                else Icon(Icons.Default.Person, null, tint = Brand)
+                            }
+                            Text(viewer.displayName, modifier = Modifier.padding(start = 10.dp), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { viewersDialog = false }) { Text("إغلاق") } }
+        )
+    }
+    selectedChatUserId?.let { profileUserId ->
+        androidx.compose.ui.window.Dialog(onDismissRequest = { selectedChatUserId = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            PublicCommentProfileScreen(repository, profileUserId, onBack = { selectedChatUserId = null })
+        }
+    }
+    if (menuOpen) AlertDialog(
+        onDismissRequest = { menuOpen = false },
+        title = { Text("قائمة البث") },
+        text = { Column {
+            TextButton(onClick = { menuOpen = false; viewersDialog = true }) { Text("عرض المشاهدين وإدارة الحسابات") }
+            TextButton(onClick = { menuOpen = false; inviteOpen = true }) { Text("دعوة صديق إلى الغرفة") }
+            TextButton(onClick = { menuOpen = false; chatOpen = !chatOpen }) { Text(if (chatOpen) "إخفاء الدردشة" else "إظهار الدردشة") }
+        } },
+        confirmButton = { TextButton(onClick = { menuOpen = false }) { Text("إغلاق") } }
+    )
+    if (showAudioControls) {
+        AlertDialog(
+            onDismissRequest = { showAudioControls = false },
+            title = { Text("إعدادات المايك 🎙️") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("تحكم بمقعدك والصوت أثناء البث")
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    val enabled = !room.localParticipant.isMicrophoneEnabled
+                                    room.localParticipant.setMicrophoneEnabled(enabled)
+                                    micEnabled = enabled
+                                    refreshSeats()
+                                } catch (e: Exception) { error = e.message ?: "تعذر تغيير حالة المايك" }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(if (micEnabled) Icons.Default.MicOff else Icons.Default.Mic, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (micEnabled) "كتم المايك" else "تشغيل المايك")
+                    }
+                    OutlinedButton(onClick = { audioEffectsOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Tune, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("مؤثرات الصوت والصدى")
+                    }
+                    Text("تفاعلات سريعة", fontWeight = FontWeight.Bold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        listOf("😀", "❤️", "👏", "🔥", "🌹").forEach { reaction ->
+                            Text(reaction, fontSize = 25.sp, modifier = Modifier.clickable {
+                                scope.launch {
+                                    runCatching { withContext(Dispatchers.IO) { repository.sendLiveChatMessage(roomName, reaction) } }
+                                    showAudioControls = false
+                                }.let { }
+                            }.padding(5.dp))
+                        }
+                    }
+                    if (host?.ownerId != repository.currentUserId()) {
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        room.localParticipant.setMicrophoneEnabled(false)
+                                        withContext(Dispatchers.IO) { repository.leaveLiveRoomSeat(roomName) }
+                                        room.disconnect()
+                                        val credentials = withContext(Dispatchers.IO) { repository.requestLiveKitToken(roomName, "viewer") }
+                                        room.connect(credentials.serverUrl, credentials.participantToken)
+                                        micEnabled = false
+                                        canSpeak = false
+                                        status = "نزلت من المايك"
+                                        showAudioControls = false
+                                        refreshSeats()
+                                    } catch (e: Exception) { error = e.message ?: "تعذر النزول من المايك" }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Brand)
+                        ) {
+                            Icon(Icons.Default.CallEnd, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("النزول من المايك")
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAudioControls = false }) { Text("إغلاق") } }
+        )
+    }
+    if (audioEffectsOpen) {
+        AlertDialog(
+            onDismissRequest = { audioEffectsOpen = false },
+            title = { Text("مؤثرات الصوت") },
+            text = { Text("خيارات دمج الصوت والصدى والإطارات الصوتية تحتاج محرك معالجة صوت إضافي. لم أفعل أزراراً شكلية حتى لا تتوقع أنها تغيّر صوتك فعلياً.") },
+            confirmButton = { TextButton(onClick = { audioEffectsOpen = false }) { Text("حسناً") } }
+        )
+    }
+    if (giftsOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!giftBusy) giftsOpen = false },
+            title = { Text(if (quickGift) "إرسال وردة سريعة 🌹" else "إرسال هدية 🎁") },
+            text = {
+                Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                    Text("اختر المستلم:")
+                    (viewerProfiles + seatProfiles).distinctBy { it.id }.filter { it.id != repository.currentUserId() }.forEach { person ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { selectedGiftReceiverId = person.id }
+                                .background(if (selectedGiftReceiverId == person.id) Color(0xFFEDE5FF) else Color.Transparent,
+                                    RoundedCornerShape(10.dp)).padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (!person.avatarUrl.isNullOrBlank()) AsyncImage(
+                                model = person.avatarUrl, contentDescription = person.displayName,
+                                modifier = Modifier.size(34.dp).clip(CircleShape), contentScale = ContentScale.Crop
+                            ) else Icon(Icons.Default.AccountCircle, null, tint = Brand)
+                            Text(person.displayName, modifier = Modifier.padding(start = 8.dp))
+                            Spacer(Modifier.weight(1f))
+                            if (selectedGiftReceiverId == person.id) Icon(Icons.Default.CheckCircle, null, tint = Brand)
+                        }
+                    }
+                    if ((viewerProfiles + seatProfiles).none { it.id != repository.currentUserId() }) {
+                        Text("لا يوجد مستلم ظاهر حالياً. انتظر دخول شخص إلى الغرفة.")
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(enabled = !giftBusy && selectedGiftReceiverId != null, onClick = {
+                            giftBusy = true
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { repository.sendLiveGift(roomName, selectedGiftReceiverId!!, "rose") }
+                                    giftsOpen = false
+                                    error = "تم إرسال الوردة 🌹"
+                                } catch (e: Exception) { error = e.message ?: "تعذر إرسال الوردة" }
+                                finally { giftBusy = false }
+                            }
+                        }) { Text("🌹 وردة") }
+                        if (!quickGift) TextButton(enabled = !giftBusy && selectedGiftReceiverId != null, onClick = {
+                            giftBusy = true
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { repository.sendLiveGift(roomName, selectedGiftReceiverId!!, "gift_box") }
+                                    giftsOpen = false
+                                    error = "تم إرسال الهدية 🎁"
+                                } catch (e: Exception) { error = e.message ?: "تعذر إرسال الهدية" }
+                                finally { giftBusy = false }
+                            }
+                        }) { Text("🎁 صندوق") }
+                        if (!quickGift) TextButton(enabled = !giftBusy && selectedGiftReceiverId != null, onClick = {
+                            giftBusy = true
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { repository.sendLiveGift(roomName, selectedGiftReceiverId!!, "clap") }
+                                    giftsOpen = false
+                                    error = "تم إرسال التصفيق 👏"
+                                } catch (e: Exception) { error = e.message ?: "تعذر إرسال الهدية" }
+                                finally { giftBusy = false }
+                            }
+                        }) { Text("👏 تصفيق") }
+                    }
+                    Text("الهدايا تُسجّل داخل البث؛ لا يوجد حالياً شحن عملات أو خصم رصيد.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { giftsOpen = false }) { Text("إغلاق") } }
+        )
+    }
+    if (giftHistoryOpen) AlertDialog(
+        onDismissRequest = { giftHistoryOpen = false },
+        title = { Text("العروض والحقائب — سجل الهدايا") },
+        text = { Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+            if (giftHistory.isEmpty()) Text("ماكو هدايا مسجلة بهذا البث بعد.")
+            giftHistory.forEach { Text(it, modifier = Modifier.padding(vertical = 5.dp), fontSize = 18.sp) }
+        } },
+        confirmButton = { TextButton(onClick = { giftHistoryOpen = false }) { Text("إغلاق") } }
+    )
+    selectedModerationUserId?.let { targetId ->
+        val targetProfile = viewerProfiles.firstOrNull { it.id == targetId }
+        val isOwner = repository.currentUserId() == host?.ownerId
+        AlertDialog(
+            onDismissRequest = { if (!moderationBusy) selectedModerationUserId = null },
+            title = { Text("إدارة ${targetProfile?.displayName ?: "المشارك"}") },
+            text = {
+                Column {
+                    Text(if (isOwner) "اختر الإجراء المطلوب لهذا الحساب." else "يمكن للمضيف أو المشرف إدارة المشاركين.")
+                    moderationMessage?.let { Text(it, color = Brand, modifier = Modifier.padding(top = 8.dp)) }
+                }
+            },
+            confirmButton = {
+                Row {
+                    if (isOwner) TextButton(enabled = !moderationBusy, onClick = {
+                        moderationBusy = true
+                        scope.launch {
+                            try { withContext(Dispatchers.IO) { repository.moderateLiveRoom(roomName, targetId, "promote_admin") }; moderationMessage = "تم تعيينه مشرفاً" }
+                            catch (e: Exception) { moderationMessage = e.message ?: "تعذر تعيين المشرف" }
+                            finally { moderationBusy = false }
+                        }
+                    }) { Text("جعله مشرف") }
+                    TextButton(enabled = !moderationBusy, onClick = {
+                        moderationBusy = true
+                        scope.launch {
+                            try { withContext(Dispatchers.IO) { repository.moderateLiveRoom(roomName, targetId, "mute") }; moderationMessage = "تم كتم المشارك" }
+                            catch (e: Exception) { moderationMessage = e.message ?: "تعذر الكتم" }
+                            finally { moderationBusy = false }
+                        }
+                    }) { Text("كتم") }
+                    TextButton(enabled = !moderationBusy, onClick = {
+                        moderationBusy = true
+                        scope.launch {
+                            try { withContext(Dispatchers.IO) { repository.moderateLiveRoom(roomName, targetId, "kick") }; moderationMessage = "تم طرد المشارك"; selectedModerationUserId = null; refreshSeats() }
+                            catch (e: Exception) { moderationMessage = e.message ?: "تعذر الطرد" }
+                            finally { moderationBusy = false }
+                        }
+                    }) { Text("طرد") }
+                }
+            },
+            dismissButton = { TextButton(enabled = !moderationBusy, onClick = { selectedModerationUserId = null; moderationMessage = null }) { Text("إغلاق") } }
+        )
+    }
+    if (inviteOpen) AlertDialog(onDismissRequest = { inviteOpen = false }, title = { Text("دعوة إلى الغرفة") },
+        text = { Text("شارك اسم الغرفة مع أصدقائك: $roomName") },
+        confirmButton = { TextButton(onClick = { val clip = android.content.ClipData.newPlainText("room", roomName); (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip); inviteOpen = false }) { Text("نسخ") } },
+        dismissButton = { TextButton(onClick = { inviteOpen = false }) { Text("إغلاق") } })
+}
+
+
+@Composable
+private fun LiveGiftArtwork(
+    giftKey: String,
+    fallbackEmoji: String,
+    size: Int,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    // Uses the exact phoenix artwork supplied for the flying-dragon gift.
+    val drawableId = remember(giftKey) {
+        when (giftKey.lowercase()) {
+            "phoenix", "flying_dragon", "dragon_fly" -> R.drawable.gift_phoenix
+            else -> context.resources.getIdentifier("gift_$giftKey", "drawable", context.packageName)
+        }
+    }
+    // Decode WebP through BitmapFactory. painterResource assumes BitmapDrawable
+    // and can crash on animated WebP resources on some Android versions.
+    val giftBitmap = remember(drawableId) {
+        if (drawableId != 0) {
+            runCatching {
+                android.graphics.BitmapFactory.decodeResource(context.resources, drawableId)?.asImageBitmap()
+            }.getOrNull()
+        } else null
+    }
+    if (giftBitmap != null) {
+        Image(
+            bitmap = giftBitmap,
+            contentDescription = fallbackEmoji,
+            modifier = modifier.size(size.dp),
+            contentScale = ContentScale.Fit
+        )
+    } else {
+        Text(fallbackEmoji, fontSize = (size * 0.72f).sp, modifier = modifier)
+    }
+}
+
+
+@Composable
+private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val rawVideo = if (giftKey.contains("phoenix", ignoreCase = true) ||
+        giftKey.contains("dragon", ignoreCase = true)) R.raw.gift_phoenix else R.raw.gift_lion_roar
+    val player = remember(rawVideo) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri("android.resource://${context.packageName}/$rawVideo"))
+            repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+            volume = 1f
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) player.play()
+            if (event == Lifecycle.Event.ON_PAUSE) player.pause()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            player.release()
+        }
+    }
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            PlayerView(ctx).apply {
+                this.player = player
+                useController = false
+                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            }
+        },
+        update = { it.player = player }
+    )
+}
+
+@Composable
+private fun LiveGiftCelebrationOverlay(
+    gift: LiveGiftEvent,
+    recipientRoom: Room,
+    recipientTrack: VideoTrack?,
+    recipientMirror: Boolean
+) {
+    val context = LocalContext.current
+    // Play the original gift video audio during the live celebration.
+    val transition = rememberInfiniteTransition(label = "live-gift")
+    val scale by transition.animateFloat(
+        initialValue = 0.90f, targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(620, easing = LinearEasing), RepeatMode.Reverse),
+        label = "gift-scale"
+    )
+    val rotation by transition.animateFloat(
+        initialValue = -3f, targetValue = 3f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "gift-rotation"
+    )
+    val isLion = gift.giftKey.contains("lion", ignoreCase = true)
+    val isFlyingDragon = gift.giftKey.contains("phoenix", ignoreCase = true) ||
+        gift.giftKey.contains("dragon", ignoreCase = true)
+    val isEpic = gift.unitCost * gift.quantity >= 1000
+    if (isLion || isFlyingDragon) {
+        // Broadcaster remains visible above; the gift video and horizontal support banner appear below.
+        Column(Modifier.fillMaxSize().background(Color.Black)) {
+            Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
+                LiveKitRemoteVideo(room = recipientRoom, track = recipientTrack,
+                    modifier = Modifier.fillMaxSize(), mirror = recipientMirror)
+            }
+            Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFFFFD36B)))
+            Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
+                LiveGiftVideo(giftKey = gift.giftKey, modifier = Modifier.fillMaxSize())
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
+                        .padding(horizontal = 12.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF35313C)),
+                        contentAlignment = Alignment.Center) {
+                        if (!gift.senderAvatar.isNullOrBlank()) {
+                            AsyncImage(model = gift.senderAvatar, contentDescription = "صورة الداعم",
+                                modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                        } else Icon(Icons.Default.Person, null, tint = Color.White)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(gift.senderName, color = Color(0xFFFFE39B), fontWeight = FontWeight.Black,
+                            fontSize = 14.sp, maxLines = 1)
+                        Text("دعم ${gift.giftName} إلى ${gift.receiverName}",
+                            color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("×${gift.quantity}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                        Text("💎 ${gift.unitCost.toLong() * gift.quantity}",
+                            color = Color(0xFFFFD36B), fontWeight = FontWeight.Black, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    } else {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            LiveGiftArtwork(giftKey = gift.giftKey, fallbackEmoji = gift.giftEmoji, size = if (isEpic) 300 else 230,
+                modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = rotation))
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000))))
+                .padding(horizontal = 16.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(gift.senderName, color = Color(0xFFFFE39B), fontWeight = FontWeight.Black, fontSize = 17.sp)
+                Text("أهدى ${gift.giftName} إلى ${gift.receiverName}",
+                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("${gift.quantity} × ${gift.giftName}  •  💎 ${gift.unitCost.toLong() * gift.quantity}",
+                    color = Color(0xFFFFE3A0), fontWeight = FontWeight.Black, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveGiftRoomStatsBar(
+    stats: LiveGiftRoomStats,
+    isHost: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val personalDiamonds = if (isHost) stats.myReceivedDiamonds else stats.mySentDiamonds
+    val personalLabel = if (isHost) "استلمت" else "دعمك"
+    if (isHost) {
+        Column(
+            modifier.clip(RoundedCornerShape(18.dp))
+                .background(Color(0x16000000))
+                .padding(horizontal = 5.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                LiveGiftStatChip("💎", "دعم", stats.totalDiamonds, Modifier.weight(1f), compact = true)
+                LiveGiftStatChip("🎁", "هدايا", stats.giftUnits, Modifier.weight(1f), compact = true)
+                LiveGiftStatChip("👥", "داعمين", stats.supporterCount, Modifier.weight(1f), compact = true)
+                LiveGiftStatChip("⭐", "دعمك", personalDiamonds, Modifier.weight(1f), compact = true)
+            }
+            if (stats.topSupporters.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    stats.topSupporters.take(5).forEachIndexed { index, supporter ->
+                        Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x16000000)).padding(horizontal = 5.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(when (index) { 0 -> "🥇"; 1 -> "🥈"; else -> "🥉" }, fontSize = 10.sp)
+                            Spacer(Modifier.width(3.dp))
+                            Box(Modifier.size(19.dp).clip(CircleShape).background(Color(0x554B4253)), contentAlignment = Alignment.Center) {
+                                if (!supporter.avatarUrl.isNullOrBlank()) {
+                                    AsyncImage(model = supporter.avatarUrl, contentDescription = supporter.displayName,
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                                } else Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            Text(supporter.displayName, color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(" 💎${formatLiveGiftValue(supporter.diamonds)}", color = Color(0xFFFFDA85), fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        Column(
+            modifier.clip(RoundedCornerShape(15.dp)).background(Color(0xB8171420))
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                LiveGiftStatChip("💎", "دعم البث", stats.totalDiamonds, Modifier.weight(1f))
+                LiveGiftStatChip("🎁", "الهدايا", stats.giftUnits, Modifier.weight(1f))
+                LiveGiftStatChip("👥", "الداعمين", stats.supporterCount, Modifier.weight(1f))
+                LiveGiftStatChip("⭐", personalLabel, personalDiamonds, Modifier.weight(1f))
+            }
+            if (stats.topSupporters.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    stats.topSupporters.forEachIndexed { index, supporter ->
+                        Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x22000000)).padding(horizontal = 7.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(when (index) { 0 -> "🥇"; 1 -> "🥈"; else -> "🥉" }, fontSize = 12.sp)
+                            Spacer(Modifier.width(4.dp))
+                            Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF4B4253)), contentAlignment = Alignment.Center) {
+                                if (!supporter.avatarUrl.isNullOrBlank()) AsyncImage(model = supporter.avatarUrl,
+                                    contentDescription = "صورة الداعم ${supporter.displayName}", modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                    contentScale = ContentScale.Crop)
+                                else Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                            }
+                            Spacer(Modifier.width(5.dp))
+                            Column {
+                                Text(supporter.displayName, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text("💎 LV.${supporter.accountLevel}  •  ${formatLiveGiftValue(supporter.diamonds)}",
+                                    color = Color(0xFFFFDA85), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text("🎁 ${supporter.giftCount} هدية", color = Color.White.copy(alpha = .72f), fontSize = 8.sp,
+                                    fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveGiftStatChip(
+    emoji: String,
+    label: String,
+    amount: Long,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    Column(
+        modifier.clip(RoundedCornerShape(if (compact) 7.dp else 9.dp))
+            .background(if (compact) Color(0x22352D40) else Color(0x662E2637))
+            .padding(horizontal = if (compact) 2.dp else 4.dp, vertical = if (compact) 3.dp else 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp)
+    ) {
+        Text("$emoji $label", color = Color(0xFFEDE5F5), fontSize = if (compact) 8.sp else 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(
+            formatLiveGiftValue(amount),
+            color = Color.White,
+            fontSize = if (compact) 10.sp else 12.sp,
+            fontWeight = FontWeight.Black,
+            maxLines = 1
+        )
+    }
+}
+
+private fun formatLiveGiftValue(value: Long): String =
+    java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(value.coerceAtLeast(0L))
+
+private fun playLiveGiftSound(context: android.content.Context, giftKey: String, totalDiamonds: Int) {
+    // No gift beep, Nokia tone, or other gift sound.
+}
+
+@Composable
+private fun VideoLiveRoomScreen(
+    repository: SupabaseRepository,
+    roomName: String,
+    isHost: Boolean,
+    onBack: () -> Unit,
+    onRequireLogin: () -> Unit,
+    initialLook: LiveYuvFilterProcessor.Look = LiveYuvFilterProcessor.Look.NATURAL
+) {
+    val context = LocalContext.current
+    DisposableEffect(context) {
+        val activity = context as? Activity
+        val window = activity?.window
+        window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN or
+            android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+    val liveRoom = remember(roomName) { LiveKit.create(context.applicationContext) }
+    val scope = rememberCoroutineScope()
+    var cameraEnabled by remember(roomName) { mutableStateOf(false) }
+    var micEnabled by remember(roomName) { mutableStateOf(false) }
+    var connectionState by remember(roomName) { mutableStateOf("جارٍ الاتصال بالغرفة...") }
+    var connectionError by remember(roomName) { mutableStateOf<String?>(null) }
+    var connected by remember(roomName) { mutableStateOf(false) }
+    var credentials by remember(roomName) { mutableStateOf<LiveKitCredentials?>(null) }
+    var remoteVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
+    var localVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
+    var liveFilterProcessor by remember(roomName) { mutableStateOf<LiveYuvFilterProcessor?>(null) }
+    var selectedLiveLook by remember(roomName) { mutableStateOf(initialLook) }
+    var showEndBroadcastDialog by remember(roomName) { mutableStateOf(false) }
+    var liveElapsedSeconds by remember(roomName) { mutableLongStateOf(0L) }
+    var permissionPurpose by remember(roomName) { mutableStateOf("startup") }
+    var showChat by remember(roomName) { mutableStateOf(true) }
+    var videoExpanded by remember(roomName) { mutableStateOf(false) }
+    var showHeart by remember(roomName) { mutableStateOf(false) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val cameraGranted = grants[android.Manifest.permission.CAMERA] == true
+        val audioGranted = grants[android.Manifest.permission.RECORD_AUDIO] == true
+        scope.launch {
+            try {
+                when (permissionPurpose) {
+                    "startup" -> {
+                        if (cameraGranted) {
+                            CameraCrashDiagnostics.begin(context, "startup_camera_enable")
+                            cameraEnabled = liveRoom.localParticipant.setCameraEnabled(true)
+                            var publishedTrack: VideoTrack? = null
+                            for (attempt in 0 until 12) {
+                                publishedTrack = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                                if (publishedTrack != null) break
+                                delay(150)
+                            }
+                            localVideoTrack = publishedTrack
+                            if (localVideoTrack == null) {
+                                connectionError = "ما وصل مسار الكاميرا بعد. اضغط زر الكاميرا لإعادة المحاولة."
+                            } else {
+                                // Keep LiveKit's native camera capture pipeline intact for a reliable preview.
+                                liveFilterProcessor = null
+                                connectionError = null
+                            }
+                            CameraCrashDiagnostics.complete(context, "startup_camera_enable")
+                        }
+                        if (audioGranted) {
+                            micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(true)
+                        }
+                        if (!cameraGranted || !audioGranted) {
+                            connectionError = "تم تشغيل الوسائط المسموح بها؛ يمكنك منح الإذن الناقص من أزرار الكاميرا أو المايك."
+                        }
+                    }
+                    "camera" -> {
+                        if (cameraGranted) {
+                            val next = !cameraEnabled
+                            if (next) CameraCrashDiagnostics.begin(context, "manual_camera_enable")
+                            cameraEnabled = liveRoom.localParticipant.setCameraEnabled(next)
+                            if (next && cameraEnabled) {
+                                var publishedTrack: VideoTrack? = null
+                                for (attempt in 0 until 12) {
+                                    publishedTrack = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                                    if (publishedTrack != null) break
+                                    delay(150)
+                                }
+                                localVideoTrack = publishedTrack
+                            if (localVideoTrack == null) {
+                                connectionError = "ما وصل مسار الكاميرا بعد. اضغط زر الكاميرا لإعادة المحاولة."
+                            } else {
+                                // Keep LiveKit's native camera capture pipeline intact for a reliable preview.
+                                liveFilterProcessor = null
+                                connectionError = null
+                            }
+                                CameraCrashDiagnostics.complete(context, "manual_camera_enable")
+                            } else {
+                                localVideoTrack = null
+                                liveFilterProcessor = null
+                            }
+                        }
+                        else connectionError = "اسمح للتطبيق باستخدام الكاميرا."
+                    }
+                    "mic" -> {
+                        if (audioGranted) micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(!micEnabled)
+                        else connectionError = "اسمح للتطبيق باستخدام المايك."
+                    }
+                }
+            } catch (e: Exception) {
+                CameraCrashDiagnostics.recordFailure(context, permissionPurpose, e)
+                connectionError = e.message ?: "تعذر تغيير إعدادات الكاميرا أو المايك"
+            }
+        }
+    }
+    DisposableEffect(liveRoom) {
+        onDispose { liveRoom.disconnect() }
+    }
+    LaunchedEffect(liveRoom) {
+        liveRoom.events.collect { event ->
+            when (event) {
+                is RoomEvent.TrackSubscribed -> {
+                    val track = event.track
+                    if (track is VideoTrack) remoteVideoTrack = track
+                }
+                is RoomEvent.TrackUnsubscribed -> {
+                    if (event.track == remoteVideoTrack) remoteVideoTrack = null
+                }
+                else -> Unit
+            }
+        }
+    }
+    LaunchedEffect(connected) {
+        if (connected) {
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            while (true) {
+                liveElapsedSeconds = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000L
+                delay(1000)
+            }
+        }
+    }
+    LaunchedEffect(roomName) {
+        try {
+            connectionState = "جارٍ جلب تصريح الدخول..."
+            val auth = withContext(Dispatchers.IO) { repository.requestLiveKitToken(roomName, if (isHost) "host" else "viewer") }
+            credentials = auth
+            connectionState = "جارٍ الاتصال بخادم البث..."
+            liveRoom.connect(auth.serverUrl, auth.participantToken)
+            connected = true
+            connectionState = "متصل بالغرفة"
+            if (isHost && auth.role == "host") {
+                permissionPurpose = "startup"
+                permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO))
+            }
+        } catch (e: Exception) {
+            connectionState = "فشل الاتصال"
+            connectionError = e.message ?: "تعذر الاتصال بالغرفة"
+        }
+    }
+    var message by remember(roomName) { mutableStateOf("") }
+    var chatItems by remember(roomName) { mutableStateOf<List<LiveChatMessage>>(emptyList()) }
+    var joinNotice by remember(roomName) { mutableStateOf<String?>(null) }
+    val liveChatListState = rememberLazyListState()
+    var chatError by remember(roomName) { mutableStateOf<String?>(null) }
+    var sendingChat by remember(roomName) { mutableStateOf(false) }
+    var chatRefreshKey by remember(roomName) { mutableStateOf(0) }
+    var showMenu by remember(roomName) { mutableStateOf(false) }
+    var showViewersDialog by remember(roomName) { mutableStateOf(false) }
+    var showRoomDetailsDialog by remember(roomName) { mutableStateOf(false) }
+    var showGiftsDialog by remember(roomName) { mutableStateOf(false) }
+    var giftReceiverId by remember(roomName) { mutableStateOf<String?>(null) }
+    var isFollowingHost by remember(roomName) { mutableStateOf(false) }
+    var followHostBusy by remember(roomName) { mutableStateOf(false) }
+    var giftSending by remember(roomName) { mutableStateOf(false) }
+    var giftMessage by remember(roomName) { mutableStateOf<String?>(null) }
+    var liveGiftCatalog by remember(roomName) { mutableStateOf<List<LiveGiftItem>>(emptyList()) }
+    var giftCatalogLoading by remember(roomName) { mutableStateOf(false) }
+    var giftWalletBalance by remember(roomName) { mutableLongStateOf(0L) }
+    var selectedGiftKey by remember(roomName) { mutableStateOf("rose") }
+    var selectedGiftQuantity by remember(roomName) { mutableIntStateOf(1) }
+    var giftCategory by remember(roomName) { mutableStateOf("الكل") }
+    var liveGiftFlash by remember(roomName) { mutableStateOf<LiveGiftEvent?>(null) }
+    var liveGiftRoomStats by remember(roomName) { mutableStateOf(LiveGiftRoomStats()) }
+    var liveGiftQueue by remember(roomName) { mutableStateOf<List<LiveGiftEvent>>(emptyList()) }
+    var seenGiftIds by remember(roomName) { mutableStateOf<Set<String>>(emptySet()) }
+    var lastGiftEventAt by remember(roomName) { mutableStateOf(java.time.Instant.now().minusSeconds(5).toString()) }
+    var giftOwnerName by remember(roomName) { mutableStateOf("صاحب البث") }
+    var broadcastOwnerName by remember(roomName) { mutableStateOf(if (isHost) "حسابك" else "صاحب البث") }
+    var broadcastOwnerAvatar by remember(roomName) { mutableStateOf<String?>(null) }
+    var broadcastOwnerCreatorLevel by remember(roomName) { mutableIntStateOf(1) }
+    var broadcastOwnerPublicId by remember(roomName) { mutableStateOf("—") }
+    var broadcastOwnerId by remember(roomName) { mutableStateOf<String?>(repository.currentUserId().takeIf { isHost }) }
+    var selectedBroadcastProfileId by remember(roomName) { mutableStateOf<String?>(null) }
+    var showReportDialog by remember(roomName) { mutableStateOf(false) }
+    LaunchedEffect(roomName, connected) {
+        if (connected) {
+            while (true) {
+                try {
+                    val events = withContext(Dispatchers.IO) {
+                        repository.loadLiveGiftEvents(roomName, lastGiftEventAt)
+                    }
+                    events.forEach { event ->
+                        if (event.id.isNotBlank() && event.id !in seenGiftIds) {
+                            seenGiftIds = (seenGiftIds + event.id).toList().takeLast(160).toSet()
+                            if (liveGiftFlash == null) liveGiftFlash = event
+                            else liveGiftQueue = (liveGiftQueue + event).takeLast(20)
+                        }
+                    }
+                    events.maxByOrNull { it.createdAt }?.createdAt?.let { latest ->
+                        val safeCursor = runCatching {
+                            java.time.Instant.parse(latest).minusMillis(1).toString()
+                        }.getOrDefault(latest)
+                        if (safeCursor > lastGiftEventAt) lastGiftEventAt = safeCursor
+                    }
+                } catch (e: Exception) {
+                    giftMessage = e.message ?: "تعذر تحديث هدايا البث"
+                }
+                delay(1200)
+            }
+        }
+    }
+    LaunchedEffect(roomName, connected) {
+        if (connected) {
+            while (true) {
+                runCatching {
+                    withContext(Dispatchers.IO) { repository.loadLiveGiftRoomStats(roomName) }
+                }.onSuccess { liveGiftRoomStats = it }
+                delay(5000)
+            }
+        }
+    }
+    LaunchedEffect(liveGiftFlash?.id) {
+        val currentId = liveGiftFlash?.id ?: return@LaunchedEffect
+        delay(5200)
+        if (liveGiftFlash?.id == currentId) {
+            liveGiftFlash = liveGiftQueue.firstOrNull()
+            liveGiftQueue = liveGiftQueue.drop(1)
+        }
+    }
+    LaunchedEffect(chatItems.size, showChat) {
+        if (showChat && chatItems.isNotEmpty() &&
+            liveChatListState.firstVisibleItemIndex == 0) {
+            liveChatListState.animateScrollToItem(0)
+        }
+    }
+    LaunchedEffect(liveRoom) {
+        liveRoom.events.collect { event ->
+            if (event is RoomEvent.ParticipantConnected) {
+                val joinedId = event.participant.identity?.value.orEmpty()
+                if (joinedId.isNotBlank() && joinedId != repository.currentUserId()) {
+                    val joinedProfile = withContext(Dispatchers.IO) {
+                        runCatching { repository.loadPublicProfiles(listOf(joinedId)).firstOrNull() }.getOrNull()
+                    }
+                    val joinedName = joinedProfile?.displayName?.ifBlank { joinedProfile.username }?.ifBlank { "مستخدم" } ?: "مستخدم"
+                    joinNotice = "انضم $joinedName إلى البث"
+                }
+            }
+        }
+    }
+    LaunchedEffect(joinNotice) {
+        if (joinNotice != null) {
+            delay(4000)
+            joinNotice = null
+        }
+    }
+    LaunchedEffect(roomName, connected, chatRefreshKey, showChat) {
+        if (connected && showChat) {
+            while (true) {
+                try {
+                    chatItems = withContext(Dispatchers.IO) { repository.loadLiveChatMessages(roomName).map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl, it.username, it.accountLevel) } }
+                    chatError = null
+                } catch (e: Exception) { chatError = e.message ?: "تعذر تحميل التعليقات" }
+                kotlinx.coroutines.delay(5000)
+            }
+        }
+    }
+    if (showEndBroadcastDialog) {
+        AlertDialog(
+            onDismissRequest = { showEndBroadcastDialog = false },
+            title = { Text("إنهاء البث؟") },
+            text = { Text("راح ينتهي البث وتطلع من الغرفة وترجع لقائمة البثوث.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showEndBroadcastDialog = false
+                    scope.launch {
+                        runCatching { liveRoom.localParticipant.setCameraEnabled(false) }
+                        runCatching { liveRoom.localParticipant.setMicrophoneEnabled(false) }
+                        runCatching { liveRoom.disconnect() }
+                        onBack()
+                    }
+                }) { Text("إنهاء البث", color = Brand) }
+            },
+            dismissButton = { TextButton(onClick = { showEndBroadcastDialog = false }) { Text("إلغاء") } }
+        )
+    }
+    if (showRoomDetailsDialog) {
+        AlertDialog(
+            onDismissRequest = { showRoomDetailsDialog = false },
+            title = { Text("تفاصيل البث") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("صاحب البث: $broadcastOwnerName")
+                    Text("مدة البث: ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}")
+                    Text("💎 مجموع الدعم: ${formatLiveGiftValue(liveGiftRoomStats.totalDiamonds)}")
+                    Text("🎁 عدد الهدايا: ${liveGiftRoomStats.giftUnits}")
+                    Text("👥 عدد الداعمين: ${liveGiftRoomStats.supporterCount}")
+                    Text("⭐ ${if (isHost) "الماسات المستلمة" else "الماسات التي دعمت بها"}: ${formatLiveGiftValue(if (isHost) liveGiftRoomStats.myReceivedDiamonds else liveGiftRoomStats.mySentDiamonds)}")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRoomDetailsDialog = false }) { Text("إغلاق") }
+            }
+        )
+    }
+    if (showViewersDialog) {
+        val participantIds = liveRoom.remoteParticipants.values.mapNotNull { it.identity?.value }.distinct()
+        AlertDialog(
+            onDismissRequest = { showViewersDialog = false },
+            title = { Text("الموجودون في البث (${participantIds.size + if (isHost) 1 else 0})") },
+            text = {
+                Column {
+                    if (isHost) Text("أنت: صاحب البث", fontWeight = FontWeight.Bold)
+                    if (participantIds.isEmpty()) Text("حالياً ماكو مشاهدين غيرك.")
+                    else participantIds.forEachIndexed { index, participantId ->
+                        Text("${index + 1}. $participantId", modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showViewersDialog = false }) { Text("إغلاق") } }
+        )
+    }
+    LaunchedEffect(roomName, connected, isHost) {
+        if (connected && !isHost) {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    repository.loadLiveRooms().firstOrNull { it.roomKey == roomName }
+                }
+            }.onSuccess { room ->
+                giftReceiverId = room?.ownerId?.takeIf { it.isNotBlank() }
+                giftOwnerName = room?.ownerName?.ifBlank { "صاحب البث" } ?: "صاحب البث"
+            }.onFailure { giftMessage = it.message ?: "تعذر تحميل بيانات صاحب البث" }
+        }
+    }
+    LaunchedEffect(giftReceiverId, connected) {
+        val ownerId = giftReceiverId
+        val myId = repository.currentUserId()
+        if (connected && !ownerId.isNullOrBlank() && ownerId != myId) {
+            isFollowingHost = withContext(Dispatchers.IO) {
+                runCatching { repository.isFollowing(ownerId) }.getOrDefault(false)
+            }
+        } else {
+            isFollowingHost = false
+        }
+    }
+    LaunchedEffect(roomName, connected, isHost) {
+        if (connected) {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    if (isHost) {
+                        val userId = repository.currentUserId() ?: throw IllegalStateException("تعذر تحديد حساب صاحب البث")
+                        repository.loadPublicProfile(userId)
+                    } else {
+                        val ownerId = repository.loadLiveRooms().firstOrNull { it.roomKey == roomName }?.ownerId
+                            ?: throw IllegalStateException("تعذر العثور على صاحب البث")
+                        repository.loadPublicProfile(ownerId)
+                    }
+                }
+            }.onSuccess { profile ->
+                broadcastOwnerId = profile.id
+                broadcastOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "مستخدم" } }
+                broadcastOwnerAvatar = profile.avatarUrl
+                broadcastOwnerCreatorLevel = profile.creatorLevel
+                broadcastOwnerPublicId = profile.publicId.takeIf { it > 0L }?.toString() ?: "—"
+                giftReceiverId = profile.id
+                giftOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "صاحب البث" } }
+            }
+        }
+    }
+    fun openLiveGiftShop() {
+        showGiftsDialog = true
+        if (liveGiftCatalog.isEmpty()) {
+            giftCatalogLoading = true
+            scope.launch {
+                try {
+                    val loaded = withContext(Dispatchers.IO) { repository.loadLiveGiftCatalog() }
+                    liveGiftCatalog = loaded
+                    if (loaded.none { it.key == selectedGiftKey }) selectedGiftKey = loaded.firstOrNull()?.key ?: "rose"
+                    giftWalletBalance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
+                    giftMessage = null
+                } catch (e: Exception) {
+                    giftMessage = e.message ?: "تعذر تحميل متجر الهدايا"
+                } finally { giftCatalogLoading = false }
+            }
+        } else {
+            scope.launch {
+                runCatching { withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() } }
+                    .onSuccess { giftWalletBalance = it }
+            }
+        }
+    }
+    fun sendLiveGiftFromDialog() {
+        val receiverId = giftReceiverId ?: return
+        val gift = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey } ?: return
+        val total = gift.coinCost.toLong() * selectedGiftQuantity
+        if (total <= 0 || total > giftWalletBalance) {
+            giftMessage = "رصيد الماسات غير كافٍ"
+            return
+        }
+        giftSending = true
+        giftMessage = null
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    repository.sendLiveGift(roomName, receiverId, gift.key, selectedGiftQuantity)
+                }
+                giftWalletBalance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
+                giftMessage = null
+                showGiftsDialog = false
+            } catch (e: Exception) {
+                giftMessage = e.message ?: "تعذر إرسال الهدية"
+            } finally { giftSending = false }
+        }
+    }
+    if (showGiftsDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!giftSending) { showGiftsDialog = false; giftMessage = null } },
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("متجر الهدايا", color = Color.White, fontWeight = FontWeight.Black)
+                    Text("إلى $giftOwnerName", color = Color(0xFFBFB4CB), fontSize = 12.sp)
+                    Text("رصيدك: 💎 $giftWalletBalance", color = Color(0xFFFFD36B), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 490.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    listOf("الكل", "خفيفة", "حيوانات", "ملكية", "أسطورية").chunked(3).forEach { categories ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            categories.forEach { category ->
+                                FilterChip(
+                                    selected = giftCategory == category,
+                                    onClick = { giftCategory = category },
+                                    label = { Text(category, fontSize = 10.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = Color(0xFF2A2035),
+                                        selectedContainerColor = Color(0xFF77305C),
+                                        labelColor = Color(0xFFD8CDE2),
+                                        selectedLabelColor = Color.White
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    if (giftCatalogLoading) {
+                        Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = Brand)
+                        }
+                    } else {
+                        val visible = liveGiftCatalog.filter { item ->
+                            item.coinCost in 1..20000 && when (giftCategory) {
+                                "خفيفة" -> item.coinCost <= 100
+                                "حيوانات" -> item.key in setOf("giraffe","eagle","tiger","lion","dragon","phoenix")
+                                "ملكية" -> item.key in setOf("crown","sports_car","rocket","castle")
+                                "أسطورية" -> item.coinCost >= 2000
+                                else -> true
+                            }
+                        }
+                        visible.chunked(3).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                rowItems.forEach { item ->
+                                    val selectedItem = selectedGiftKey == item.key
+                                    Column(
+                                        Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
+                                            .background(
+                                                Brush.linearGradient(
+                                                    if (selectedItem) listOf(Color(0xFF642748), Color(0xFF311A3D))
+                                                    else listOf(Color(0xFF2A2035), Color(0xFF191321))
+                                                )
+                                            )
+                                            .border(
+                                                if (selectedItem) 2.dp else 1.dp,
+                                                if (selectedItem) Color(0xFFFF4D87) else Color(0xFF493A56),
+                                                RoundedCornerShape(15.dp)
+                                            )
+                                            .clickable {
+                                                selectedGiftKey = item.key
+                                                selectedGiftQuantity = 1
+                                            }.padding(vertical = 9.dp, horizontal = 3.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        LiveGiftArtwork(item.key, item.emoji, size = 58)
+                                        Text(item.name, fontSize = 10.sp, maxLines = 1, fontWeight = FontWeight.Bold, color = Color.White)
+                                        Text("💎 ${item.coinCost}", fontSize = 10.sp, color = Color(0xFFFFD36B), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                    val selected = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey }
+                    if (selected != null) {
+                        Text("الكمية", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(1,5,10,20).forEach { qty ->
+                                FilterChip(
+                                    selected = selectedGiftQuantity == qty,
+                                    onClick = { selectedGiftQuantity = qty },
+                                    label = { Text("×$qty") },
+                                    modifier = Modifier.weight(1f),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = Color(0xFF2A2035),
+                                        selectedContainerColor = Color(0xFF77305C),
+                                        labelColor = Color(0xFFD8CDE2),
+                                        selectedLabelColor = Color.White
+                                    )
+                                )
+                            }
+                        }
+                        Text("الإجمالي: 💎 ${selected.coinCost.toLong() * selectedGiftQuantity} ماسة",
+                            color = Color(0xFFFFD36B), fontWeight = FontWeight.Black)
+                    }
+                    if (giftReceiverId == null) Text("جاري تحميل بيانات صاحب البث...", color = Brand)
+                    giftMessage?.let { Text(it, color = Brand, fontSize = 12.sp) }
+                    if (giftSending) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Brand)
+                }
+            },
+            containerColor = Color(0xFF170F22),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFE8E0EF),
+            shape = RoundedCornerShape(26.dp),
+            confirmButton = {
+                val selected = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey }
+                val total = (selected?.coinCost ?: 0).toLong() * selectedGiftQuantity
+                Button(
+                    enabled = !giftSending && !giftCatalogLoading && giftReceiverId != null &&
+                        selected != null && total > 0L && total <= giftWalletBalance,
+                    onClick = { sendLiveGiftFromDialog() },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFE62E78),
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF493A50),
+                        disabledContentColor = Color(0xFFB7AEBE)
+                    )
+                ) { Text(if (giftSending) "جارٍ الإرسال..." else "إرسال الهدية", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !giftSending,
+                    onClick = { showGiftsDialog = false; giftMessage = null },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFFF6B9D))
+                ) { Text("إلغاء") }
+            }
+        )
+    }
+    if (showReportDialog) {
+        AlertDialog(
+            onDismissRequest = { showReportDialog = false },
+            title = { Text("الإبلاغ عن الغرفة") },
+            text = { Text("ميزة إرسال البلاغات إلى الإدارة غير مربوطة حالياً. الغرفة: $roomName") },
+            confirmButton = { TextButton(onClick = { showReportDialog = false }) { Text("حسناً") } }
+        )
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // TikTok-style full-screen live video canvas.
+        LiveKitRemoteVideo(
+            liveRoom,
+            if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack,
+            Modifier.fillMaxSize(),
+            mirror = isHost && cameraEnabled
+        )
+        Box(Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent, Color(0xAA000000)))
+        ))
+        Row(
+            Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding()
+                .padding(start = 10.dp, end = 8.dp, top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isHost) {
+                IconButton(onClick = { showEndBroadcastDialog = true }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Default.Close, "إنهاء البث", tint = Color(0xFFFF5268))
+                }
+            } else {
+                IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Default.ArrowBack, "مغادرة البث", tint = Color.White)
+                }
+            }
+            Box(
+                Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF484848))
+                    .clickable(enabled = !broadcastOwnerId.isNullOrBlank()) {
+                        selectedBroadcastProfileId = broadcastOwnerId
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                if (!broadcastOwnerAvatar.isNullOrBlank()) {
+                    AsyncImage(
+                        model = broadcastOwnerAvatar,
+                        contentDescription = "صورة صاحب البث",
+                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Icon(Icons.Default.Person, null, tint = Color.White)
+                }
+            }
+            Column(
+                Modifier.weight(1f).padding(start = 8.dp)
+                    .clickable(enabled = !broadcastOwnerId.isNullOrBlank()) {
+                        selectedBroadcastProfileId = broadcastOwnerId
+                    }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(broadcastOwnerName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Box(
+                        Modifier.padding(start = 5.dp).clip(RoundedCornerShape(7.dp))
+                            .background(Color(0x663B2C14)).padding(horizontal = 5.dp, vertical = 2.dp)
+                    ) {
+                        Text("LV. $broadcastOwnerCreatorLevel", color = Color(0xFFFFDA85), fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    }
+                    if (broadcastOwnerId == DESIGNATED_OWNER_PROFILE_ID) {
+                        Icon(Icons.Default.Verified, contentDescription = "حساب موثق", tint = Color(0xFF168BFA),
+                            modifier = Modifier.padding(start = 4.dp).size(16.dp))
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (isHost) "أنت تبث الآن" else "بث مباشر", color = Color(0xFFFFB6C4), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    Text("  •  ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}", color = Color.White.copy(alpha = .88f), fontSize = 10.sp)
+                }
+                Text("ID: $broadcastOwnerPublicId", color = Color.White.copy(alpha = .78f), fontSize = 9.sp)
+            }
+            if (!isHost && !giftReceiverId.isNullOrBlank() && giftReceiverId != repository.currentUserId()) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(20.dp))
+                        .background(if (isFollowingHost) Color(0x553F3F3F) else Brand)
+                        .clickable(enabled = !followHostBusy) {
+                            val ownerId = giftReceiverId
+                            if (!ownerId.isNullOrBlank()) {
+                                followHostBusy = true
+                                scope.launch {
+                                    try {
+                                        isFollowingHost = withContext(Dispatchers.IO) { repository.toggleFollow(ownerId) }
+                                    } catch (e: Exception) {
+                                        connectionError = e.message ?: "تعذر متابعة المضيف"
+                                    } finally { followHostBusy = false }
+                                }
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Text(if (followHostBusy) "..." else if (isFollowingHost) "متابَع ✓" else "+ متابعة",
+                        color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x66000000)).padding(horizontal = 8.dp, vertical = 5.dp)) {
+                    Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    Text("  ${liveRoom.remoteParticipants.size + if (isHost) 1 else 0}", color = Color.White, fontSize = 11.sp)
+                }
+                if (isHost) {
+                    Box {
+                        IconButton(
+                            onClick = { showMenu = !showMenu },
+                            modifier = Modifier.size(40.dp).background(Color(0xCC25212B), CircleShape)
+                        ) { Icon(Icons.Default.Menu, "قائمة المضيف", tint = Color.White, modifier = Modifier.size(25.dp)) }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(text = { Text("تفاصيل البث") }, leadingIcon = { Icon(Icons.Default.Info, null) },
+                                onClick = { showMenu = false; showRoomDetailsDialog = true })
+                            DropdownMenuItem(text = { Text("دعم البث") }, leadingIcon = { Icon(Icons.Default.Diamond, null) },
+                                onClick = { showMenu = false; showRoomDetailsDialog = true })
+                            DropdownMenuItem(text = { Text("الهدايا") }, leadingIcon = { Icon(Icons.Default.CardGiftcard, null) },
+                                onClick = { showMenu = false; openLiveGiftShop() })
+                            DropdownMenuItem(text = { Text("المشاهدون") }, leadingIcon = { Icon(Icons.Default.Groups, null) },
+                                onClick = { showMenu = false; showViewersDialog = true })
+                            DropdownMenuItem(text = { Text("المضيف") }, leadingIcon = { Icon(Icons.Default.EmojiEvents, null) },
+                                onClick = { showMenu = false; showRoomDetailsDialog = true })
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text("مشاركة") }, leadingIcon = { Icon(Icons.Default.Share, null) },
+                                onClick = {
+                                    showMenu = false
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, "شاهد بث $roomName على الرافدين تيك")
+                                    }
+                                    runCatching { context.startActivity(Intent.createChooser(shareIntent, "مشاركة البث")) }
+                                })
+                            DropdownMenuItem(text = { Text("كاميرا") }, leadingIcon = { Icon(if (cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff, null) },
+                                onClick = { showMenu = false; permissionPurpose = "camera"; permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA)) })
+                            DropdownMenuItem(text = { Text("قلب الكاميرا") }, leadingIcon = { Icon(Icons.Default.Cameraswitch, null) },
+                                onClick = {
+                                    showMenu = false
+                                    scope.launch {
+                                        try {
+                                            val track = localVideoTrack as? LocalVideoTrack
+                                            val nextPosition = when (track?.options?.position) {
+                                                CameraPosition.FRONT -> CameraPosition.BACK
+                                                CameraPosition.BACK -> CameraPosition.FRONT
+                                                else -> CameraPosition.FRONT
+                                            }
+                                            track?.switchCamera(position = nextPosition)
+                                        } catch (e: Exception) { connectionError = e.message ?: "تعذر تبديل الكاميرا" }
+                                    }
+                                })
+                            DropdownMenuItem(text = { Text("مايك") }, leadingIcon = { Icon(if (micEnabled) Icons.Default.Mic else Icons.Default.MicOff, null) },
+                                onClick = { showMenu = false; permissionPurpose = "mic"; permissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO)) })
+                            DropdownMenuItem(text = { Text("تعليقات") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
+                                onClick = { showMenu = false; showChat = !showChat })
+                        }
+                    }
+                }
+            }
+
+        }
+
+        if (!isHost) {
+            Row(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(top = 82.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x8821162B))
+                    .clickable { showRoomDetailsDialog = true }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    Text("تفاصيل البث", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x882F1458))
+                    .clickable { openLiveGiftShop() }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    Text("🎁 الهدايا", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x8821162B))
+                    .clickable { showViewersDialog = true }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    Text("👥 المشاهدون", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        if (showHeart) {
+            Text("♥", color = Color(0xFFFF3157), fontSize = 42.sp,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 30.dp, bottom = 150.dp))
+            LaunchedEffect(showHeart) { kotlinx.coroutines.delay(700); showHeart = false }
+        }
+
+        Column(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .padding(start = 10.dp, end = if (isHost) 76.dp else 10.dp, bottom = 8.dp)
+                .navigationBarsPadding()
+                .imePadding()
+                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x66000000))))
+                .padding(horizontal = 3.dp, vertical = 7.dp)
+        ) {
+            if (connectionError != null) {
+                Text(connectionError!!, color = Color(0xFFFFC1CE), fontSize = 11.sp,
+                    modifier = Modifier.padding(bottom = 5.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Color(0x88000000)).padding(7.dp))
+            }
+            if (showChat) {
+                joinNotice?.let { notice ->
+                    Text(notice, color = Color.White.copy(alpha = .78f), fontSize = 10.sp,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp).clip(RoundedCornerShape(12.dp))
+                            .background(Color(0x55333333)).padding(horizontal = 9.dp, vertical = 4.dp),
+                        textAlign = TextAlign.Center)
+                }
+                LazyColumn(
+                    state = liveChatListState,
+                    reverseLayout = true,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 185.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    items(chatItems.takeLast(40).asReversed()) { item ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 5.dp),
+                        horizontalArrangement = Arrangement.Absolute.Right,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            modifier = Modifier.widthIn(max = 250.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(Color(0x770A0A0F))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.clickable(enabled = item.userId.isNotBlank()) {
+                                    selectedBroadcastProfileId = item.userId
+                                }
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(item.displayName, color = Color(0xFFFFD2A5), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    if (item.username.isNotBlank()) Text("@${item.username}", color = Color.White.copy(alpha = .62f), fontSize = 9.sp,
+                                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text("💎 LV.${item.accountLevel.coerceIn(1, 40)}", color = Color(0xFF9FD8FF), fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                }
+                                if (item.userId == DESIGNATED_OWNER_PROFILE_ID) {
+                                    Icon(Icons.Default.Verified, contentDescription = "حساب موثق",
+                                        tint = Color(0xFF168BFA), modifier = Modifier.padding(start = 3.dp).size(13.dp))
+                                }
+                            }
+                            Text(item.text, color = Color.White, fontSize = 12.sp, maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF302A3A))
+                                .clickable(enabled = item.userId.isNotBlank()) { selectedBroadcastProfileId = item.userId }
+                        ) {
+                            if (!item.avatarUrl.isNullOrBlank()) {
+                                AsyncImage(model = item.avatarUrl, contentDescription = item.displayName,
+                                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            } else {
+                                Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.align(Alignment.Center))
+                            }
+                        }
+                    }
+                    }
+                }
+                chatError?.let { Text(it, color = Color(0xFFFFA8B8), fontSize = 10.sp) }
+            }
+            if (!isHost) {
+                Row(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "شاهد بث $roomName على الرافدين تيك")
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(shareIntent, "مشاركة البث")) }
+                    }, modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
+                        Icon(Icons.Default.Share, "مشاركة البث", tint = Color.White)
+                    }
+                    IconButton(onClick = { openLiveGiftShop() },
+                        modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
+                        Icon(Icons.Default.CardGiftcard, "إرسال هدية", tint = Color(0xFFFFB1CF))
+                    }
+                    IconButton(enabled = !giftSending && giftReceiverId != null,
+                        onClick = { openLiveGiftShop() },
+                        modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
+                        Text("🌹", fontSize = 22.sp)
+                    }
+                    IconButton(onClick = { showViewersDialog = true },
+                        modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
+                        Icon(Icons.Default.Groups, "المشاهدون", tint = Color.White)
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = message, onValueChange = { message = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                        onSend = {
+                            val textToSend = message.trim()
+                            if (textToSend.isNotBlank() && !sendingChat) {
+                                message = ""
+                                chatItems = chatItems + LiveChatMessage("local", textToSend, "أنت", null)
+                                scope.launch {
+                                    sendingChat = true
+                                    try {
+                                        withContext(Dispatchers.IO) { repository.sendLiveChatMessage(roomName, textToSend) }
+                                        chatError = null
+                                        chatRefreshKey++
+                                    } catch (e: Exception) {
+                                        chatError = e.message ?: "تعذر إرسال التعليق"
+                                    } finally { sendingChat = false }
+                                }
+                            }
+                        }
+                    ),
+                    placeholder = { Text(if (isHost) "أضف تعليقاً..." else "اكتب تعليقاً...") },
+                    shape = RoundedCornerShape(24.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = Color.White.copy(alpha = .6f),
+                        unfocusedBorderColor = Color.White.copy(alpha = .35f),
+                        cursorColor = Color.White,
+                        focusedContainerColor = Color(0x66000000),
+                        unfocusedContainerColor = Color(0x66000000)
+                    )
+                )
+                IconButton(
+                    enabled = message.isNotBlank() && !sendingChat,
+                    onClick = {
+                        val textToSend = message.trim()
+                        if (textToSend.isNotBlank()) {
+                            message = ""
+                            chatItems = chatItems + LiveChatMessage("local", textToSend, "أنت", null)
+                            scope.launch {
+                                sendingChat = true
+                                try {
+                                    withContext(Dispatchers.IO) { repository.sendLiveChatMessage(roomName, textToSend) }
+                                    chatError = null
+                                    chatRefreshKey++
+                                } catch (e: Exception) { chatError = e.message ?: "تعذر إرسال التعليق" }
+                                finally { sendingChat = false }
+                            }
+                        }
+                    },
+                    modifier = Modifier.padding(start = 5.dp).size(42.dp).background(Brand, CircleShape)
+                ) { Icon(Icons.Default.Send, "إرسال التعليق", tint = Color.White) }
+            }
+        }
+        liveGiftFlash?.let {
+            LiveGiftCelebrationOverlay(
+                gift = it,
+                recipientRoom = liveRoom,
+                recipientTrack = if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack,
+                recipientMirror = isHost && cameraEnabled
+            )
+        }
+        if (!connected) {
+            if (connectionError != null) {
+                Column(
+                    Modifier.align(Alignment.Center).padding(horizontal = 24.dp)
+                        .fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xE6201724)).padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Default.WifiOff, null, tint = Color(0xFFFF8798), modifier = Modifier.size(30.dp))
+                    Text("تعذر الاتصال بالبث", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(connectionError.orEmpty(), color = Color.White.copy(alpha = .86f), fontSize = 12.sp, textAlign = TextAlign.Center)
+                    TextButton(onClick = onBack) { Text("رجوع إلى قائمة البثوث", color = Color.White) }
+                }
+            } else {
+                Row(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xAA000000)).padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(color = Brand, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text("  ${connectionState}", color = Color.White, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+    selectedBroadcastProfileId?.let { profileId ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { selectedBroadcastProfileId = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            PublicCommentProfileScreen(
+                repository = repository,
+                userId = profileId,
+                onBack = { selectedBroadcastProfileId = null }
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveKitRemoteVideo(room: Room, track: VideoTrack?, modifier: Modifier = Modifier, mirror: Boolean = false) {
+    if (track != null) {
+        // Pass the connected Room explicitly; un-mirror the local front-camera preview.
+        VideoTrackView(videoTrack = track, modifier = if (mirror) modifier.graphicsLayer { scaleX = -1f } else modifier, passedRoom = room)
+    } else {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Person, null, tint = Color.White.copy(alpha = .8f), modifier = Modifier.size(72.dp))
+            Text("بانتظار فيديو المضيف...", color = Color.White,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun PublicCommentProfileScreen(
+    repository: SupabaseRepository,
+    userId: String,
+    onBack: () -> Unit,
+    onMessage: ((String) -> Unit)? = null
+) {
+    val scope = rememberCoroutineScope()
+    val inheritedMessageAction = LocalOpenDirectMessage.current
+    val messageAction = onMessage ?: inheritedMessageAction
+    var profile by remember(userId) { mutableStateOf<SupabaseRepository.DiscoverProfile?>(null) }
+    var stats by remember(userId) { mutableStateOf<TikProfileStats?>(null) }
+    var following by remember(userId) { mutableStateOf(false) }
+    var loading by remember(userId) { mutableStateOf(true) }
+    var followBusy by remember(userId) { mutableStateOf(false) }
+    var error by remember(userId) { mutableStateOf<String?>(null) }
+    var selectedProfilePost by remember(userId) { mutableStateOf<TikVideo?>(null) }
+    LaunchedEffect(userId) {
+        try {
+            // Load the public identity first. Optional counters/follow state must not blank
+            // the entire profile if their table policies reject a request.
+            profile = withContext(Dispatchers.IO) { repository.loadPublicProfile(userId) }
+            stats = withContext(Dispatchers.IO) {
+                runCatching { repository.loadPublicProfileStats(userId) }.getOrNull()
+            }
+            following = withContext(Dispatchers.IO) {
+                runCatching { repository.isFollowing(userId) }.getOrDefault(false)
+            }
+        } catch (e: Exception) { error = e.message ?: "تعذر تحميل الحساب" }
+        finally { loading = false }
+    }
+    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Ink) }
+            Text("الملف الشخصي", color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(48.dp))
+        }
+        if (loading) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = Brand)
+        } else if (error != null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text(error!!, color = Muted)
+        } else {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                val publicOwnerStyle = userId == DESIGNATED_OWNER_PROFILE_ID
+                Box(Modifier.fillMaxWidth().height(212.dp), contentAlignment = Alignment.TopCenter) {
+                    // Keep the profile avatar floating on a clean white background.
+                    // The old purple banner is intentionally removed from public profiles.
+                    Box(
+                        Modifier.fillMaxWidth().padding(top = 58.dp).height(126.dp)
+                            .background(Color.White)
+                    )
+                    val avatar = profile?.avatarUrl
+                    if (publicOwnerStyle) {
+                        Box(Modifier.offset(y = 38.dp)) {
+                            AnimatedWingedProfileAvatar(
+                                avatarUrl = avatar,
+                                frameWidth = 174.dp,
+                                contentDescription = profile?.displayName,
+                                onClick = null
+                            )
+                        }
+                    } else if (!avatar.isNullOrBlank()) {
+                        AsyncImage(
+                            model = avatar,
+                            contentDescription = profile?.displayName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.offset(y = 53.dp).size(132.dp)
+                                .clip(CircleShape).background(Color.White)
+                                .border(5.dp, Color.White, CircleShape)
+                        )
+                    } else {
+                        Box(
+                            Modifier.offset(y = 53.dp).size(132.dp).clip(CircleShape)
+                                .background(Brand).border(5.dp, Color.White, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(66.dp)) }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Text(profile?.displayName.orEmpty(), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    if (userId == DESIGNATED_OWNER_PROFILE_ID) {
+                        Icon(Icons.Default.Verified, contentDescription = "شارة تصميمية", tint = Color(0xFF168BFA), modifier = Modifier.padding(start = 4.dp).size(19.dp))
+                    }
+                }
+                Text("@${profile?.username.orEmpty()}", color = Muted, fontSize = 14.sp,
+                    modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                if (userId == DESIGNATED_OWNER_PROFILE_ID) {
+                    Text("وكيل شحن معتمد", color = Color(0xFF8A5AE8), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
+                }
+                Text("ID: ${profile?.publicId?.takeIf { it > 0L } ?: "—"}", color = Color(0xFF9A9AA3), fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
+                Text(
+                    profile?.bio?.takeIf { it.isNotBlank() } ?: "ما أضاف نبذة عن نفسه بعد",
+                    color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
+                )
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("الداعم" to (profile?.accountLevel ?: 1), "المضيف" to (profile?.creatorLevel ?: 1)).forEach { item ->
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFF1F2F6)).padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(item.first, color = Muted, fontSize = 12.sp)
+                            Text("LV. ${item.second.coerceIn(1, 40)}", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("${stats?.posts?.size ?: 0}", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("منشور", color = Muted, fontSize = 12.sp)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("${stats?.followers ?: 0}", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("متابعون", color = Muted, fontSize = 12.sp)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("${stats?.following ?: 0}", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("يتابع", color = Muted, fontSize = 12.sp)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("${stats?.likes ?: 0}", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("إعجابات", color = Muted, fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Button(
+                        onClick = {
+                            if (!followBusy) {
+                                followBusy = true
+                                scope.launch {
+                                    try {
+                                        following = withContext(Dispatchers.IO) { repository.toggleFollow(userId) }
+                                        stats = withContext(Dispatchers.IO) {
+                                            runCatching { repository.loadPublicProfileStats(userId) }.getOrNull()
+                                        }
+                                    } catch (e: Exception) { error = e.message ?: "تعذر تحديث المتابعة" }
+                                    finally { followBusy = false }
+                                }
+                            }
+                        },
+                        enabled = !followBusy && repository.currentUserId() != userId,
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = if (following) Color(0xFFECEEF4) else Color(0xFF16C8C3),
+                            contentColor = if (following) Ink else Color.White),
+                        shape = RoundedCornerShape(25.dp)
+                    ) {
+                        Text(if (followBusy) "..." else if (following) "متابَع ✓" else "＋ متابعة",
+                            fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { messageAction?.invoke(userId) },
+                        enabled = messageAction != null && repository.currentUserId() != userId,
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp),
+                        shape = RoundedCornerShape(25.dp)
+                    ) {
+                        Icon(Icons.Default.Chat, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("مراسلة", maxLines = 1)
+                    }
+                    OutlinedButton(onClick = onBack,
+                        modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 5.dp),
+                        shape = RoundedCornerShape(25.dp)) {
+                        Text("إغلاق الملف", maxLines = 1, color = Color(0xFFE84D83))
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                HorizontalDivider(color = Color(0xFFEAEAEA))
+                Text("المنشورات", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp,
+                    modifier = Modifier.fillMaxWidth().padding(15.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 900.dp),
+                    userScrollEnabled = false,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    items(stats?.posts.orEmpty().size) { index ->
+                        val post = stats?.posts.orEmpty()[index]
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio(0.78f)
+                                .background(Color(0xFFF0F0F2))
+                                .clickable { selectedProfilePost = post }
+                        ) {
+                            if (post.mediaType == "image" && post.videoUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = post.videoUrl,
+                                    contentDescription = post.caption,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Box(Modifier.fillMaxSize().background(Color(0xFF171923)), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.PlayCircleFilled, null, tint = Color.White, modifier = Modifier.size(38.dp))
+                                }
+                            }
+                            if (post.mediaType != "image") {
+                                Icon(Icons.Default.PlayArrow, "فيديو", tint = Color.White,
+                                    modifier = Modifier.align(Alignment.BottomEnd).padding(7.dp))
+                            }
+                        }
+                    }
+                }
+                if (stats?.posts.isNullOrEmpty()) Text("ماكو منشورات بعد", color = Muted,
+                    modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+    selectedProfilePost?.let { post ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { selectedProfilePost = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                VideoFeedPage(
+                    video = post,
+                    repository = repository,
+                    active = true,
+                    replaySignal = 0,
+                    signedIn = repository.hasSession(),
+                    onLogin = {},
+                    onVideoDeleted = { selectedProfilePost = null }
+                )
+                IconButton(
+                    onClick = { selectedProfilePost = null },
+                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(10.dp)
+                        .background(Color.Black.copy(alpha = .45f), CircleShape)
+                ) {
+                    Icon(Icons.Default.Close, "إغلاق المنشور", tint = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuthScreen(
+    onContinueGuest: () -> Unit,
+    onAuth: (String, String, Boolean) -> Unit,
+    loading: Boolean,
+    error: String?
+) {
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var createAccount by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize().background(Color.White).padding(26.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(Icons.Default.PlayCircleFilled, null, tint = Brand, modifier = Modifier.size(72.dp))
+        Spacer(Modifier.height(12.dp))
+        Text("الرافدين تيك", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Brand)
+        Text(if (createAccount) "أنشئ حسابك وابدأ المشاركة" else "سجّل الدخول لمتابعة الفيديوهات",
+            color = Muted, fontSize = 14.sp)
+        Spacer(Modifier.height(28.dp))
+        OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("البريد الإلكتروني") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("كلمة المرور") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        if (error != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(error, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.height(18.dp))
+        Button(
+            onClick = { onAuth(email.trim(), password, createAccount) },
+            enabled = !loading && email.contains("@") && password.length >= 6,
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Brand)
+        ) {
+            if (loading) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+            else Text(if (createAccount) "إنشاء حساب" else "تسجيل الدخول", fontWeight = FontWeight.Bold)
+        }
+        TextButton(onClick = { createAccount = !createAccount }) {
+            Text(if (createAccount) "عندك حساب؟ سجّل الدخول" else "ما عندك حساب؟ أنشئ حساب جديد", color = Brand)
+        }
+        TextButton(onClick = onContinueGuest) { Text("متابعة بدون حساب", color = Muted) }
+    }
+}
+
+@Composable
+private fun GuestGate(onLogin: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Canvas).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(Icons.Default.PersonOutline, null, tint = Brand, modifier = Modifier.size(64.dp))
+        Text("أنشئ حساب حتى تستخدم هذه الميزة", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Button(onClick = onLogin, colors = ButtonDefaults.buttonColors(containerColor = Brand)) { Text("تسجيل الدخول أو إنشاء حساب") }
+    }
+}
+
+@Composable
+private fun FeedScreen(
+    videos: List<TikVideo>, loading: Boolean, error: String?, onRefresh: () -> Unit, replaySignal: Int,
+    repository: SupabaseRepository, signedIn: Boolean, onLogin: () -> Unit
+) {
+    when {
+        loading && videos.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = Brand)
+        }
+        error != null && videos.isEmpty() -> Column(Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(error, color = Muted, textAlign = TextAlign.Center)
+            TextButton(onClick = onRefresh) { Text("إعادة المحاولة", color = Brand) }
+        }
+        videos.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text("ماكو فيديوهات منشورة حالياً", color = Muted)
+        }
+        else -> {
+            val pagerState = rememberPagerState(pageCount = { videos.size })
+            VerticalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                key = { index -> videos[index].id }
+            ) { page ->
+                VideoFeedPage(video = videos[page], repository = repository, active = pagerState.currentPage == page, replaySignal = replaySignal, signedIn = signedIn, onLogin = onLogin, onVideoDeleted = onRefresh)
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoFeedPage(video: TikVideo, repository: SupabaseRepository, active: Boolean, replaySignal: Int, signedIn: Boolean, onLogin: () -> Unit, onVideoDeleted: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var liked by remember(video.id) { mutableStateOf(false) }
+    var saved by remember(video.id) { mutableStateOf(false) }
+    var following by remember(video.userId) { mutableStateOf(false) }
+    var commentsOpen by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var followBusy by remember { mutableStateOf(false) }
+    var muted by remember(video.id) { mutableStateOf(false) }
+    var likeCount by remember(video.id) { mutableIntStateOf(0) }
+    var commentCount by remember(video.id) { mutableIntStateOf(0) }
+    var actionError by remember { mutableStateOf<String?>(null) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var viewCount by remember(video.id) { mutableIntStateOf(0) }
+    var menuBusy by remember { mutableStateOf(false) }
+    var selectedCreatorProfileId by remember(video.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(video.id, signedIn, active) {
+        withContext(Dispatchers.IO) {
+            likeCount = runCatching { repository.videoLikeCount(video.id) }.getOrDefault(0)
+            commentCount = runCatching { repository.videoCommentCount(video.id) }.getOrDefault(0)
+            if (active) {
+                viewCount = runCatching { repository.recordVideoView(video.id) }.getOrDefault(viewCount)
+            }
+            if (signedIn) {
+                liked = runCatching { repository.isLiked(video.id) }.getOrDefault(false)
+                saved = runCatching { repository.isSaved(video.id) }.getOrDefault(false)
+                following = runCatching { repository.isFollowing(video.userId) }.getOrDefault(false)
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (video.mediaType == "image") {
+            AsyncImage(model = video.videoUrl, contentDescription = video.caption,
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else NativeVideoPlayer(video.videoUrl, active, replaySignal, muted)
+        Column(
+            Modifier.align(Alignment.CenterEnd).padding(end = 9.dp, bottom = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF292929)).clickable {
+                    if (video.userId.isNotBlank()) selectedCreatorProfileId = video.userId
+                }, contentAlignment = Alignment.Center) {
+                    if (!video.creatorAvatar.isNullOrBlank()) AsyncImage(
+                        model = video.creatorAvatar, contentDescription = "صورة صاحب الحساب",
+                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+                    ) else Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(29.dp))
+                }
+                if (video.userId != repository.currentUserId()) {
+                    Box(Modifier.align(Alignment.BottomCenter).size(19.dp).clip(CircleShape)
+                        .background(if (following) Color(0xFF21C7B7) else Brand)
+                        .clickable(enabled = !followBusy) {
+                            if (!signedIn) onLogin() else scope.launch {
+                                followBusy = true
+                                try { following = withContext(Dispatchers.IO) { repository.toggleFollow(video.userId) } }
+                                catch (e: Exception) { actionError = e.message ?: "تعذرت المتابعة" }
+                                finally { followBusy = false }
+                            }
+                        }, contentAlignment = Alignment.Center) {
+                        Icon(if (following) Icons.Default.Check else Icons.Default.Add, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(enabled = !busy, onClick = {
+                    if (!signedIn) onLogin() else scope.launch {
+                        busy = true
+                        try {
+                            liked = withContext(Dispatchers.IO) { repository.toggleLike(video.id) }
+                            likeCount = withContext(Dispatchers.IO) { repository.videoLikeCount(video.id) }
+                        } catch (e: Exception) { actionError = e.message ?: "تعذر تسجيل الإعجاب" }
+                        finally { busy = false }
+                    }
+                }) {
+                    Icon(if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        "إعجاب", tint = if (liked) Brand else Color.White, modifier = Modifier.size(33.dp))
+                }
+                Text(if (likeCount >= 1000) String.format("%.1fK", likeCount / 1000f) else likeCount.toString(),
+                    color = Color.White, fontSize = 11.sp)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(onClick = { commentsOpen = true }) {
+                    Icon(Icons.Default.ChatBubbleOutline, "التعليقات", tint = Color.White, modifier = Modifier.size(30.dp))
+                }
+                Text(if (commentCount >= 1000) String.format("%.1fK", commentCount / 1000f) else commentCount.toString(),
+                    color = Color.White, fontSize = 11.sp)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(onClick = {
+                    runCatching {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "شاهد هذا الفيديو على الرافدين تيك: ${video.videoUrl}")
+                        }
+                        context.startActivity(Intent.createChooser(send, "مشاركة الفيديو"))
+                    }.onFailure { actionError = "تعذرت مشاركة الفيديو" }
+                }) {
+                    Icon(Icons.Default.Share, "مشاركة", tint = Color.White, modifier = Modifier.size(30.dp))
+                }
+                Text("مشاركة", color = Color.White, fontSize = 11.sp)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(onClick = { muted = !muted }) {
+                    Icon(if (muted) Icons.Default.VolumeOff else Icons.Default.MusicNote,
+                        "الصوت والموسيقى", tint = Color.White, modifier = Modifier.size(30.dp))
+                }
+                Text(if (muted) "صامت" else "الصوت", color = Color.White, fontSize = 11.sp)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box {
+                    IconButton(onClick = { showMoreMenu = true }) {
+                        Icon(Icons.Default.MoreHoriz, "خيارات الفيديو", tint = Color.White, modifier = Modifier.size(31.dp))
+                    }
+                    DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                        DropdownMenuItem(text = { Text("نسخ رابط الفيديو") }, leadingIcon = { Icon(Icons.Default.Link, null) }, onClick = {
+                            showMoreMenu = false
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("رابط الفيديو", video.videoUrl))
+                            actionError = "تم نسخ رابط الفيديو"
+                        })
+                        if (video.userId == repository.currentUserId()) {
+                            DropdownMenuItem(text = { Text("إعدادات الخصوصية") }, leadingIcon = { Icon(Icons.Default.Lock, null) }, onClick = {
+                                showMoreMenu = false
+                                showPrivacyDialog = true
+                            })
+                            DropdownMenuItem(text = { Text("مسح الفيديو", color = Brand) }, leadingIcon = { Icon(Icons.Default.Delete, null, tint = Brand) }, onClick = {
+                                showMoreMenu = false
+                                showDeleteConfirm = true
+                            })
+                        }
+                    }
+                }
+            }
+        }
+        if (showDeleteConfirm) {
+            AlertDialog(
+                onDismissRequest = { if (!menuBusy) showDeleteConfirm = false },
+                title = { Text("مسح الفيديو؟") },
+                text = { Text("راح ينحذف الفيديو نهائياً وما يگدر أحد يشوفه.") },
+                confirmButton = {
+                    TextButton(enabled = !menuBusy, onClick = {
+                        scope.launch {
+                            menuBusy = true
+                            try {
+                                withContext(Dispatchers.IO) { repository.deleteVideo(video.id) }
+                                showDeleteConfirm = false
+                                onVideoDeleted()
+                            } catch (e: Exception) { actionError = e.message ?: "تعذر حذف الفيديو" }
+                            finally { menuBusy = false }
+                        }
+                    }) { Text(if (menuBusy) "جارٍ الحذف..." else "مسح", color = Brand) }
+                },
+                dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("إلغاء") } }
+            )
+        }
+        if (showPrivacyDialog) {
+            AlertDialog(
+                onDismissRequest = { showPrivacyDialog = false },
+                title = { Text("إعدادات الخصوصية") },
+                text = {
+                    Column {
+                        Text("منو يگدر يشوف هذا الفيديو؟")
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = video.visibility == "public", onClick = {
+                                scope.launch {
+                                    try { withContext(Dispatchers.IO) { repository.updateVideoPrivacy(video.id, "public") }; showPrivacyDialog = false; onVideoDeleted() }
+                                    catch (e: Exception) { actionError = e.message ?: "تعذر تحديث الخصوصية" }
+                                }
+                            })
+                            Text("عام — كل الناس")
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = video.visibility == "private", onClick = {
+                                scope.launch {
+                                    try { withContext(Dispatchers.IO) { repository.updateVideoPrivacy(video.id, "private") }; showPrivacyDialog = false; onVideoDeleted() }
+                                    catch (e: Exception) { actionError = e.message ?: "تعذر تحديث الخصوصية" }
+                                }
+                            })
+                            Text("خاص — أنا فقط")
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showPrivacyDialog = false }) { Text("إغلاق") } }
+            )
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 78.dp, bottom = 20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.clickable {
+                    if (video.userId.isNotBlank()) selectedCreatorProfileId = video.userId
+                }) {
+                    Text(video.creatorName.ifBlank { "مستخدم" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    if (video.creatorUsername.isNotBlank()) {
+                        Text("@${video.creatorUsername}", color = Color.White.copy(alpha = .78f), fontSize = 11.sp)
+                    }
+                }
+                if (video.userId != repository.currentUserId()) {
+                    Text(if (following) " ✓" else "  متابعة +", color = Color.White, fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 9.dp).clip(RoundedCornerShape(14.dp))
+                            .background(Color(0x55333333)).clickable(enabled = !followBusy) {
+                                if (!signedIn) onLogin() else scope.launch {
+                                    followBusy = true
+                                    try { following = withContext(Dispatchers.IO) { repository.toggleFollow(video.userId) } }
+                                    catch (e: Exception) { actionError = e.message ?: "تعذرت المتابعة" }
+                                    finally { followBusy = false }
+                                }
+                            }.padding(horizontal = 9.dp, vertical = 4.dp))
+                }
+            }
+            if (video.caption.isNotBlank()) Text(video.caption, color = Color.White, fontSize = 14.sp, maxLines = 3)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                Icon(Icons.Default.PlayArrow, null, tint = Color.White.copy(alpha = .9f), modifier = Modifier.size(15.dp))
+                Text(if (viewCount >= 1000) String.format("%.1fK", viewCount / 1000f) + " مشاهدة" else "$viewCount مشاهدة",
+                    color = Color.White.copy(alpha = .9f), fontSize = 12.sp)
+            }
+            Text("♪ الصوت الأصلي · ${video.creatorName.ifBlank { "الرافدين تيك" }}",
+                color = Color.White.copy(alpha = .88f), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+            actionError?.let { Text(it, color = Color.White, fontSize = 11.sp) }
+        }
+    }
+    if (commentsOpen) CommentDialog(video.id, repository, signedIn, onLogin, onDismiss = {
+        commentsOpen = false
+        scope.launch { commentCount = withContext(Dispatchers.IO) { repository.videoCommentCount(video.id) } }
+    })
+    selectedCreatorProfileId?.let { creatorId ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { selectedCreatorProfileId = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            PublicCommentProfileScreen(
+                repository = repository,
+                userId = creatorId,
+                onBack = { selectedCreatorProfileId = null }
+            )
+        }
+    }
+}
+
+@Composable
+private fun NativeVideoPlayer(url: String, active: Boolean, replaySignal: Int, muted: Boolean) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var cameraPreviewProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    DisposableEffect(lifecycleOwner) {
+        onDispose {
+            // Release CameraX before the LiveKit camera capturer starts.
+            cameraPreviewProvider?.unbindAll()
+            cameraPreviewProvider = null
+        }
+    }
+    val player = remember(url) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(url))
+            repeatMode = ExoPlayer.REPEAT_MODE_ONE
+            prepare()
+        }
+    }
+    var previousReplaySignal by remember(url) { mutableIntStateOf(replaySignal) }
+    LaunchedEffect(active, replaySignal, player) {
+        player.volume = if (muted) 0f else 1f
+        if (active && replaySignal != previousReplaySignal) player.seekTo(0)
+        previousReplaySignal = replaySignal
+        player.playWhenReady = active
+        if (!active) player.pause()
+    }
+    DisposableEffect(player, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) player.pause()
+            if (event == Lifecycle.Event.ON_RESUME && active) player.play()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            player.release()
+        }
+    }
+    AndroidView(
+        factory = { viewContext -> PlayerView(viewContext).apply {
+            this.player = player
+            useController = false
+            resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+        } },
+        update = { it.player = player },
+        modifier = Modifier.fillMaxSize()
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CommentDialog(videoId: String, repository: SupabaseRepository, signedIn: Boolean, onLogin: () -> Unit, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var comments by remember { mutableStateOf<List<TikComment>>(emptyList()) }
+    var text by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var sending by remember { mutableStateOf(false) }
+    var selectedCommentProfile by remember { mutableStateOf<String?>(null) }
+
+    fun reload() {
+        scope.launch {
+            loading = true
+            try {
+                comments = withContext(Dispatchers.IO) { repository.loadComments(videoId) }
+                error = null
+            } catch (e: Exception) {
+                error = e.message ?: "تعذر تحميل التعليقات"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    LaunchedEffect(videoId) { reload() }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        contentColor = Ink,
+        dragHandle = {
+            Box(
+                Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(Modifier.width(38.dp).height(4.dp).background(Color.LightGray, RoundedCornerShape(4.dp)))
+            }
+        }
+    ) {
+        Column(
+            Modifier.fillMaxWidth().fillMaxHeight(0.82f)
+                .imePadding()
+                .navigationBarsPadding()
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("التعليقات  ·  ${comments.size}", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "إغلاق")
+                }
+            }
+            HorizontalDivider(color = Color(0xFFEDEDED))
+            when {
+                loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Brand)
+                }
+                comments.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.ChatBubbleOutline, null, tint = Muted, modifier = Modifier.size(42.dp))
+                        Spacer(Modifier.height(10.dp))
+                        Text("ماكو تعليقات لحد الآن", color = Muted)
+                        Text("كن أول واحد يعلّق", color = Muted, fontSize = 12.sp)
+                    }
+                }
+                else -> LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    items(comments) { item ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (!item.avatarUrl.isNullOrBlank()) {
+                                AsyncImage(model = item.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(40.dp).clip(CircleShape).background(Color(0xFFE9E9ED))
+                                        .clickable { if (item.userId.isNotBlank()) selectedCommentProfile = item.userId })
+                            } else {
+                                Icon(Icons.Default.AccountCircle, null, tint = Muted,
+                                    modifier = Modifier.size(40.dp).clip(CircleShape)
+                                        .clickable { if (item.userId.isNotBlank()) selectedCommentProfile = item.userId })
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(item.displayName, fontSize = 13.sp, color = Muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { if (item.userId.isNotBlank()) selectedCommentProfile = item.userId })
+                                if (item.username.isNotBlank()) Text("@${item.username}", fontSize = 11.sp, color = Muted, modifier = Modifier.clickable { if (item.userId.isNotBlank()) selectedCommentProfile = item.userId })
+                                Text(item.body, fontSize = 14.sp, color = Ink)
+                            }
+                        }
+                    }
+                }
+            }
+            if (error != null) {
+                Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 18.dp))
+            }
+            HorizontalDivider(color = Color(0xFFEDEDED))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    placeholder = { Text("أضف تعليقاً...") },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(24.dp),
+                    maxLines = 3
+                )
+                IconButton(
+                    enabled = text.isNotBlank() && !sending,
+                    onClick = {
+                        if (!signedIn) { onLogin(); return@IconButton }
+                        val comment = text.trim()
+                        scope.launch {
+                            sending = true
+                            try {
+                                withContext(Dispatchers.IO) { repository.addComment(videoId, comment) }
+                                text = ""
+                                reload()
+                            } catch (e: Exception) {
+                                error = e.message ?: "تعذر إرسال التعليق"
+                            } finally {
+                                sending = false
+                            }
+                        }
+                    }
+                ) {
+                    if (sending) CircularProgressIndicator(color = Brand, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Default.Send, contentDescription = "إرسال التعليق",
+                        tint = if (text.isNotBlank()) Brand else Muted)
+                }
+            }
+        }
+    }
+    selectedCommentProfile?.let { profileId ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { selectedCommentProfile = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            PublicCommentProfileScreen(
+                repository = repository,
+                userId = profileId,
+                onBack = { selectedCommentProfile = null }
+            )
+        }
+    }
+}
+
+@Composable
+private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onUploaded: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var caption by remember { mutableStateOf("") }
+    var uploading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var selectedFilter by remember { mutableStateOf("طبيعي") }
+
+    fun upload(uri: Uri, isPhoto: Boolean) {
+        if (!repository.hasSession()) {
+            message = "حتى تنشر صورة أو فيديو، سجّل الدخول أولاً"
+            return
+        }
+        scope.launch {
+            uploading = true
+            message = if (isPhoto) "جاري رفع الصورة..." else "جاري رفع الفيديو..."
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    if (isPhoto) repository.uploadPhoto(uri, caption.trim(), selectedFilter)
+                    else repository.uploadVideo(uri, caption.trim())
+                }
+                message = result
+                onUploaded()
+            } catch (e: Exception) {
+                message = e.message ?: "تعذر النشر"
+            } finally { uploading = false }
+        }
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) upload(uri, false)
+    }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) upload(uri, true)
+    }
+    val cameraPhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) {
+            scope.launch {
+                uploading = true
+                try {
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "Alrafidain_" + System.currentTimeMillis() + ".jpg")
+                        put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    }
+                    val uri = context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: throw java.io.IOException("تعذر إنشاء ملف الصورة")
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out)
+                    } ?: throw java.io.IOException("تعذر حفظ الصورة")
+                    upload(uri, true)
+                } catch (e: Exception) {
+                    message = e.message ?: "تعذر التقاط الصورة"
+                    uploading = false
+                }
+            }
+        }
+    }
+    val cameraVideo = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) upload(uri, false)
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(Color.Black).imePadding()
+    ) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("الرافدين تيك", color = Brand, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "رجوع", tint = Color.White)
+            }
+        }
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(Modifier.height(52.dp))
+            Box(
+                Modifier.size(82.dp).background(Brand, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "إنشاء منشور", tint = Color.Black, modifier = Modifier.size(52.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("إنشاء منشور", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+            Text("التقط صورة أو فيديو أو اختر من الاستديو", color = Color.LightGray, fontSize = 16.sp,
+                textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(26.dp))
+            Text("فلتر الصورة", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("طبيعي", "دافئ", "أبيض وأسود", "زاهي").forEach { filter ->
+                    FilterChip(
+                        selected = selectedFilter == filter,
+                        onClick = { selectedFilter = filter },
+                        label = { Text(filter, fontSize = 11.sp, maxLines = 1) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Brand,
+                            selectedLabelColor = Color.White,
+                            containerColor = Color.Black,
+                            labelColor = Color.White
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selectedFilter == filter,
+                            borderColor = Color.Gray,
+                            selectedBorderColor = Brand
+                        )
+                    )
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+            OutlinedTextField(
+                value = caption, onValueChange = { caption = it },
+                placeholder = { Text("اكتب وصفاً (اختياري)", color = Color.LightGray) },
+                modifier = Modifier.fillMaxWidth().height(112.dp),
+                minLines = 2,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color.Gray, unfocusedBorderColor = Color.Gray,
+                    focusedContainerColor = Color.Black, unfocusedContainerColor = Color.Black,
+                    cursorColor = Brand
+                )
+            )
+            Spacer(Modifier.height(24.dp))
+            Button(
+                onClick = { cameraPhoto.launch(null) }, enabled = !uploading,
+                modifier = Modifier.fillMaxWidth().height(58.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Brand),
+                shape = RoundedCornerShape(30.dp)
+            ) {
+                Text("التقاط صورة", fontSize = 18.sp)
+                Spacer(Modifier.width(12.dp))
+                Icon(Icons.Default.CameraAlt, null, modifier = Modifier.size(25.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = { cameraVideo.launch(Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE)) },
+                enabled = !uploading, modifier = Modifier.fillMaxWidth().height(58.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF29292F)),
+                shape = RoundedCornerShape(30.dp)
+            ) {
+                Text("تصوير فيديو", fontSize = 18.sp)
+                Spacer(Modifier.width(12.dp))
+                Icon(Icons.Default.Videocam, null, modifier = Modifier.size(25.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = { photoPicker.launch("image/*") }, enabled = !uploading,
+                modifier = Modifier.fillMaxWidth().height(58.dp),
+                shape = RoundedCornerShape(30.dp),
+                border = BorderStroke(1.dp, Color.Gray)
+            ) {
+                Text("اختيار صورة من الاستديو", color = Brand, fontSize = 17.sp)
+                Spacer(Modifier.width(12.dp))
+                Icon(Icons.Default.Image, null, tint = Brand)
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = { videoPicker.launch("video/*") }, enabled = !uploading,
+                modifier = Modifier.fillMaxWidth().height(58.dp),
+                shape = RoundedCornerShape(30.dp),
+                border = BorderStroke(1.dp, Color.Gray)
+            ) {
+                Text("اختيار فيديو من الاستديو", color = Brand, fontSize = 17.sp)
+                Spacer(Modifier.width(12.dp))
+                Icon(Icons.Default.VideoLibrary, null, tint = Brand)
+            }
+            if (uploading) CircularProgressIndicator(color = Brand, modifier = Modifier.padding(12.dp))
+            message?.let { Text(it, color = if (it.contains("نجاح") || it.contains("تم")) Brand else Color.White,
+                textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp)) }
+            Spacer(Modifier.height(18.dp))
+        }
+    }
+}
+
+
+@Composable
+private fun RechargePackagesScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val phone = "9647723756476"
+    val packages = listOf(100 to 2000, 1000 to 20000, 2000 to 40000, 3000 to 60000, 4000 to 80000, 5000 to 100000, 6000 to 120000, 7000 to 140000)
+    var paymentMethod by remember { mutableStateOf("ماستر كارد") }
+
+    fun openWhatsApp(message: String) {
+        val url = "https://wa.me/$phone?text=" + android.net.Uri.encode(message)
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+
+    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White) }
+            Spacer(Modifier.weight(1f))
+            Text("💎 شحن الماسات", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(48.dp))
+        }
+        Text("اختر الباقة المناسبة لحسابك", color = Color.LightGray, fontSize = 17.sp,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Center)
+        Text("طرق الدفع المتاحة", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp))
+        val methods = listOf("ماستر كارد", "آسيا سيل", "زين", "كورك")
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            methods.forEach { method ->
+                FilterChip(selected = paymentMethod == method, onClick = { paymentMethod = method },
+                    label = { Text(method, fontSize = 11.sp, maxLines = 1) }, modifier = Modifier.weight(1f))
+            }
+        }
+        Text("رقم التواصل والشحن:", color = Color.LightGray, fontSize = 14.sp,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = TextAlign.Center)
+        Text(
+            "+$phone  •  اضغط للتواصل عبر واتساب",
+            color = Color(0xFF25D366), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth().clickable {
+                openWhatsApp("مرحباً، أريد الاستفسار عن شحن الماسات. طريقة الدفع: $paymentMethod")
+            }.padding(vertical = 5.dp), textAlign = TextAlign.Center
+        )
+        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(packages.size) { index ->
+                val (diamonds, price) = packages[index]
+                Column(Modifier.fillMaxWidth().height(166.dp).clip(RoundedCornerShape(22.dp))
+                    .border(1.dp, Color(0xFF252525), RoundedCornerShape(22.dp)).background(Color.Black).padding(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("💎", fontSize = 29.sp); Spacer(Modifier.width(8.dp))
+                        Text("%,d".format(diamonds), color = Color(0xFF16B7D2), fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("%,d".format(price), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text("دينار عراقي", color = Color.LightGray, fontSize = 15.sp)
+                    TextButton(onClick = {
+                        openWhatsApp("مرحباً، أريد شحن باقة $diamonds ماسة بسعر ${"%,d".format(price)} دينار عراقي. طريقة الدفع: $paymentMethod. أرجو إكمال طلب الشحن.")
+                    }, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF16C76A)),
+                        modifier = Modifier.background(Color(0xFF062A17), RoundedCornerShape(24.dp))) {
+                        Text("إكمال الشحن", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun AnimatedWingedProfileAvatar(
+    avatarUrl: String?,
+    frameWidth: androidx.compose.ui.unit.Dp,
+    contentDescription: String?,
+    onClick: (() -> Unit)? = null
+) {
+    val transition = rememberInfiniteTransition(label = "winged-profile-frame")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "winged-frame-rotation"
+    )
+    val glow by transition.animateFloat(
+        initialValue = 0.42f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "winged-frame-glow"
+    )
+    val frameModifier = Modifier
+        .width(frameWidth)
+        .height(frameWidth * 0.877f)
+        .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+    Box(frameModifier, contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxSize().drawBehind {
+                rotate(rotation) {
+                    drawCircle(
+                        brush = Brush.sweepGradient(
+                            listOf(
+                                Color(0x00FFD700),
+                                Color(0xFF27D9FF).copy(alpha = glow),
+                                Color(0xFFFFD15C).copy(alpha = glow),
+                                Color(0x00FFD700)
+                            )
+                        ),
+                        style = Stroke(width = 5.dp.toPx()),
+                        radius = size.minDimension * 0.47f
+                    )
+                }
+            }
+        )
+        if (!avatarUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = avatarUrl,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(frameWidth * 0.445f)
+                    .offset(y = (-1).dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF171A20))
+            )
+        } else {
+            Box(
+                Modifier.size(frameWidth * 0.445f).clip(CircleShape).background(Color(0xFF171A20)),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Default.Person, null, tint = Color.White) }
+        }
+        AsyncImage(
+            model = R.drawable.profile_frame_gold_wings,
+            contentDescription = "إطار ذهبي مجنح متحرك",
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+private fun ProfileScreen(repository: SupabaseRepository, onSignOut: () -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    if (editing) {
+        ProfileEditScreen(repository, onBack = { editing = false }, onSaved = { editing = false }, onSignOut = onSignOut)
+    } else {
+        ProfileHomeScreen(repository, onEdit = { editing = true }, onSignOut = onSignOut)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit, onSignOut: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var profile by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var stats by remember { mutableStateOf<TikProfileStats?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var extraPosts by remember { mutableStateOf<List<TikVideo>>(emptyList()) }
+    var extraLoading by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var peopleType by remember { mutableStateOf<String?>(null) }
+    var people by remember { mutableStateOf<List<SupabaseRepository.DiscoverProfile>>(emptyList()) }
+    var peopleLoading by remember { mutableStateOf(false) }
+    var selectedPerson by remember { mutableStateOf<String?>(null) }
+    var rechargeOpen by remember { mutableStateOf(false) }
+    var supportLevelsOpen by remember { mutableStateOf(false) }
+    var adminWalletOpen by remember { mutableStateOf(false) }
+    var adminAccess by remember { mutableStateOf(false) }
+    var selectedProfilePost by remember { mutableStateOf<TikVideo?>(null) }
+
+    fun load() {
+        scope.launch {
+            loading = true
+            error = null
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    Triple(repository.loadProfile(), repository.loadMyProfileStats(),
+                        runCatching { repository.isSuperAdmin() }.getOrDefault(false))
+                }
+                profile = result.first
+                stats = result.second
+                adminAccess = result.third
+            } catch (e: Exception) {
+                error = e.message ?: "تعذر تحميل الملف الشخصي"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { load() }
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == 3 || selectedTab == 4) {
+            extraLoading = true
+            try {
+                extraPosts = withContext(Dispatchers.IO) {
+                    if (selectedTab == 3) repository.loadSavedVideos() else repository.loadLikedVideos()
+                }
+            } catch (_: Exception) {
+                extraPosts = emptyList()
+            } finally {
+                extraLoading = false
+            }
+        }
+    }
+    val displayName = profile?.optString("display_name")?.takeIf { it.isNotBlank() } ?: "مستخدم الرافدين"
+    val username = profile?.optString("username").orEmpty()
+    val bio = profile?.optString("bio").orEmpty()
+    val avatar = profile?.optString("avatar_url")?.takeIf { it.isNotBlank() }
+    val supportPoints = profile?.optLong("support_points", 0L)?.coerceAtLeast(0L) ?: 0L
+    val receivedSupportPoints = profile?.optLong("received_support_points", 0L)?.coerceAtLeast(0L) ?: 0L
+    val donorLevel = profile?.optInt("account_level", supportLevelFor(supportPoints))?.coerceIn(1, 40) ?: 1
+    val hostLevel = profile?.optInt("creator_level", supportLevelFor(receivedSupportPoints))?.coerceIn(1, 40) ?: 1
+    val publicAccountId = profile?.optLong("public_id", 0L)?.takeIf { it > 0L }?.toString() ?: "—"
+    // Special profile styling is restricted to the owner's account only.
+    val isDesignatedAgentAccount = repository.currentUserId() == DESIGNATED_OWNER_PROFILE_ID
+    var avatarLoadFailed by remember(avatar) { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize().background(Color.White).padding(bottom = 82.dp)) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 1.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Default.Edit, contentDescription = "تعديل الملف الشخصي", tint = Color(0xFF222222), modifier = Modifier.size(24.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Default.Menu, contentDescription = "القائمة", tint = Color(0xFF222222), modifier = Modifier.size(24.dp))
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        if (adminAccess) DropdownMenuItem(text = { Text("إدارة الماسات") }, leadingIcon = { Icon(Icons.Default.Diamond, null) },
+                            onClick = { menuOpen = false; adminWalletOpen = true })
+                        DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
+                            onClick = { menuOpen = false; settingsOpen = true })
+                        DropdownMenuItem(text = { Text("تبديل الحساب") }, leadingIcon = { Icon(Icons.Default.SwitchAccount, null) },
+                            onClick = { menuOpen = false; settingsOpen = true })
+                        DropdownMenuItem(text = { Text("تسجيل الخروج") }, leadingIcon = { Icon(Icons.Default.Logout, null) },
+                            onClick = { menuOpen = false; onSignOut() })
+                    }
+                }
+                IconButton(onClick = { settingsOpen = true }) {
+                    Icon(Icons.Default.PersonAddAlt, contentDescription = "الإعدادات", tint = Color(0xFF222222), modifier = Modifier.size(24.dp))
+                }
+            }
+        }
+
+        if (loading && profile == null) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Brand)
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(displayName, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF171717), maxLines = 1)
+                        if (isDesignatedAgentAccount) {
+                            Icon(Icons.Default.Verified, contentDescription = "حساب موثق", tint = Color(0xFF168BFA), modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    Text("@${username.ifBlank { "user" }}", fontSize = 14.sp, color = Muted)
+                    Text("ID: $publicAccountId", fontSize = 11.sp, color = Color(0xFF777780),
+                        modifier = Modifier.padding(top = 2.dp).clickable { onEdit() })
+                    if (isDesignatedAgentAccount) {
+                        Spacer(Modifier.height(5.dp))
+                        Row(
+                            Modifier.clip(RoundedCornerShape(50)).background(
+                                Brush.horizontalGradient(listOf(Color(0xFF6A11CB), Color(0xFF2575FC), Color(0xFFFFB547)))
+                            ).padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Default.Verified, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            Text("وكيل شحن معتمد", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ProfileStat((stats?.following ?: 0).toString(), "أتابعه", Modifier.weight(1f).clickable { peopleType = "following"; peopleLoading = true; scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), false) }; peopleLoading = false } })
+                        ProfileStat(if (isDesignatedAgentAccount) "10 مليون" else (stats?.followers ?: 0).toString(), "متابعين", Modifier.weight(1f).clickable {
+                            peopleType = "followers"
+                            if (!isDesignatedAgentAccount) {
+                                peopleLoading = true
+                                scope.launch { people = withContext(Dispatchers.IO) { repository.loadFollowProfiles(repository.currentUserId().orEmpty(), true) }; peopleLoading = false }
+                            }
+                        })
+                        ProfileStat(if (isDesignatedAgentAccount) "100 مليون" else (stats?.likes ?: 0).toString(), "تسجيلات الإعجاب", Modifier.weight(1f))
+                    }
+                    // The virtual-character disclosure is kept inside the followers list, not under the profile stats.
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (isDesignatedAgentAccount && !avatar.isNullOrBlank() && !avatarLoadFailed) {
+                        AnimatedWingedProfileAvatar(
+                            avatarUrl = avatar,
+                            frameWidth = 126.dp,
+                            contentDescription = "الصورة الشخصية",
+                            onClick = onEdit
+                        )
+                    } else if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
+                        AsyncImage(
+                            model = avatar,
+                            contentDescription = "الصورة الشخصية - اضغط للتغيير",
+                            contentScale = ContentScale.Crop,
+                            onError = { avatarLoadFailed = true },
+                            modifier = Modifier.size(82.dp).clip(CircleShape)
+                                .background(Color(0xFF211B24)).clickable { onEdit() }
+                        )
+                    } else {
+                        Box(
+                            Modifier.size(82.dp).clip(CircleShape).background(Color(0xFF211B24))
+                                .clickable { onEdit() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.AddAPhoto, "أضف صورة شخصية", tint = Brand, modifier = Modifier.size(42.dp))
+                        }
+                    }
+                    Box(
+                        Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF6A5CFF), Color(0xFF16B7D2))))
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                    ) {
+                        Text("LV. $donorLevel", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+            }
+            Text(
+                bio.ifBlank { "أضف نبذة عنك حتى يعرفك الناس" },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                fontSize = 15.sp,
+                color = if (bio.isBlank()) Color(0xFF888888) else Color(0xFF222222),
+                textAlign = TextAlign.Start
+            )
+
+            SupportLevelCard(
+                supportPoints = supportPoints,
+                accountLevel = donorLevel,
+                onClick = { supportLevelsOpen = true }
+            )
+            CreatorLevelCard(
+                receivedSupportPoints = receivedSupportPoints,
+                creatorLevel = hostLevel
+            )
+
+            if (supportLevelsOpen) {
+                SupportLevelsDialog(
+                    supportPoints = supportPoints,
+                    onDismiss = { supportLevelsOpen = false }
+                )
+            }
+
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0xFFF1F1F3))
+                    .clickable { rechargeOpen = true }.padding(horizontal = 16.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("💎", fontSize = 23.sp)
+                Spacer(Modifier.width(10.dp))
+                Text("شحن الماسات", color = Color(0xFF171717), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFFD7A64A))
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 2.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val tabs = listOf(Icons.Default.GridView, Icons.Default.Lock, Icons.Default.Repeat, Icons.Default.BookmarkBorder, Icons.Default.FavoriteBorder)
+                tabs.forEachIndexed { index, icon ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        IconButton(onClick = { selectedTab = index }) {
+                            Icon(icon, contentDescription = null, tint = if (selectedTab == index) Color(0xFFD7A64A) else Color(0xFF8F8794), modifier = Modifier.size(28.dp))
+                        }
+                        Box(Modifier.width(42.dp).height(3.dp).background(if (selectedTab == index) Color(0xFFD7A64A) else Color.Transparent, RoundedCornerShape(2.dp)))
+                    }
+                }
+            }
+            HorizontalDivider(color = Color(0xFFE5E5E5))
+            when {
+                error != null -> Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(error!!, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                        TextButton(onClick = { load() }) { Text("إعادة المحاولة", color = Brand) }
+                    }
+                }
+                selectedTab == 1 || selectedTab == 2 -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(if (selectedTab == 1) "المحتوى الخاص يظهر لك وحدك" else "إعادات النشر ستظهر هنا", color = Color(0xFF777777))
+                }
+                selectedTab == 3 || selectedTab == 4 -> {
+                    when {
+                        extraLoading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = Brand)
+                        }
+                        extraPosts.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text(if (selectedTab == 3) "ماكو فيديوهات محفوظة" else "ماكو إعجابات لحد الآن", color = Muted)
+                        }
+                        else -> LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(bottom = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            items(extraPosts.size, key = { index -> extraPosts[index].id }) { index ->
+                                val post = extraPosts[index]
+                                Box(Modifier.fillMaxWidth().aspectRatio(0.72f).background(Color(0xFF211B24))) {
+                                    if (post.mediaType == "image") {
+                                        AsyncImage(model = post.videoUrl, contentDescription = post.caption,
+                                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    } else {
+                                        VideoPostThumbnail(videoUrl = post.videoUrl, contentDescription = post.caption, modifier = Modifier.fillMaxSize())
+                                        Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(28.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                stats?.posts.isNullOrEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.VideoLibrary, null, tint = Muted, modifier = Modifier.size(42.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Text("ما نشرت أي فيديو أو صورة لحد الآن", color = Muted)
+                    }
+                }
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    items(stats!!.posts.size, key = { index -> stats!!.posts[index].id }) { index ->
+                        val post = stats!!.posts[index]
+                        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).background(Color(0xFF211B24)).clickable { selectedProfilePost = post }) {
+                            if (post.mediaType == "image") {
+                                AsyncImage(model = post.videoUrl, contentDescription = post.caption,
+                                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            } else {
+                                VideoPostThumbnail(
+                                    videoUrl = post.videoUrl,
+                                    contentDescription = post.caption,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(Modifier.align(Alignment.Center).size(34.dp)
+                                    .background(Color.Black.copy(alpha = 0.42f), CircleShape),
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.PlayArrow, null, tint = Color(0xFF222222), modifier = Modifier.size(24.dp))
+                                }
+                            }
+                            Row(Modifier.align(Alignment.BottomEnd).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Text("0", color = Color.White, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            if (error == null && stats != null) {
+                Text("لقد اطلعت على جميع المنشورات", color = Muted, fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Center)
+            }
+        }
+    }
+
+    if (rechargeOpen) androidx.compose.ui.window.Dialog(
+        onDismissRequest = { rechargeOpen = false },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(Modifier.fillMaxSize(), color = Color.Black) {
+            RechargePackagesScreen(onBack = { rechargeOpen = false })
+        }
+    }
+    if (adminWalletOpen && adminAccess) AdminWalletDialog(repository, onDismiss = { adminWalletOpen = false })
+    if (settingsOpen) AlertDialog(
+        onDismissRequest = { settingsOpen = false },
+        title = { Text("الإعدادات والحساب") },
+        text = { Column {
+            TextButton(onClick = { settingsOpen = false; onEdit() }) { Text("تعديل الملف الشخصي") }
+            TextButton(onClick = { settingsOpen = false; onSignOut() }) { Text("تبديل الحساب / تسجيل الخروج") }
+        } },
+        confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text("إغلاق") } }
+    )
+    if (peopleType != null) {
+        val virtualFollowers = listOf(
+            "أحمد العراقي" to "ahmed_iraq01",
+            "ورود" to "wrood_2026",
+            "علي الملك" to "ali_almalik",
+            "بنت بغداد" to "baghdad_girl",
+            "حيدر الكربلائي" to "haider_karbala",
+            "نور الهدى" to "noor_alhuda",
+            "سجاد الزبيدي" to "sajad_alzubaydi",
+            "ريم" to "reem_iraq",
+            "مصطفى الجبوري" to "mustafa_jubouri",
+            "دنيا" to "dunya_2026"
+        )
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { peopleType = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp)
+                    .clip(RoundedCornerShape(30.dp)).background(Color.White)
+                    .padding(horizontal = 18.dp, vertical = 18.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { peopleType = null }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "رجوع", tint = Ink)
+                    }
+                    Text(
+                        if (peopleType == "followers" && isDesignatedAgentAccount) "المتابعون (10,000,000)"
+                        else if (peopleType == "followers") "المتابعون" else "أتابعه",
+                        modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
+                        color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold
+                    )
+                    Icon(Icons.Default.Search, contentDescription = "بحث", tint = Ink, modifier = Modifier.size(25.dp))
+                }
+                if (peopleType == "followers" && isDesignatedAgentAccount) {
+                    Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly) {
+                        Text("المتابعون", color = Brand, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("المتابَعون", color = Muted, fontSize = 14.sp)
+                    }
+                    HorizontalDivider(color = Color(0xFFEAEAEA))
+                    Text("شخصيات افتراضية للعرض داخل التطبيق", color = Muted, fontSize = 10.sp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 3.dp),
+                        textAlign = TextAlign.Center)
+                    LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 520.dp)) {
+                        items(virtualFollowers) { bot ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    Modifier.size(48.dp).border(1.5.dp, Brand, CircleShape).padding(2.dp)
+                                        .clip(CircleShape)
+                                ) {
+                                    AsyncImage(
+                                        model = "https://api.dicebear.com/9.x/adventurer/png?seed=${bot.second}",
+                                        contentDescription = "صورة شخصية مولدة",
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                }
+                                Column(Modifier.weight(1f).padding(horizontal = 10.dp),
+                                    horizontalAlignment = Alignment.End) {
+                                    Text(bot.first, color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text("@${bot.second}", color = Muted, fontSize = 12.sp)
+                                }
+                                Box(
+                                    Modifier.width(82.dp).height(36.dp).clip(RoundedCornerShape(9.dp))
+                                        .background(Color(0xFFFFE7ED)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("متابعة", color = Brand, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+                            HorizontalDivider(color = Color(0xFFEFEFEF))
+                        }
+                    }
+                } else {
+                    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                        if (peopleLoading) CircularProgressIndicator()
+                        else if (people.isEmpty()) Text("القائمة فارغة حالياً")
+                        people.forEach { person ->
+                            Row(Modifier.fillMaxWidth().clickable { selectedPerson = person.id }.padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                if (!person.avatarUrl.isNullOrBlank()) AsyncImage(model = person.avatarUrl, contentDescription = person.displayName,
+                                    modifier = Modifier.size(42.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                                else Icon(Icons.Default.AccountCircle, null, modifier = Modifier.size(42.dp), tint = Muted)
+                                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                    Text(person.displayName, color = Ink, fontWeight = FontWeight.Bold)
+                                    Text("@${person.username}", color = Muted, fontSize = 12.sp)
+                                }
+                                Text("عرض", color = Brand, fontSize = 12.sp)
+                            }
+                            HorizontalDivider(color = Color(0xFFEFEFEF))
+                        }
+                    }
+                }
+                TextButton(onClick = { peopleType = null }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text("إغلاق", color = Brand, fontSize = 15.sp)
+                }
+            }
+        }
+    }
+    selectedPerson?.let { personId ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { selectedPerson = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            PublicCommentProfileScreen(
+                repository = repository,
+                userId = personId,
+                onBack = { selectedPerson = null }
+            )
+        }
+    }
+    selectedProfilePost?.let { post ->
+        androidx.compose.ui.window.Dialog(onDismissRequest = { selectedProfilePost = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                VideoFeedPage(
+                    video = post,
+                    repository = repository,
+                    active = true,
+                    replaySignal = 0,
+                    signedIn = repository.hasSession(),
+                    onLogin = {},
+                    onVideoDeleted = {
+                        selectedProfilePost = null
+                        load()
+                    }
+                )
+                IconButton(onClick = { selectedProfilePost = null },
+                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(10.dp)
+                        .background(Color.Black.copy(alpha = .35f), CircleShape)) {
+                    Icon(Icons.Default.Close, "إغلاق", tint = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoPostThumbnail(
+    videoUrl: String,
+    contentDescription: String,
+    modifier: Modifier = Modifier
+) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, videoUrl) {
+        value = withContext(Dispatchers.IO) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(videoUrl, emptyMap())
+                retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            } catch (_: Exception) {
+                null
+            } finally {
+                try { retriever.release() } catch (_: Exception) { }
+            }
+        }
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap!!.asImageBitmap(),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+        )
+    } else {
+        Box(modifier.background(Color(0xFF181818)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.PlayArrow, contentDescription = "فيديو", tint = Color.White, modifier = Modifier.size(36.dp))
+        }
+    }
+}
+
+private const val SUPPORT_LEVEL_40_TARGET = 1_000_000L
+
+private fun supportLevelStart(level: Int): Long {
+    val safeLevel = level.coerceIn(1, 40)
+    if (safeLevel == 1) return 0L
+    return (((safeLevel - 1).toLong() * SUPPORT_LEVEL_40_TARGET) + 38L) / 39L
+}
+
+private fun supportLevelFor(points: Long): Int {
+    val safePoints = points.coerceAtLeast(0L).coerceAtMost(SUPPORT_LEVEL_40_TARGET)
+    return (1L + (safePoints * 39L / SUPPORT_LEVEL_40_TARGET)).toInt().coerceIn(1, 40)
+}
+
+private fun supportLevelTitle(level: Int): String = when (level) {
+    in 1..10 -> "الداعم الصاعد"
+    in 11..20 -> "الداعم الفضي"
+    in 21..30 -> "الداعم الذهبي"
+    in 31..39 -> "الداعم الماسي"
+    else -> "أسطورة الدعم"
+}
+
+private fun formatSupportDiamonds(value: Long): String =
+    java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(value.coerceAtLeast(0L))
+
+@Composable
+private fun SupportLevelCard(
+    supportPoints: Long,
+    accountLevel: Int,
+    onClick: () -> Unit
+) {
+    val level = accountLevel.coerceIn(1, 40)
+    val currentStart = supportLevelStart(level)
+    val nextStart = if (level < 40) supportLevelStart(level + 1) else SUPPORT_LEVEL_40_TARGET
+    val progress = if (level >= 40) 1f else {
+        ((supportPoints - currentStart).toFloat() /
+            (nextStart - currentStart).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+    }
+    val remaining = (nextStart - supportPoints).coerceAtLeast(0L)
+    val tierBrush = when (level) {
+        in 1..10 -> Brush.horizontalGradient(listOf(Color(0xFF323C55), Color(0xFF59657C)))
+        in 11..20 -> Brush.horizontalGradient(listOf(Color(0xFF566276), Color(0xFF929EAF)))
+        in 21..30 -> Brush.horizontalGradient(listOf(Color(0xFF94601F), Color(0xFFE1AD43)))
+        in 31..39 -> Brush.horizontalGradient(listOf(Color(0xFF3C287A), Color(0xFF8C65E8)))
+        else -> Brush.horizontalGradient(listOf(Color(0xFF7A4A08), Color(0xFFFFD66B)))
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(14.dp)).background(tierBrush)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("الداعم الصاعد", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                Text("💎 ${formatSupportDiamonds(supportPoints)} دعم", color = Color.White.copy(alpha = .92f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            Box(Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = .18f))
+                .border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(9.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp)) {
+                Text("LV. $level", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color.Black.copy(alpha = .22f))) {
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color.White))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(if (level >= 40) "أعلى مستوى" else "باقي ${formatSupportDiamonds(remaining)} للفل ${level + 1}",
+                color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text("كل المستويات ›", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun CreatorLevelCard(receivedSupportPoints: Long, creatorLevel: Int) {
+    val level = creatorLevel.coerceIn(1, 40)
+    val currentStart = supportLevelStart(level)
+    val nextStart = if (level < 40) supportLevelStart(level + 1) else SUPPORT_LEVEL_40_TARGET
+    val progress = if (level >= 40) 1f else {
+        ((receivedSupportPoints - currentStart).toFloat() /
+            (nextStart - currentStart).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+    }
+    val remaining = (nextStart - receivedSupportPoints).coerceAtLeast(0L)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF17384B), Color(0xFF28788A))))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("المضيف الصاعد", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                Text("💎 ${formatSupportDiamonds(receivedSupportPoints)} صافي المستلم", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            Box(Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = .17f))
+                .border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(9.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp)) {
+                Text("LV. $level", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color.Black.copy(alpha = .22f))) {
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color.White))
+        }
+        Text(if (level >= 40) "أعلى مستوى كمضيف" else "باقي ${formatSupportDiamonds(remaining)} ماسة مستلمة للفل ${level + 1}",
+            color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun SupportLevelsDialog(
+    supportPoints: Long,
+    onDismiss: () -> Unit
+) {
+    val currentLevel = supportLevelFor(supportPoints)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("مستويات الدعم", fontWeight = FontWeight.Black)
+                Text("كل مليون ماسة دعم توصلك إلى لفل 40", fontSize = 12.sp, color = Muted)
+            }
+        },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                (1..40).forEach { level ->
+                    val threshold = supportLevelStart(level)
+                    val reached = currentLevel >= level
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (level == currentLevel) Color(0xFFFFF2D8) else Color(0xFFF5F5F7))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "LV. $level",
+                            color = if (level == currentLevel) Color(0xFF9A6200) else Ink,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 13.sp,
+                            modifier = Modifier.width(58.dp)
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(supportLevelTitle(level), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text(
+                                if (level == 1) "بداية الحساب" else "${formatSupportDiamonds(threshold)} ماسة دعم",
+                                color = Muted,
+                                fontSize = 10.sp
+                            )
+                        }
+                        Text(
+                            if (reached) "✓" else "🔒",
+                            color = if (reached) Color(0xFF15935B) else Muted,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("تم") } }
+    )
+}
+
+@Composable
+private fun ProfileStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, fontSize = if (value.length > 7) 14.sp else if (value.length > 5) 16.sp else 20.sp,
+            fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Clip, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth())
+        Text(label, fontSize = 11.sp, color = Muted, maxLines = 1)
+    }
+}
+
+@Composable
+private fun AdminWalletDialog(repository: SupabaseRepository, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var publicId by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var account by remember { mutableStateOf<SupabaseRepository.AdminWalletAccount?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    fun searchAccount() {
+        val id = publicId.toLongOrNull()
+        if (publicId.length != 8 || id == null) {
+            message = "اكتب ID صحيح من 8 أرقام"
+            return
+        }
+        scope.launch {
+            busy = true
+            message = null
+            try {
+                account = withContext(Dispatchers.IO) { repository.loadAdminWalletByPublicId(id) }
+                message = "تم العثور على الحساب"
+            } catch (e: Exception) {
+                account = null
+                message = e.message ?: "تعذر العثور على الحساب"
+            } finally { busy = false }
+        }
+    }
+
+    fun changeBalance(action: String) {
+        val target = account ?: return
+        val quantity = amount.toLongOrNull()
+        if (quantity == null || quantity !in 1L..1_000_000L) {
+            message = "أدخل كمية من 1 إلى 1,000,000 ماسة"
+            return
+        }
+        scope.launch {
+            busy = true
+            message = null
+            try {
+                val newBalance = withContext(Dispatchers.IO) {
+                    repository.adjustAdminWalletByPublicId(target.publicId, quantity, action, note)
+                }
+                account = target.copy(coinBalance = newBalance)
+                amount = ""
+                message = if (action == "add") "تم شحن الماسات بنجاح" else "تم سحب الماسات بنجاح"
+            } catch (e: Exception) {
+                message = e.message ?: "تعذر تعديل الرصيد"
+            } finally { busy = false }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("لوحة إدارة الماسات", fontWeight = FontWeight.Black) },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("ابحث عن الحساب بواسطة الـ ID العام", color = Muted, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = publicId,
+                    onValueChange = { publicId = it.filter(Char::isDigit).take(8); account = null },
+                    label = { Text("ID الحساب") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(onClick = { searchAccount() }, enabled = !busy && publicId.length == 8,
+                    modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Brand)) {
+                    Text("بحث عن الحساب")
+                }
+                account?.let { target ->
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFFF1F3F7)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(target.displayName.ifBlank { target.username }, color = Ink, fontWeight = FontWeight.Bold)
+                        Text("@${target.username}  •  ID: ${target.publicId}", color = Muted, fontSize = 11.sp)
+                        Text("الرصيد الحالي: ${formatSupportDiamonds(target.coinBalance)} 💎",
+                            color = Color(0xFF167A4B), fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedTextField(
+                        value = amount,
+                        onValueChange = { amount = it.filter(Char::isDigit).take(7) },
+                        label = { Text("كمية الماسات") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = note, onValueChange = { note = it.take(200) },
+                        label = { Text("ملاحظة (اختياري)") }, minLines = 1, maxLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { changeBalance("add") }, enabled = !busy && amount.isNotBlank(),
+                            modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18834B))) {
+                            Text("شحن +")
+                        }
+                        OutlinedButton(onClick = { changeBalance("remove") }, enabled = !busy && amount.isNotBlank(),
+                            modifier = Modifier.weight(1f)) {
+                            Text("سحب −", color = Color(0xFFB42318))
+                        }
+                    }
+                }
+                message?.let {
+                    Text(it, color = if (it.contains("تم")) Color(0xFF167A4B) else MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp)
+                }
+                if (busy) CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally), color = Brand)
+                Text("كل شحن أو سحب يُسجَّل في سجل الإدارة، والسحب لا يتجاوز رصيد الحساب.",
+                    color = Muted, fontSize = 10.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("إغلاق") } }
+    )
+}
+
+@Composable
+private fun ProfileEditScreen(repository: SupabaseRepository, onBack: () -> Unit, onSaved: () -> Unit, onSignOut: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var profile by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var displayName by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var bio by remember { mutableStateOf("") }
+    var publicId by remember { mutableStateOf("") }
+    var avatarUrl by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    fun refresh() {
+        scope.launch {
+            loading = true
+            try {
+                val data = withContext(Dispatchers.IO) { repository.loadProfile() }
+                profile = data
+                displayName = data.optString("display_name")
+                username = data.optString("username")
+                bio = data.optString("bio")
+                publicId = data.optLong("public_id", 0L).takeIf { it > 0L }?.toString().orEmpty()
+                avatarUrl = data.optString("avatar_url").takeIf { it.isNotBlank() }
+                message = null
+            } catch (e: Exception) {
+                message = e.message ?: "تعذر تحميل الحساب"
+            } finally { loading = false }
+        }
+    }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                saving = true
+                message = "جاري رفع الصورة..."
+                try {
+                    avatarUrl = withContext(Dispatchers.IO) { repository.uploadAvatar(uri) }
+                    message = "تم تحديث الصورة الشخصية"
+                } catch (e: Exception) {
+                    message = e.message ?: "تعذر رفع الصورة"
+                } finally { saving = false }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    Column(
+        Modifier.fillMaxSize().background(Canvas).padding(horizontal = 22.dp, vertical = 18.dp)
+            .imePadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (loading && profile == null) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Brand)
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "رجوع", tint = Ink) }
+                Text("تعديل الملف الشخصي", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Spacer(Modifier.size(44.dp))
+            }
+            Box(contentAlignment = Alignment.BottomEnd) {
+                if (!avatarUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = avatarUrl,
+                        contentDescription = "الصورة الشخصية",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(112.dp).clip(CircleShape).background(Color.White)
+                    )
+                } else {
+                    Icon(Icons.Default.AccountCircle, null, tint = Brand, modifier = Modifier.size(112.dp))
+                }
+                IconButton(
+                    onClick = { imagePicker.launch(arrayOf("image/*")) },
+                    modifier = Modifier.size(36.dp).background(Color.White, RoundedCornerShape(50))
+                ) {
+                    Icon(Icons.Default.CameraAlt, contentDescription = "تغيير الصورة", tint = Brand)
+                }
+            }
+            Text("ملفي الشخصي", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Ink)
+            Text("غيّر صورتك واسمك ومعلومات حسابك", fontSize = 13.sp, color = Muted)
+            OutlinedTextField(
+                value = displayName, onValueChange = { displayName = it },
+                label = { Text("الاسم الظاهر") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = username, onValueChange = { username = it },
+                label = { Text("اسم المستخدم (إنجليزي)") },
+                supportingText = { Text("3 إلى 24 حرفاً: a-z و0-9 وشرطة سفلية") },
+                singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = publicId,
+                onValueChange = { publicId = it.filter(Char::isDigit).take(8) },
+                label = { Text("ID الحساب (8 أرقام)") },
+                supportingText = { Text("هذا رقمك العام الذي يظهر في الحساب والبث، ويجب أن يكون فريداً") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = bio, onValueChange = { bio = it },
+                label = { Text("نبذة عنك") }, minLines = 2, maxLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (message != null) Text(message!!, color = if (message!!.contains("تم")) Brand else MaterialTheme.colorScheme.error,
+                fontSize = 13.sp, textAlign = TextAlign.Center)
+            Button(
+                onClick = {
+                    scope.launch {
+                        saving = true
+                        message = null
+                        try {
+                            if (publicId.length != 8) throw IllegalArgumentException("ID الحساب يجب أن يكون 8 أرقام")
+                            withContext(Dispatchers.IO) { repository.updateProfile(displayName, username, bio, publicId.toLong()) }
+                            message = "تم حفظ الملف الشخصي"
+                            refresh()
+                            onSaved()
+                        } catch (e: Exception) {
+                            message = e.message ?: "تعذر حفظ التغييرات"
+                        } finally { saving = false }
+                    }
+                },
+                enabled = !saving && displayName.isNotBlank() && username.isNotBlank() && publicId.length == 8,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Brand)
+            ) {
+                if (saving) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Text("حفظ التغييرات", fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
+                Text("تسجيل الخروج", color = Brand)
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun NotificationsScreen(repository: SupabaseRepository, onBack: () -> Unit) {
+    var items by remember { mutableStateOf<List<TikNotification>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        try {
+            items = withContext(Dispatchers.IO) { repository.loadNotifications() }
+            withContext(Dispatchers.IO) { repository.markNotificationsRead() }
+        } catch (e: Exception) { error = e.message ?: "تعذر تحميل الإشعارات" }
+        finally { loading = false }
+    }
+    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding().padding(bottom = 82.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Ink) }
+            Text("الإشعارات", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Brand) }
+            error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(error!!, color = Muted) }
+            items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("ما عندك إشعارات حالياً", color = Muted) }
+            else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                items(items, key = { it.id }) { item ->
+                    val action = when (item.kind) {
+                        "follow" -> "بدأ بمتابعتك"
+                        "like" -> "أعجب بالفيديو الخاص بك"
+                        "comment" -> "علّق على الفيديو الخاص بك"
+                        else -> "تفاعل مع حسابك"
+                    }
+                    val walletEvent = item.kind == "wallet_topup" || item.kind == "wallet_withdrawal"
+                    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(when (item.kind) {
+                            "follow" -> Icons.Default.PersonAdd
+                            "like" -> Icons.Default.Favorite
+                            "comment" -> Icons.Default.ChatBubble
+                            "wallet_topup", "wallet_withdrawal" -> Icons.Default.Diamond
+                            else -> Icons.Default.Notifications
+                        }, null, tint = if (item.kind == "wallet_withdrawal") Color(0xFFB7791F) else Brand, modifier = Modifier.size(34.dp))
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(item.title.ifBlank { item.actorName }, color = Ink, fontWeight = FontWeight.Bold)
+                            Text(item.body.ifBlank { "@${item.actorUsername} $action" }, color = Muted, fontSize = 13.sp)
+                            Text(item.createdAt.replace("T", " ").take(16), color = Muted, fontSize = 10.sp)
+                        }
+                    }
+                    HorizontalDivider(color = Color(0xFFEFEFEF))
+                }
+            }
+        }
+    }
+}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DiscoverScreen(repository: SupabaseRepository, onOpenMessage: (String) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var selectedProfileId by remember { mutableStateOf<String?>(null) }
+    var profiles by remember { mutableStateOf<List<SupabaseRepository.DiscoverProfile>>(emptyList()) }
+    var videos by remember { mutableStateOf<List<TikVideo>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("ابحث عن حساب أو فيديو") }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding().padding(top = 56.dp, bottom = 86.dp).padding(horizontal = 16.dp)) {
+        OutlinedTextField(
+            value = query, onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("بحث عن حسابات وفيديوهات") },
+            leadingIcon = { Icon(Icons.Default.Search, null) },
+            trailingIcon = {
+                if (query.isNotBlank()) IconButton(onClick = { query = ""; profiles = emptyList(); videos = emptyList(); message = "ابحث عن حساب أو فيديو" }) {
+                    Icon(Icons.Default.Close, "مسح")
+                }
+            },
+            shape = RoundedCornerShape(16.dp)
+        )
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = {
+                if (query.trim().isNotEmpty()) scope.launch {
+                    loading = true
+                    message = ""
+                    try {
+                        val result = withContext(Dispatchers.IO) {
+                            Pair(repository.searchProfiles(query.trim()), repository.searchVideos(query.trim()))
+                        }
+                        profiles = result.first
+                        videos = result.second
+                        if (profiles.isEmpty() && videos.isEmpty()) message = "ما لقينا نتائج"
+                    } catch (e: Exception) { message = e.message ?: "تعذر البحث" }
+                    finally { loading = false }
+                }
+            },
+            enabled = query.isNotBlank() && !loading,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Brand)
+        ) { if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp) else Text("بحث") }
+
+        if (message.isNotBlank()) Text(message, color = Muted, modifier = Modifier.padding(vertical = 12.dp))
+        if (profiles.isNotEmpty()) {
+            Text("الحسابات", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(vertical = 8.dp))
+            LazyColumn(Modifier.weight(1f, fill = false)) {
+                items(profiles, key = { it.id }) { profile ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                        .clickable { selectedProfileId = profile.id }, verticalAlignment = Alignment.CenterVertically) {
+                        if (!profile.avatarUrl.isNullOrBlank()) AsyncImage(model = profile.avatarUrl, contentDescription = null,
+                            contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp).clip(CircleShape))
+                        else Icon(Icons.Default.AccountCircle, null, tint = Brand, modifier = Modifier.size(48.dp))
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)
+                            .clickable { selectedProfileId = profile.id }) {
+                            Text(profile.displayName, color = Ink, fontWeight = FontWeight.Bold)
+                            Text("@${profile.username}", color = Muted, fontSize = 12.sp)
+                            Text("عرض الحساب", color = Brand, fontSize = 10.sp)
+                        }
+                        var following by remember(profile.id) { mutableStateOf(false) }
+                        var followBusy by remember(profile.id) { mutableStateOf(false) }
+                        LaunchedEffect(profile.id) {
+                            following = withContext(Dispatchers.IO) { runCatching { repository.isFollowing(profile.id) }.getOrDefault(false) }
+                        }
+                        OutlinedButton(
+                            enabled = !followBusy && repository.currentUserId() != profile.id,
+                            onClick = {
+                                scope.launch {
+                                    followBusy = true
+                                    try { following = withContext(Dispatchers.IO) { repository.toggleFollow(profile.id) } }
+                                    catch (_: Exception) { message = "تعذر تحديث المتابعة" }
+                                    finally { followBusy = false }
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        ) { Text(if (following) "تتابعه" else "متابعة", color = if (following) Muted else Brand, fontSize = 12.sp) }
+                    }
+                    HorizontalDivider(color = Color(0xFFEFEFEF))
+                }
+            }
+        }
+        if (videos.isNotEmpty()) {
+            Text("الفيديوهات", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(vertical = 10.dp))
+            LazyColumn(Modifier.weight(1f)) {
+                items(videos, key = { it.id }) { video ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(width = 62.dp, height = 82.dp).background(Color.Black, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                            Icon(if (video.mediaType == "image") Icons.Default.Image else Icons.Default.PlayArrow, null, tint = Color.White)
+                        }
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(video.caption.ifBlank { "منشور بدون وصف" }, color = Ink, maxLines = 2)
+                            Text(video.creatorName, color = Muted, fontSize = 12.sp)
+                        }
+                    }
+                    HorizontalDivider(color = Color(0xFFEFEFEF))
+                }
+            }
+        }
+        selectedProfileId?.let { profileId ->
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { selectedProfileId = null },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                PublicCommentProfileScreen(
+                    repository = repository,
+                    userId = profileId,
+                    onBack = { selectedProfileId = null },
+                    onMessage = { targetId ->
+                        selectedProfileId = null
+                        onOpenMessage(targetId)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessagesScreen(
+    repository: SupabaseRepository,
+    initialPeerId: String? = null,
+    onInitialPeerHandled: () -> Unit = {}
+) {
+    var conversations by remember { mutableStateOf<List<SupabaseRepository.InboxConversation>>(emptyList()) }
+    var selectedChat by remember { mutableStateOf<SupabaseRepository.InboxConversation?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun refresh() {
+        scope.launch {
+            loading = true
+            try { conversations = withContext(Dispatchers.IO) { repository.loadInbox() }; error = null }
+            catch (e: Exception) { error = e.message ?: "تعذر تحميل الرسائل" }
+            finally { loading = false }
+        }
+    }
+    LaunchedEffect(selectedChat == null, initialPeerId) {
+        if (selectedChat == null && initialPeerId.isNullOrBlank()) {
+            while (true) {
+                delay(6000)
+                runCatching { withContext(Dispatchers.IO) { repository.loadInbox() } }
+                    .onSuccess { conversations = it; error = null }
+                    .onFailure { error = it.message ?: "تعذر تحديث صندوق الرسائل" }
+            }
+        }
+    }
+
+    LaunchedEffect(initialPeerId) {
+        val targetId = initialPeerId?.takeIf { it.isNotBlank() }
+        if (targetId == null) {
+            refresh()
+        } else {
+            loading = true
+            error = null
+            try {
+                if (targetId == repository.currentUserId()) throw IllegalArgumentException("ما تكدر تراسل نفسك")
+                val profile = withContext(Dispatchers.IO) { repository.loadPublicProfile(targetId) }
+                selectedChat = SupabaseRepository.InboxConversation(
+                    userId = profile.id,
+                    username = profile.username,
+                    displayName = profile.displayName,
+                    avatarUrl = profile.avatarUrl,
+                    lastMessage = ""
+                )
+            } catch (e: Exception) {
+                error = e.message ?: "تعذر فتح المحادثة"
+            } finally {
+                loading = false
+                onInitialPeerHandled()
+            }
+        }
+    }
+
+    if (selectedChat != null) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { selectedChat = null; refresh() },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            DirectChatScreen(
+                repository = repository,
+                chat = selectedChat!!,
+                onBack = { selectedChat = null; refresh() }
+            )
+        }
+        return
+    }
+    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding().padding(top = 56.dp, bottom = 86.dp).padding(horizontal = 16.dp)) {
+        Text("الرسائل", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(vertical = 14.dp))
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Brand) }
+            error != null -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Text(error!!, color = Muted)
+                TextButton(onClick = { refresh() }) { Text("إعادة المحاولة", color = Brand) }
+            }
+            conversations.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("ما عندك محادثات حالياً", color = Muted)
+            }
+            else -> LazyColumn {
+                items(conversations, key = { it.userId }) { chat ->
+                    Row(Modifier.fillMaxWidth().clickable { selectedChat = chat }.padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (!chat.avatarUrl.isNullOrBlank()) AsyncImage(model = chat.avatarUrl, contentDescription = null,
+                            contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp).clip(CircleShape))
+                        else Icon(Icons.Default.AccountCircle, null, tint = Brand, modifier = Modifier.size(52.dp))
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(chat.displayName, color = Ink, fontWeight = FontWeight.Bold)
+                            Text(chat.lastMessage, color = Muted, maxLines = 1, fontSize = 13.sp)
+                        }
+                    }
+                    HorizontalDivider(color = Color(0xFFEFEFEF))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DirectChatScreen(repository: SupabaseRepository, chat: SupabaseRepository.InboxConversation, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val me = repository.currentUserId()
+    var messages by remember(chat.userId) { mutableStateOf<List<SupabaseRepository.DirectMessage>>(emptyList()) }
+    var draft by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun refresh() {
+        scope.launch {
+            try { messages = withContext(Dispatchers.IO) { repository.loadConversation(chat.userId) }; error = null }
+            catch (e: Exception) { error = e.message ?: "تعذر تحميل المحادثة" }
+            finally { loading = false }
+        }
+    }
+    LaunchedEffect(chat.userId) { refresh() }
+    LaunchedEffect(chat.userId) {
+        while (true) {
+            delay(3000)
+            if (!sending) {
+                runCatching { withContext(Dispatchers.IO) { repository.loadConversation(chat.userId) } }
+                    .onSuccess { messages = it; error = null }
+                    .onFailure { error = it.message ?: "تعذر تحديث الرسائل" }
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Color(0xFFF7F7F8)).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Ink) }
+            Text(chat.displayName, color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        }
+        if (loading) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Brand) }
+        else LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(12.dp), reverseLayout = false) {
+            items(messages, key = { it.id }) { item ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (item.senderId == me) Arrangement.End else Arrangement.Start) {
+                    Text(item.body, color = if (item.senderId == me) Color.White else Ink,
+                        modifier = Modifier.padding(vertical = 4.dp).background(
+                            if (item.senderId == me) Brand else Color.White, RoundedCornerShape(16.dp)
+                        ).padding(horizontal = 14.dp, vertical = 10.dp))
+                }
+            }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp)) }
+        Row(Modifier.fillMaxWidth().background(Color.White).imePadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(value = draft, onValueChange = { draft = it.take(2000) }, modifier = Modifier.weight(1f),
+                placeholder = { Text("اكتب رسالة نصية...") }, maxLines = 4)
+            IconButton(enabled = draft.isNotBlank() && !sending, onClick = {
+                val text = draft.trim()
+                scope.launch {
+                    sending = true
+                    try {
+                        withContext(Dispatchers.IO) { repository.sendMessage(chat.userId, text) }
+                        draft = ""
+                        refresh()
+                    } catch (e: Exception) { error = e.message ?: "تعذر إرسال الرسالة" }
+                    finally { sending = false }
+                }
+            }) { Icon(Icons.Default.Send, "إرسال", tint = Brand) }
+        }
+    }
+}
+
+@Composable
+private fun NativePlaceholder(title: String, description: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center) {
+        Icon(icon, null, tint = Brand, modifier = Modifier.size(52.dp))
+        Spacer(Modifier.height(14.dp))
+        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Spacer(Modifier.height(8.dp))
+        Text(description, fontSize = 14.sp, color = Muted, textAlign = TextAlign.Center)
+    }
+}
+
+
+@Composable
+private fun LiveBroadcastSetupScreen(
+    title: String,
+    onTitleChange: (String) -> Unit,
+    busy: Boolean,
+    error: String?,
+    coverUri: Uri?,
+    onCoverSelected: (Uri?) -> Unit,
+    onCancel: () -> Unit,
+    onStart: (LiveYuvFilterProcessor.Look) -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var cameraGranted by remember { mutableStateOf(
+        ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    ) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
+    var activeCameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            // Release CameraX before LiveKit opens its own camera capture session.
+            runCatching { activeCameraProvider?.unbindAll() }
+            activeCameraProvider = null
+        }
+    }
+    var selectedFilter by remember { mutableIntStateOf(0) }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> onCoverSelected(uri) }
+    val filters = listOf("طبيعي", "دافئ", "وردي", "بارد", "سينمائي")
+    val filterTints = listOf(Color.Transparent, Color(0x22FFB36B), Color(0x22FF6F9D), Color(0x223A9BFF), Color(0x330B1028))
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        cameraGranted = granted
+        if (!granted) cameraError = "لازم تسمح للكاميرا حتى تشوف المعاينة قبل البث"
+    }
+    LaunchedEffect(Unit) {
+        if (!cameraGranted) permission.launch(android.Manifest.permission.CAMERA)
+    }
+    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().padding(bottom = 82.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onCancel, enabled = !busy) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White) }
+            Text("استعداد للبث", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f))
+            Text("LIVE", color = Color.White, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Brand).padding(horizontal = 10.dp, vertical = 5.dp), fontWeight = FontWeight.Bold)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF171717))) {
+            if (cameraGranted) {
+                AndroidView(
+                    factory = { ctx ->
+                        PreviewView(ctx).apply {
+                            scaleType = PreviewView.ScaleType.FILL_CENTER
+                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                            val providerFuture = ProcessCameraProvider.getInstance(ctx)
+                            providerFuture.addListener({
+                                try {
+                                    val provider = providerFuture.get()
+                                    activeCameraProvider = provider
+                                    val preview = Preview.Builder().build().also { it.setSurfaceProvider(surfaceProvider) }
+                                    provider.unbindAll()
+                                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview)
+} catch (e: Exception) {
+                                    cameraError = e.message ?: "تعذر تشغيل معاينة الكاميرا"
+                                }
+                            }, ContextCompat.getMainExecutor(ctx))
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(Modifier.fillMaxSize().background(filterTints[selectedFilter]))
+            } else {
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.CameraAlt, null, tint = Color.White, modifier = Modifier.size(56.dp))
+                    Text("بانتظار إذن الكاميرا", color = Color.White)
+                    TextButton(onClick = { permission.launch(android.Manifest.permission.CAMERA) }) { Text("السماح بالكاميرا", color = Color.White) }
+                }
+            }
+            Text("معاينة قبل بدء البث", color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
+                .clip(RoundedCornerShape(9.dp)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 12.sp)
+        }
+        Text("الفلاتر", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 7.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            filters.forEachIndexed { index, filter ->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                    .background(if (selectedFilter == index) Brand else Color(0xFF242424))
+                    .clickable { selectedFilter = index }.padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(24.dp).clip(CircleShape).background(filterTints[index].let { if (it == Color.Transparent) Color(0xFF777777) else it }))
+                    Text(filter, color = Color.White, fontSize = 10.sp, maxLines = 1)
+                }
+            }
+        }
+        Text("غلاف البث", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 5.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF242424)), contentAlignment = Alignment.Center) {
+                if (coverUri != null) AsyncImage(model = coverUri, contentDescription = "معاينة غلاف البث", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else Icon(Icons.Default.Image, null, tint = Color.White, modifier = Modifier.size(30.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (coverUri == null) "اختَر صورة تظهر للناس قبل دخول البث" else "تم اختيار صورة الغلاف", color = Color.White, fontSize = 12.sp)
+                TextButton(onClick = { coverPicker.launch("image/*") }, enabled = !busy) { Text(if (coverUri == null) "إضافة صورة من الجهاز" else "تغيير الصورة", color = Brand) }
+                if (coverUri != null) TextButton(onClick = { onCoverSelected(null) }, enabled = !busy) { Text("إزالة الصورة", color = Color.LightGray) }
+            }
+        }
+        Text("اسم البث", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 5.dp))
+        OutlinedTextField(
+            value = title, onValueChange = onTitleChange, singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+            placeholder = { Text("اكتب عنوان البث") },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                focusedBorderColor = Brand, unfocusedBorderColor = Color.DarkGray, cursorColor = Color.White
+            )
+        )
+        (error ?: cameraError)?.let { Text(it, color = Color(0xFFFF879A), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) }
+        Button(
+            onClick = { onStart(listOf(LiveYuvFilterProcessor.Look.NATURAL, LiveYuvFilterProcessor.Look.WARM, LiveYuvFilterProcessor.Look.PINK, LiveYuvFilterProcessor.Look.COOL, LiveYuvFilterProcessor.Look.CINEMA)[selectedFilter]) },
+            enabled = !busy && cameraGranted && title.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp).height(54.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Brand),
+            shape = RoundedCornerShape(28.dp)
+        ) {
+            if (busy) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(21.dp), strokeWidth = 2.dp)
+            else Text("ابدأ البث الآن", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+// Build verification trigger: live room connection error UI.
+
+// Rebuild after WebP gift decoding fix.
