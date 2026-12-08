@@ -1794,7 +1794,7 @@ private fun playLiveGiftSound(context: android.content.Context, giftKey: String,
 }
 
 @Composable
-private fun LiveBattleScoreBoard(battle: LiveBattleState, modifier: Modifier = Modifier) {
+private fun LiveBattleScoreBoard(battle: LiveBattleState, currentUserId: String, showResult: Boolean, modifier: Modifier = Modifier) {
     val total = battle.challengerScore + battle.opponentScore
     val targetFraction = if (total <= 0L) 0.5f else
         (battle.challengerScore.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f)
@@ -1826,6 +1826,38 @@ private fun LiveBattleScoreBoard(battle: LiveBattleState, modifier: Modifier = M
             )
         }
         // Compact TikTok-style ribbon: the pink/blue split follows live gift scores.
+        if (showResult && isCompleted) {
+            val isDraw = battle.winnerId.isNullOrBlank()
+            val iWon = battle.winnerId == currentUserId
+            val myStreak = if (battle.challengerId == currentUserId) battle.challengerWinStreak else battle.opponentWinStreak
+            Box(
+                Modifier.padding(top = 7.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (iWon) Color(0xE82B7B45) else if (isDraw) Color(0xE86B5A2A) else Color(0xE83B2632))
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        when {
+                            isDraw -> "🤝 تعادل!"
+                            iWon -> "👑 فزت بالتحدي!"
+                            else -> "😢 خسرت التحدي"
+                        },
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    if (iWon && myStreak > 0) {
+                        Text(
+                            "🔥 سلسلة انتصارات: $myStreak",
+                            color = Color(0xFFFFE39A),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
         BoxWithConstraints(
             modifier = Modifier.fillMaxWidth().height(34.dp)
                 .clip(RoundedCornerShape(3.dp))
@@ -2075,6 +2107,7 @@ private fun VideoLiveRoomScreen(
     var battleResponding by remember(roomName) { mutableStateOf(false) }
     var battleError by remember(roomName) { mutableStateOf<String?>(null) }
     var liveBattleState by remember(roomName) { mutableStateOf<LiveBattleState?>(null) }
+    var showBattleResult by remember(roomName) { mutableStateOf(false) }
     var battleOpponentRoom by remember(roomName) { mutableStateOf<Room?>(null) }
     var battleOpponentVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
 
@@ -2143,6 +2176,15 @@ private fun VideoLiveRoomScreen(
             }
         } else {
             liveBattleState = null
+        }
+    }
+    LaunchedEffect(liveBattleState?.id, liveBattleState?.status) {
+        if (liveBattleState?.status == "completed") {
+            showBattleResult = true
+            delay(6000)
+            showBattleResult = false
+        } else {
+            showBattleResult = false
         }
     }
     LaunchedEffect(liveBattleState?.id, liveBattleState?.status, connected) {
@@ -2793,6 +2835,8 @@ private fun VideoLiveRoomScreen(
         liveBattleState?.takeIf { it.status == "active" || it.status == "completed" || (it.status == "pending" && it.challengerId == repository.currentUserId()) }?.let { battle ->
             LiveBattleScoreBoard(
                 battle = battle,
+                currentUserId = repository.currentUserId(),
+                showResult = showBattleResult,
                 modifier = Modifier.align(Alignment.TopCenter)
                     .padding(horizontal = 0.dp)
                     .padding(top = 210.dp)
