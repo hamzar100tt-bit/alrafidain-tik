@@ -14,6 +14,12 @@ val escapedGoogleWebClientId = googleWebClientId
 android {
     namespace = "com.alrafidain.tik"
     compileSdk = 35
+    buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+        }
+    }
     defaultConfig {
         applicationId = "com.alrafidain.tik"
         minSdk = 26
