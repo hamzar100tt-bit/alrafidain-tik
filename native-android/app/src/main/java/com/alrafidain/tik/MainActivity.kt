@@ -1522,7 +1522,7 @@ private fun LiveGiftArtwork(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val resourceKey = if (giftKey == "phoenix") "dragon" else giftKey
+    val resourceKey = giftKey
     val drawableId = remember(giftKey) {
         context.resources.getIdentifier("gift_$resourceKey", "drawable", context.packageName)
     }
