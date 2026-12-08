@@ -1696,7 +1696,7 @@ private fun LiveGiftRoomStatsBar(
     if (isHost) {
         Column(
             modifier.clip(RoundedCornerShape(18.dp))
-                .background(Color(0x33171420))
+                .background(Color(0x16000000))
                 .padding(horizontal = 5.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -1710,7 +1710,7 @@ private fun LiveGiftRoomStatsBar(
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     stats.topSupporters.take(5).forEachIndexed { index, supporter ->
-                        Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x334A3B22)).padding(horizontal = 5.dp, vertical = 3.dp),
+                        Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x16000000)).padding(horizontal = 5.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(when (index) { 0 -> "🥇"; 1 -> "🥈"; else -> "🥉" }, fontSize = 10.sp)
                             Spacer(Modifier.width(3.dp))
@@ -1723,7 +1723,7 @@ private fun LiveGiftRoomStatsBar(
                             Spacer(Modifier.width(4.dp))
                             Text(supporter.displayName, color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold,
                                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            Text(" 💎\${formatLiveGiftValue(supporter.diamonds)}", color = Color(0xFFFFDA85), fontSize = 8.sp,
+                            Text(" 💎${formatLiveGiftValue(supporter.diamonds)}", color = Color(0xFFFFDA85), fontSize = 8.sp,
                                 fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
@@ -1746,13 +1746,13 @@ private fun LiveGiftRoomStatsBar(
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                     stats.topSupporters.forEachIndexed { index, supporter ->
-                        Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x754A3B22)).padding(horizontal = 7.dp, vertical = 4.dp),
+                        Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x22000000)).padding(horizontal = 7.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(when (index) { 0 -> "🥇"; 1 -> "🥈"; else -> "🥉" }, fontSize = 12.sp)
                             Spacer(Modifier.width(4.dp))
                             Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF4B4253)), contentAlignment = Alignment.Center) {
                                 if (!supporter.avatarUrl.isNullOrBlank()) AsyncImage(model = supporter.avatarUrl,
-                                    contentDescription = "صورة الداعم \${supporter.displayName}", modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                    contentDescription = "صورة الداعم ${supporter.displayName}", modifier = Modifier.fillMaxSize().clip(CircleShape),
                                     contentScale = ContentScale.Crop)
                                 else Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(15.dp))
                             }
@@ -1760,9 +1760,9 @@ private fun LiveGiftRoomStatsBar(
                             Column {
                                 Text(supporter.displayName, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                Text("LV. \${supporter.accountLevel}  •  💎 \${formatLiveGiftValue(supporter.diamonds)}",
+                                Text("💎 LV.${supporter.accountLevel}  •  ${formatLiveGiftValue(supporter.diamonds)}",
                                     color = Color(0xFFFFDA85), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                Text("🎁 \${supporter.giftCount} هدية", color = Color.White.copy(alpha = .72f), fontSize = 8.sp,
+                                Text("🎁 ${supporter.giftCount} هدية", color = Color.White.copy(alpha = .72f), fontSize = 8.sp,
                                     fontWeight = FontWeight.SemiBold)
                             }
                         }
