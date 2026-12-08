@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.PictureInPictureParams
 import android.util.Rational
 import android.os.Bundle
+import android.content.Context
 import android.net.Uri
 import android.content.Intent
 import android.media.MediaMetadataRetriever
@@ -11,6 +12,10 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import coil.compose.AsyncImage
 import androidx.activity.ComponentActivity
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -78,6 +83,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.UUID
 import io.livekit.android.LiveKit
 import io.livekit.android.room.Room
 import io.livekit.android.events.RoomEvent
@@ -91,6 +99,47 @@ import io.livekit.android.util.flow
 import io.livekit.android.compose.ui.VideoTrackView
 
 private const val DESIGNATED_OWNER_PROFILE_ID = "b4bc6de4-5df5-4f8c-a22b-d4a03797fddd"
+
+private data class GoogleSignInPayload(val idToken: String, val rawNonce: String)
+
+private fun sha256Hex(value: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { byte ->
+        (byte.toInt() and 0xff).toString(16).padStart(2, '0')
+    }
+}
+
+/**
+ * Uses Android's native account chooser. The web OAuth client ID is required
+ * here; the Android OAuth client is registered separately with the app SHA-1.
+ */
+private suspend fun requestGoogleSignInPayload(
+    context: Context,
+    webClientId: String,
+): GoogleSignInPayload {
+    if (webClientId.isBlank()) {
+        throw IOException("تسجيل Google غير مهيأ بعد. أضف Web Client ID في إعدادات التطبيق.")
+    }
+
+    val rawNonce = UUID.randomUUID().toString()
+    val googleIdOption = GetGoogleIdOption.Builder()
+        .setFilterByAuthorizedAccounts(false)
+        .setServerClientId(webClientId)
+        .setNonce(sha256Hex(rawNonce))
+        .build()
+    val request = GetCredentialRequest.Builder()
+        .addCredentialOption(googleIdOption)
+        .build()
+
+    val credentialResult = CredentialManager.create(context).getCredential(
+        context = context,
+        request = request,
+    )
+    val googleCredential = GoogleIdTokenCredential.createFrom(credentialResult.credential.data)
+    val idToken = googleCredential.idToken
+    if (idToken.isBlank()) throw IOException("Google ما رجّع رمز تسجيل صالح.")
+    return GoogleSignInPayload(idToken = idToken, rawNonce = rawNonce)
+}
 
 private val Brand = Color(0xFFFF3157)
 private val Ink = Color(0xFF17171B)
@@ -186,6 +235,36 @@ private fun AlrafidainApp() {
     if (showAuth) {
         AuthScreen(
             onContinueGuest = { showAuth = false },
+            onGoogleSignIn = {
+                scope.launch {
+                    loading = true
+                    error = null
+                    try {
+                        val googlePayload = requestGoogleSignInPayload(
+                            context = context,
+                            webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID,
+                        )
+                        val message = withContext(Dispatchers.IO) {
+                            repository.authenticateWithGoogle(
+                                idToken = googlePayload.idToken,
+                                rawNonce = googlePayload.rawNonce,
+                            )
+                        }
+                        if (repository.hasSession()) {
+                            signedIn = true
+                            showAuth = false
+                            selected = if (pendingChatUserId != null) 3 else 0
+                            refreshFeed()
+                        } else {
+                            error = message
+                        }
+                    } catch (e: Exception) {
+                        error = e.message ?: "تعذر تسجيل الدخول باستخدام Google"
+                    } finally {
+                        loading = false
+                    }
+                }
+            },
             onAuth = { email, password, create ->
                 scope.launch {
                     loading = true
@@ -3358,6 +3437,7 @@ private fun PublicCommentProfileScreen(
 @Composable
 private fun AuthScreen(
     onContinueGuest: () -> Unit,
+    onGoogleSignIn: () -> Unit,
     onAuth: (String, String, Boolean) -> Unit,
     loading: Boolean,
     error: String?
@@ -3376,6 +3456,19 @@ private fun AuthScreen(
         Text(if (createAccount) "أنشئ حسابك وابدأ المشاركة" else "سجّل الدخول لمتابعة الفيديوهات",
             color = Muted, fontSize = 14.sp)
         Spacer(Modifier.height(28.dp))
+        OutlinedButton(
+            onClick = onGoogleSignIn,
+            enabled = !loading,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Text("G", color = Color(0xFF4285F4), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.width(10.dp))
+            Text("المتابعة باستخدام Google", color = Ink, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("أو باستخدام البريد الإلكتروني", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
         OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("البريد الإلكتروني") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(12.dp))
