@@ -824,7 +824,8 @@ class SupabaseRepository(private val context: Context) {
 
     data class DiscoverProfile(
         val id: String, val username: String, val displayName: String, val avatarUrl: String?,
-        val accountLevel: Int = 1, val creatorLevel: Int = 1, val publicId: Long = 0L
+        val accountLevel: Int = 1, val creatorLevel: Int = 1, val publicId: Long = 0L,
+        val bio: String = "", val supportPoints: Long = 0L, val receivedSupportPoints: Long = 0L
     )
     data class InboxConversation(val userId: String, val username: String, val displayName: String, val avatarUrl: String?, val lastMessage: String)
     data class DirectMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
@@ -857,7 +858,7 @@ class SupabaseRepository(private val context: Context) {
     }
 
     fun loadPublicProfile(userId: String): DiscoverProfile {
-        val rows = publicRows("profiles?id=eq.$userId&select=id,public_id,username,display_name,avatar_url,account_level,creator_level&limit=1")
+        val rows = publicRows("profiles?id=eq.$userId&select=id,public_id,username,display_name,avatar_url,account_level,creator_level,bio,support_points,received_support_points&limit=1")
         if (rows.length() == 0) throw IOException("الحساب غير موجود")
         val row = rows.getJSONObject(0)
         return DiscoverProfile(row.optString("id"), row.optString("username"),
@@ -865,7 +866,10 @@ class SupabaseRepository(private val context: Context) {
             row.optString("avatar_url").takeIf { it.isNotBlank() },
             row.optInt("account_level", 1).coerceIn(1, 40),
             row.optInt("creator_level", 1).coerceIn(1, 40),
-            row.optLong("public_id", 0L)
+            row.optLong("public_id", 0L),
+            row.optString("bio"),
+            row.optLong("support_points", 0L).coerceAtLeast(0L),
+            row.optLong("received_support_points", 0L).coerceAtLeast(0L)
         )
     }
 
