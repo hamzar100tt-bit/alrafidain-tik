@@ -274,6 +274,8 @@ private fun AlrafidainApp() {
     var replaySignal by remember { mutableIntStateOf(0) }
     var videos by remember { mutableStateOf<List<TikVideo>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
+    var loadingMoreVideos by remember { mutableStateOf(false) }
+    var hasMoreVideos by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var liveRoomExpanded by remember { mutableStateOf(false) }
@@ -286,10 +288,33 @@ private fun AlrafidainApp() {
     fun refreshFeed() {
         scope.launch {
             loading = true
+            loadingMoreVideos = false
+            hasMoreVideos = true
             error = null
-            try { videos = withContext(Dispatchers.IO) { repository.loadVideos() } }
-            catch (e: Exception) { error = e.message ?: "تعذر تحميل الفيديوهات" }
+            try {
+                val firstBatch = withContext(Dispatchers.IO) { repository.loadVideos(limit = 2, offset = 0) }
+                videos = firstBatch
+                hasMoreVideos = firstBatch.size == 2
+            } catch (e: Exception) { error = e.message ?: "تعذر تحميل الفيديوهات" }
             finally { loading = false }
+        }
+    }
+
+    fun loadMoreFeedVideos() {
+        if (loading || loadingMoreVideos || !hasMoreVideos) return
+        scope.launch {
+            loadingMoreVideos = true
+            try {
+                val nextBatch = withContext(Dispatchers.IO) {
+                    repository.loadVideos(limit = 2, offset = videos.size)
+                }
+                videos = videos + nextBatch
+                hasMoreVideos = nextBatch.size == 2
+            } catch (_: Exception) {
+                // Keep the videos already on screen; the next swipe can retry.
+            } finally {
+                loadingMoreVideos = false
+            }
         }
     }
 
@@ -416,7 +441,13 @@ private fun AlrafidainApp() {
         if (showNotifications) {
             NotificationsScreen(repository, onBack = { showNotifications = false })
         } else when (selected) {
-            0 -> FeedScreen(videos, loading, error, ::refreshFeed, replaySignal, repository, signedIn) { showAuth = true }
+            0 -> FeedScreen(
+                videos, loading, error, ::refreshFeed, replaySignal, repository, signedIn,
+                onLogin = { showAuth = true },
+                onLoadMore = ::loadMoreFeedVideos,
+                loadingMore = loadingMoreVideos,
+                hasMore = hasMoreVideos
+            )
             1 -> DiscoverScreen(repository, onOpenMessage = { targetId ->
                 if (targetId != repository.currentUserId()) {
                     pendingChatUserId = targetId
@@ -3672,7 +3703,8 @@ private fun GuestGate(onLogin: () -> Unit) {
 @Composable
 private fun FeedScreen(
     videos: List<TikVideo>, loading: Boolean, error: String?, onRefresh: () -> Unit, replaySignal: Int,
-    repository: SupabaseRepository, signedIn: Boolean, onLogin: () -> Unit
+    repository: SupabaseRepository, signedIn: Boolean, onLogin: () -> Unit,
+    onLoadMore: () -> Unit, loadingMore: Boolean, hasMore: Boolean
 ) {
     when {
         loading && videos.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -3688,6 +3720,11 @@ private fun FeedScreen(
         }
         else -> {
             val pagerState = rememberPagerState(pageCount = { videos.size })
+            LaunchedEffect(pagerState.currentPage, videos.size, loadingMore, hasMore) {
+                if (hasMore && !loadingMore && pagerState.currentPage >= videos.size - 1) {
+                    onLoadMore()
+                }
+            }
             VerticalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
