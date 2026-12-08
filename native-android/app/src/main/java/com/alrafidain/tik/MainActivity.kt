@@ -2913,14 +2913,19 @@ private fun PublicCommentProfileScreen(
                     }
                 }
                 Spacer(Modifier.height(18.dp))
-                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
                     Button(
                         onClick = {
                             if (!followBusy) {
                                 followBusy = true
                                 scope.launch {
-                                    try { following = withContext(Dispatchers.IO) { repository.toggleFollow(userId) } }
-                                    catch (e: Exception) { error = e.message ?: "تعذر تحديث المتابعة" }
+                                    try {
+                                        following = withContext(Dispatchers.IO) { repository.toggleFollow(userId) }
+                                        stats = withContext(Dispatchers.IO) {
+                                            runCatching { repository.loadPublicProfileStats(userId) }.getOrNull()
+                                        }
+                                    } catch (e: Exception) { error = e.message ?: "تعذر تحديث المتابعة" }
                                     finally { followBusy = false }
                                 }
                             }
@@ -2931,18 +2936,22 @@ private fun PublicCommentProfileScreen(
                             contentColor = if (following) Ink else Color.White),
                         shape = RoundedCornerShape(25.dp)
                     ) {
-                        Text(if (followBusy) "..." else if (following) "متابَع ✓" else "＋ متابعة", fontWeight = FontWeight.Bold)
+                        Text(if (followBusy) "..." else if (following) "متابَع ✓" else "＋ متابعة",
+                            fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     if (onMessage != null) {
-                        OutlinedButton(onClick = { onMessage.invoke(userId) }, modifier = Modifier.weight(1f).height(48.dp),
+                        OutlinedButton(onClick = { onMessage.invoke(userId) },
+                            modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 6.dp),
                             shape = RoundedCornerShape(25.dp)) {
-                            Icon(Icons.Default.Chat, null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("مراسلة")
+                            Icon(Icons.Default.Chat, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("مراسلة", maxLines = 1)
                         }
-                    } else {
-                        OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f).height(48.dp),
-                            shape = RoundedCornerShape(25.dp)) { Text("إغلاق الملف") }
+                    }
+                    OutlinedButton(onClick = onBack,
+                        modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 5.dp),
+                        shape = RoundedCornerShape(25.dp)) {
+                        Text("إغلاق الملف", maxLines = 1, color = Color(0xFFE84D83))
                     }
                 }
                 Spacer(Modifier.height(18.dp))
