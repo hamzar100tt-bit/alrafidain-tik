@@ -1561,7 +1561,7 @@ private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri("android.resource://${context.packageName}/$rawVideo"))
             repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
-            volume = 0f
+            volume = 1f
             prepare()
             playWhenReady = true
         }
@@ -1600,7 +1600,7 @@ private fun LiveGiftCelebrationOverlay(
     recipientMirror: Boolean
 ) {
     val context = LocalContext.current
-    // Gift sending and celebration are intentionally silent.
+    // Play the original gift video audio during the live celebration.
     val transition = rememberInfiniteTransition(label = "live-gift")
     val scale by transition.animateFloat(
         initialValue = 0.90f, targetValue = 1.08f,
