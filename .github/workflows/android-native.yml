@@ -48,4 +48,5 @@ jobs:
           prerelease: true
           files: native-android/app/build/outputs/apk/debug/app-debug.apk
 
+# Google OAuth client ID is injected from repository Actions secrets at build time.
 # Trigger native APK build after the latest native Android changes.
