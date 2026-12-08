@@ -54,8 +54,8 @@ class UyaliLiveVideoProcessor(
                 it.setInputMirrored(false)
                 it.setOutputMirrored(false)
                 // These two controls are available for free commercial use in Uyali.
-                it.engine().setParameter("white", 12f)
-                it.engine().setParameter("skin", 28f)
+                it.engine().setParameter("white", defaultWhiteLevel)
+                it.engine().setParameter("skin", defaultSkinLevel)
                 textureProcessor = it
             }
 
@@ -221,5 +221,9 @@ class UyaliLiveVideoProcessor(
 
     private companion object {
         const val TAG = "UyaliLiveVideo"
+
+        // Values are selected on the broadcast preparation screen before capture starts.
+        @Volatile var defaultWhiteLevel: Float = 12f
+        @Volatile var defaultSkinLevel: Float = 28f
     }
 }
