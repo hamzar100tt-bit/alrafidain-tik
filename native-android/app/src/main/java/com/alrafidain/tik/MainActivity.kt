@@ -96,6 +96,7 @@ private suspend fun startUyaliCamera(
     room: Room,
     context: android.content.Context,
 ): Pair<LocalVideoTrack, UyaliLiveVideoProcessor> {
+    // Publish the custom-processed track directly; do not create a second default camera track.
     val processor = UyaliLiveVideoProcessor(context.applicationContext, frontCamera = true)
     val track = room.localParticipant.createVideoTrack(
         name = "alrafidain-beauty-camera",
