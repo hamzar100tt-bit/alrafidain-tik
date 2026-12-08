@@ -182,8 +182,7 @@ private suspend fun requestGoogleSignInPayload(
     val rawNonce = UUID.randomUUID().toString()
     // This is the explicit Google-button flow: it opens Google's account
     // chooser, lists device Google accounts, and offers Add account when needed.
-    val googleSignInOption = GetSignInWithGoogleOption.Builder()
-        .setServerClientId(webClientId)
+    val googleSignInOption = GetSignInWithGoogleOption.Builder(webClientId)
         .setNonce(sha256Hex(rawNonce))
         .build()
     val request = GetCredentialRequest.Builder()
