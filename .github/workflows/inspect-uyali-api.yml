@@ -1,0 +1,55 @@
+name: Inspect Uyali Android API
+on:
+  push:
+    branches: ["inspect/uyali-livekit-api"]
+    paths:
+      - ".github/workflows/inspect-uyali-api.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Resolve Android dependencies
+        run: gradle -p native-android :app:dependencies --configuration debugRuntimeClasspath
+      - name: Inspect Uyali AAR public classes and signatures
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAR="$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.uyali.beauty/uyali-beauty-sdk/1.0.0" -name '*.aar' -print -quit)"
+          test -n "$AAR"
+          mkdir -p inspect/aar
+          cp "$AAR" inspect/aar/uyali-beauty-sdk-1.0.0.aar
+          unzip -q "$AAR" classes.jar -d inspect/aar
+          {
+            echo "AAR=$AAR"
+            sha256sum "$AAR"
+            echo
+            echo "=== Uyali classes ==="
+            jar tf inspect/aar/classes.jar | grep '^com/uyali/beauty/.*\.class$' | sort
+            echo
+            for CLASS in \
+              com.uyali.beauty.UyaliBeautyTextureProcessor \
+              com.uyali.beauty.UyaliBeautyTextureInput \
+              com.uyali.beauty.UyaliBeautyTextureFrame \
+              com.uyali.beauty.UyaliBeautyEngine \
+              com.uyali.beauty.UyaliBeautyFrameProcessor \
+              com.uyali.beauty.UyaliBeautyFrame; do
+              echo "=== $CLASS ==="
+              javap -classpath inspect/aar/classes.jar -p "$CLASS" 2>&1 || true
+              echo
+            done
+          } > inspect/uyali-api-report.txt
+          cat inspect/uyali-api-report.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uyali-api-inspection
+          path: inspect/
+          retention-days: 7
