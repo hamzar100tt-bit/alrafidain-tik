@@ -1555,7 +1555,7 @@ private fun LionGiftVideo(modifier: Modifier = Modifier) {
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri("android.resource://${context.packageName}/${R.raw.gift_lion_roar}"))
-            volume = 1f
+            volume = 0f
             prepare()
             playWhenReady = true
         }
