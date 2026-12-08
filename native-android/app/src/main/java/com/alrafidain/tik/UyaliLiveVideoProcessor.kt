@@ -219,7 +219,7 @@ class UyaliLiveVideoProcessor(
         }
     }
 
-    private companion object {
+    companion object {
         const val TAG = "UyaliLiveVideo"
 
         // Values are selected on the broadcast preparation screen before capture starts.
