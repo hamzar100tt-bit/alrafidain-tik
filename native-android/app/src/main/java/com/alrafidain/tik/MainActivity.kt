@@ -1794,6 +1794,67 @@ private fun playLiveGiftSound(context: android.content.Context, giftKey: String,
 }
 
 @Composable
+private fun LiveBattleScoreBoard(battle: LiveBattleState, modifier: Modifier = Modifier) {
+    val total = battle.challengerScore + battle.opponentScore
+    val leftFraction = if (total <= 0L) 0.5f else (battle.challengerScore.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f)
+    val rightFraction = 1f - leftFraction
+    val seconds = if (battle.status == "pending") battle.inviteRemainingSeconds else battle.remainingSeconds
+    val timer = String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xE91A1425)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when (battle.status) {
+                        "pending" -> "⚔ بانتظار قبول التحدي"
+                        "completed" -> "🏁 انتهى التحدي"
+                        else -> "⚔ تحدي مباشر"
+                    },
+                    color = Color(0xFFFFD98A), fontSize = 11.sp, fontWeight = FontWeight.Black
+                )
+                Text(if (battle.status == "pending") "⏳ $timer" else if (battle.status == "completed") "النتيجة النهائية" else "⏱ $timer",
+                    color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+                    Text(battle.challengerName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(formatLiveGiftValue(battle.challengerScore) + " 💎", color = Color(0xFFFFD68B), fontSize = 13.sp, fontWeight = FontWeight.Black)
+                }
+                Text("VS", color = Color(0xFFFF668B), fontSize = 12.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.padding(horizontal = 8.dp))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    Text(battle.opponentName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(formatLiveGiftValue(battle.opponentScore) + " 💎", color = Color(0xFFFFD68B), fontSize = 13.sp, fontWeight = FontWeight.Black)
+                }
+            }
+            Row(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color(0xFF453B51))) {
+                if (leftFraction > 0f) Box(Modifier.weight(leftFraction).fillMaxHeight().background(Color(0xFFFFB13B)))
+                if (rightFraction > 0f) Box(Modifier.weight(rightFraction).fillMaxHeight().background(Color(0xFFAB5CFF)))
+            }
+            if (battle.status == "completed") {
+                val winnerName = when (battle.winnerId) {
+                    battle.challengerId -> battle.challengerName
+                    battle.opponentId -> battle.opponentName
+                    else -> "تعادل"
+                }
+                Text("🏆 " + winnerName, color = Color(0xFFFFE19A), fontSize = 11.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.align(Alignment.CenterHorizontally))
+            } else {
+                Text("النقاط تُحسب من الهدايا المرسلة لصاحب كل بث خلال التحدي",
+                    color = Color.White.copy(alpha = .72f), fontSize = 9.sp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally))
+            }
+        }
+    }
+}
+
+@Composable
 private fun VideoLiveRoomScreen(
     repository: SupabaseRepository,
     roomName: String,
@@ -1984,6 +2045,33 @@ private fun VideoLiveRoomScreen(
     var broadcastOwnerId by remember(roomName) { mutableStateOf<String?>(repository.currentUserId().takeIf { isHost }) }
     var selectedBroadcastProfileId by remember(roomName) { mutableStateOf<String?>(null) }
     var showReportDialog by remember(roomName) { mutableStateOf(false) }
+    var showBattleChooser by remember(roomName) { mutableStateOf(false) }
+    var battleRooms by remember(roomName) { mutableStateOf<List<LiveRoomInfo>>(emptyList()) }
+    var battleRoomsLoading by remember(roomName) { mutableStateOf(false) }
+    var battleSending by remember(roomName) { mutableStateOf(false) }
+    var battleResponding by remember(roomName) { mutableStateOf(false) }
+    var battleError by remember(roomName) { mutableStateOf<String?>(null) }
+    var liveBattleState by remember(roomName) { mutableStateOf<LiveBattleState?>(null) }
+    var battleOpponentRoom by remember(roomName) { mutableStateOf<Room?>(null) }
+    var battleOpponentVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
+
+    fun openBattleRoomPicker() {
+        showBattleChooser = true
+        battleError = null
+        battleRoomsLoading = true
+        scope.launch {
+            try {
+                val myId = repository.currentUserId()
+                battleRooms = withContext(Dispatchers.IO) {
+                    repository.loadLiveRooms().filter { it.roomKey != roomName && it.ownerId != myId }
+                }
+            } catch (e: Exception) {
+                battleError = e.message ?: "تعذر تحميل البثوث المباشرة"
+            } finally {
+                battleRoomsLoading = false
+            }
+        }
+    }
     LaunchedEffect(roomName, connected) {
         if (connected) {
             while (true) {
@@ -2019,6 +2107,54 @@ private fun VideoLiveRoomScreen(
                 }.onSuccess { liveGiftRoomStats = it }
                 delay(5000)
             }
+        }
+    }
+    LaunchedEffect(roomName, connected) {
+        if (connected) {
+            while (true) {
+                runCatching {
+                    withContext(Dispatchers.IO) { repository.loadLiveBattleState(roomName) }
+                }.onSuccess { liveBattleState = it }
+                  .onFailure { battleError = it.message ?: "تعذر تحديث التحدي" }
+                delay(1200)
+            }
+        } else {
+            liveBattleState = null
+        }
+    }
+    LaunchedEffect(liveBattleState?.id, liveBattleState?.status, connected) {
+        val battle = liveBattleState?.takeIf { it.status == "active" }
+        if (connected && battle != null) {
+            val opponentRoomKey = if (roomName == battle.challengerRoomKey) battle.opponentRoomKey else battle.challengerRoomKey
+            val secondRoom = LiveKit.create(context.applicationContext)
+            try {
+                val auth = withContext(Dispatchers.IO) { repository.requestLiveKitToken(opponentRoomKey, "viewer") }
+                secondRoom.connect(auth.serverUrl, auth.participantToken)
+                battleOpponentRoom = secondRoom
+                secondRoom.remoteParticipants.values.forEach { participant ->
+                    val track = participant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                    if (track != null) battleOpponentVideoTrack = track
+                }
+                secondRoom.events.collect { event ->
+                    when (event) {
+                        is RoomEvent.TrackSubscribed -> if (event.track is VideoTrack) battleOpponentVideoTrack = event.track as VideoTrack
+                        is RoomEvent.TrackUnsubscribed -> if (event.track == battleOpponentVideoTrack) battleOpponentVideoTrack = null
+                        else -> Unit
+                    }
+                }
+            } catch (e: Exception) {
+                battleError = e.message ?: "تعذر فتح بث المنافس"
+            } finally {
+                runCatching { secondRoom.disconnect() }
+                if (battleOpponentRoom == secondRoom) {
+                    battleOpponentRoom = null
+                    battleOpponentVideoTrack = null
+                }
+            }
+        } else {
+            battleOpponentRoom?.let { runCatching { it.disconnect() } }
+            battleOpponentRoom = null
+            battleOpponentVideoTrack = null
         }
     }
     LaunchedEffect(liveGiftFlash?.id) {
@@ -2083,6 +2219,100 @@ private fun VideoLiveRoomScreen(
                 }) { Text("إنهاء البث", color = Brand) }
             },
             dismissButton = { TextButton(onClick = { showEndBroadcastDialog = false }) { Text("إلغاء") } }
+        )
+    }
+    if (showBattleChooser) {
+        AlertDialog(
+            onDismissRequest = { if (!battleSending) showBattleChooser = false },
+            title = { Text("⚔ تحديات البث المباشر") },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("اختَر حساباً يبث الآن حتى ترسل له دعوة تحدي", color = Muted, fontSize = 12.sp)
+                    battleError?.let { Text(it, color = Brand, fontSize = 11.sp) }
+                    if (battleRoomsLoading) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Brand)
+                        }
+                    } else if (battleRooms.isEmpty()) {
+                        Text("ماكو حسابات ثانية فاتحة بث حالياً.", color = Muted, fontSize = 12.sp)
+                    } else {
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            items(battleRooms) { target ->
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFFF3F0F7))
+                                        .clickable(enabled = !battleSending) {
+                                            scope.launch {
+                                                battleSending = true
+                                                battleError = null
+                                                try {
+                                                    withContext(Dispatchers.IO) {
+                                                        repository.createLiveBattleInvite(roomName, target.roomKey)
+                                                    }
+                                                    showBattleChooser = false
+                                                    liveBattleState = withContext(Dispatchers.IO) { repository.loadLiveBattleState(roomName) }
+                                                } catch (e: Exception) {
+                                                    battleError = e.message ?: "تعذر إرسال دعوة التحدي"
+                                                } finally { battleSending = false }
+                                            }
+                                        }.padding(9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF443452))) {
+                                        if (!target.ownerAvatar.isNullOrBlank()) {
+                                            AsyncImage(model = target.ownerAvatar, contentDescription = target.ownerName,
+                                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                        } else Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.align(Alignment.Center))
+                                    }
+                                    Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
+                                        Text(target.ownerName, color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        Text(target.title, color = Muted, fontSize = 10.sp, maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    }
+                                    Text(if (battleSending) "..." else "دعوة ⚔", color = Brand, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !battleSending, onClick = { showBattleChooser = false }) { Text("إغلاق") }
+            }
+        )
+    }
+    val incomingBattleInvite = liveBattleState?.takeIf {
+        isHost && it.status == "pending" && it.opponentId == repository.currentUserId()
+    }
+    if (incomingBattleInvite != null) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("⚔ وصلتك دعوة تحدي") },
+            text = { Text(incomingBattleInvite.challengerName + " يريد يتحدى بثك لمدة 3 دقائق. تقبل التحدي؟") },
+            confirmButton = {
+                TextButton(enabled = !battleResponding, onClick = {
+                    scope.launch {
+                        battleResponding = true
+                        try {
+                            withContext(Dispatchers.IO) { repository.respondLiveBattleInvite(incomingBattleInvite.id, true) }
+                            liveBattleState = withContext(Dispatchers.IO) { repository.loadLiveBattleState(roomName) }
+                        } catch (e: Exception) { battleError = e.message ?: "تعذر قبول التحدي" }
+                        finally { battleResponding = false }
+                    }
+                }) { Text(if (battleResponding) "..." else "قبول التحدي", color = Brand, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(enabled = !battleResponding, onClick = {
+                    scope.launch {
+                        battleResponding = true
+                        try {
+                            withContext(Dispatchers.IO) { repository.respondLiveBattleInvite(incomingBattleInvite.id, false) }
+                            liveBattleState = null
+                        } catch (e: Exception) { battleError = e.message ?: "تعذر رفض التحدي" }
+                        finally { battleResponding = false }
+                    }
+                }) { Text("رفض") }
+            }
         )
     }
     if (showRoomDetailsDialog) {
@@ -2355,13 +2585,27 @@ private fun VideoLiveRoomScreen(
         )
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // TikTok-style full-screen live video canvas.
-        LiveKitRemoteVideo(
-            liveRoom,
-            if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack,
-            Modifier.fillMaxSize(),
-            mirror = isHost && cameraEnabled
-        )
+        // In battle mode, show both live rooms side by side like a live duel.
+        if (liveBattleState?.status == "active" && battleOpponentRoom != null) {
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    LiveKitRemoteVideo(liveRoom,
+                        if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack,
+                        Modifier.fillMaxSize(), mirror = isHost && cameraEnabled)
+                }
+                Box(Modifier.width(2.dp).fillMaxHeight().background(Color(0xFFFFD36B)))
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
+                }
+            }
+        } else {
+            LiveKitRemoteVideo(
+                liveRoom,
+                if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack,
+                Modifier.fillMaxSize(),
+                mirror = isHost && cameraEnabled
+            )
+        }
         Box(Modifier.fillMaxSize().background(
             Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent, Color(0xAA000000)))
         ))
@@ -2505,6 +2749,13 @@ private fun VideoLiveRoomScreen(
 
         }
 
+        liveBattleState?.takeIf { it.status == "active" || it.status == "completed" || (it.status == "pending" && it.challengerId == repository.currentUserId()) }?.let { battle ->
+            LiveBattleScoreBoard(
+                battle = battle,
+                modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 12.dp).padding(top = if (isHost) 104.dp else 132.dp)
+            )
+        }
+
         if (!isHost) {
             Row(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(top = 82.dp),
@@ -2541,6 +2792,26 @@ private fun VideoLiveRoomScreen(
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x66000000))))
                 .padding(horizontal = 3.dp, vertical = 7.dp)
         ) {
+            if (isHost) {
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF652DB5), Color(0xFFE52D73))))
+                        .clickable(enabled = liveBattleState?.status != "active" && liveBattleState?.status != "pending") {
+                            openBattleRoomPicker()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (liveBattleState?.status == "active") "⚔ التحدي جارٍ" else if (liveBattleState?.status == "pending") "⏳ دعوة التحدي مرسلة" else "⚔ صندوق التحديات • تحدّى بثاً آخر",
+                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black
+                    )
+                }
+            }
+            battleError?.takeIf { it.isNotBlank() }?.let {
+                Text(it, color = Color(0xFFFFC1CE), fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+            }
             if (connectionError != null) {
                 Text(connectionError!!, color = Color(0xFFFFC1CE), fontSize = 11.sp,
                     modifier = Modifier.padding(bottom = 5.dp).clip(RoundedCornerShape(8.dp))
