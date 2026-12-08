@@ -2872,9 +2872,11 @@ private fun PublicCommentProfileScreen(
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 val publicOwnerStyle = userId == DESIGNATED_OWNER_PROFILE_ID
                 Box(Modifier.fillMaxWidth().height(212.dp), contentAlignment = Alignment.TopCenter) {
+                    // Keep the profile avatar floating on a clean white background.
+                    // The old purple banner is intentionally removed from public profiles.
                     Box(
                         Modifier.fillMaxWidth().padding(top = 58.dp).height(126.dp)
-                            .background(Brush.verticalGradient(listOf(Color(0xFF35145B), Color(0xFF11132C))))
+                            .background(Color.White)
                     )
                     val avatar = profile?.avatarUrl
                     if (publicOwnerStyle) {
