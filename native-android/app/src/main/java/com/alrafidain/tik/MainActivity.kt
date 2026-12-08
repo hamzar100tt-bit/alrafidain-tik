@@ -1522,6 +1522,7 @@ private fun LiveGiftArtwork(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    // Uses the exact phoenix artwork supplied for the flying-dragon gift.
     val resourceKey = giftKey
     val drawableId = remember(giftKey) {
         context.resources.getIdentifier("gift_$resourceKey", "drawable", context.packageName)
