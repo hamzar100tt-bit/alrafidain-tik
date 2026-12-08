@@ -1298,4 +1298,29 @@ class SupabaseRepository(private val context: Context) {
             tempVideo.delete()
         }
     }
+    fun loadMyGamePoints(): Long {
+        val request = authedRequest("$base/rest/v1/rpc/get_my_game_points")
+            .addHeader("Content-Type", "application/json")
+            .post("{}".toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحميل رصيد ماسات الألعاب: $body")
+            return body.trim().trim('"').toLongOrNull() ?: 0L
+        }
+    }
+
+    fun playYummySpin(bet: Int, lines: Int): JSONObject {
+        val payload = JSONObject().put("p_bet", bet).put("p_lines", lines)
+        val request = authedRequest("$base/rest/v1/rpc/play_yummy_spin")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر تنفيذ الدوران (${response.code})")
+            }
+            return JSONObject(body)
+        }
+    }
 }
