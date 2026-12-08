@@ -6,6 +6,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -1245,31 +1246,54 @@ class SupabaseRepository(private val context: Context) {
 
     fun uploadVideo(uri: Uri, caption: String): String {
         val token = accessToken ?: throw IOException("سجّل الدخول أولاً")
-        val userId = prefs.getString("user_id", null) ?: throw IOException("تعذر تحديد الحساب الحالي")
+        val userId = currentUserId() ?: throw IOException("تعذر تحديد الحساب الحالي")
         val mime = context.contentResolver.getType(uri) ?: "video/mp4"
         if (!mime.startsWith("video/")) throw IOException("الملف المحدد ليس فيديو")
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw IOException("تعذر قراءة الفيديو من الجهاز")
-        if (bytes.isEmpty()) throw IOException("الفيديو فارغ")
-        if (bytes.size > 100 * 1024 * 1024) throw IOException("حجم الفيديو أكبر من 100 ميغابايت")
-        val path = "$userId/${UUID.randomUUID()}.mp4"
-        val upload = Request.Builder().url("$base/storage/v1/object/videos/$path")
-            .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
-            .addHeader("Content-Type", mime).addHeader("x-upsert", "false")
-            .put(bytes.toRequestBody(mime.toMediaType())).build()
-        client.newCall(upload).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("فشل رفع الفيديو إلى التخزين (${response.code})")
+
+        // Stream the selected content into a temporary cache file instead of
+        // readBytes(), which could hold a video of up to 100 MB in RAM.
+        val tempVideo = java.io.File.createTempFile("alrafidain_upload_", ".video", context.cacheDir)
+        try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IOException("تعذر قراءة الفيديو من الجهاز")
+            input.use { source ->
+                tempVideo.outputStream().buffered().use { destination ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var totalBytes = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        totalBytes += count
+                        if (totalBytes > 100L * 1024L * 1024L) {
+                            throw IOException("حجم الفيديو أكبر من 100 ميغابايت")
+                        }
+                        destination.write(buffer, 0, count)
+                    }
+                }
+            }
+            if (tempVideo.length() == 0L) throw IOException("الفيديو فارغ")
+
+            val path = "$userId/${UUID.randomUUID()}.mp4"
+            val upload = Request.Builder().url("$base/storage/v1/object/videos/$path")
+                .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
+                .addHeader("Content-Type", mime).addHeader("x-upsert", "false")
+                .put(tempVideo.asRequestBody(mime.toMediaType())).build()
+            client.newCall(upload).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("فشل رفع الفيديو إلى التخزين (${response.code})")
+            }
+            val publicUrl = "$base/storage/v1/object/public/videos/$path"
+            val row = JSONObject().put("user_id", userId).put("caption", caption)
+                .put("storage_path", path).put("video_url", publicUrl).put("media_type", "video")
+            val insert = Request.Builder().url("$base/rest/v1/videos")
+                .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
+                .addHeader("Content-Type", "application/json").addHeader("Prefer", "return=minimal")
+                .post(row.toString().toRequestBody("application/json".toMediaType())).build()
+            client.newCall(insert).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("تم رفع الملف لكن تعذر تسجيله في قائمة الفيديوهات (${response.code})")
+            }
+            return "تم نشر الفيديو بنجاح"
+        } finally {
+            tempVideo.delete()
         }
-        val publicUrl = "$base/storage/v1/object/public/videos/$path"
-        val row = JSONObject().put("user_id", userId).put("caption", caption)
-            .put("storage_path", path).put("video_url", publicUrl).put("media_type", "video")
-        val insert = Request.Builder().url("$base/rest/v1/videos")
-            .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
-            .addHeader("Content-Type", "application/json").addHeader("Prefer", "return=minimal")
-            .post(row.toString().toRequestBody("application/json".toMediaType())).build()
-        client.newCall(insert).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("تم رفع الملف لكن تعذر تسجيله في قائمة الفيديوهات (${response.code})")
-        }
-        return "تم نشر الفيديو بنجاح"
     }
 }
