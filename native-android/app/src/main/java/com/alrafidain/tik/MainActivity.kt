@@ -1523,9 +1523,11 @@ private fun LiveGiftArtwork(
 ) {
     val context = LocalContext.current
     // Uses the exact phoenix artwork supplied for the flying-dragon gift.
-    val resourceKey = giftKey
     val drawableId = remember(giftKey) {
-        context.resources.getIdentifier("gift_$resourceKey", "drawable", context.packageName)
+        when (giftKey.lowercase()) {
+            "phoenix", "flying_dragon", "dragon_fly" -> R.drawable.gift_phoenix
+            else -> context.resources.getIdentifier("gift_$giftKey", "drawable", context.packageName)
+        }
     }
     // Decode WebP through BitmapFactory. painterResource assumes BitmapDrawable
     // and can crash on animated WebP resources on some Android versions.
