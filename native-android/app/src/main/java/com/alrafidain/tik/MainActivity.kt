@@ -3475,9 +3475,7 @@ private fun CommentDialog(videoId: String, repository: SupabaseRepository, signe
             }
         }
     ) {
-        if (selectedCommentProfile != null) {
-            PublicCommentProfileScreen(repository, selectedCommentProfile!!, onBack = { selectedCommentProfile = null })
-        } else Column(
+        Column(
             Modifier.fillMaxWidth().fillMaxHeight(0.82f)
                 .imePadding()
                 .navigationBarsPadding()
@@ -3571,6 +3569,18 @@ private fun CommentDialog(videoId: String, repository: SupabaseRepository, signe
                         tint = if (text.isNotBlank()) Brand else Muted)
                 }
             }
+        }
+    }
+    selectedCommentProfile?.let { profileId ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { selectedCommentProfile = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            PublicCommentProfileScreen(
+                repository = repository,
+                userId = profileId,
+                onBack = { selectedCommentProfile = null }
+            )
         }
     }
 }
@@ -4354,8 +4364,15 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
         }
     }
     selectedPerson?.let { personId ->
-        ModalBottomSheet(onDismissRequest = { selectedPerson = null }, containerColor = Color.White) {
-            PublicCommentProfileScreen(repository, personId, onBack = { selectedPerson = null })
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { selectedPerson = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            PublicCommentProfileScreen(
+                repository = repository,
+                userId = personId,
+                onBack = { selectedPerson = null }
+            )
         }
     }
     selectedProfilePost?.let { post ->
