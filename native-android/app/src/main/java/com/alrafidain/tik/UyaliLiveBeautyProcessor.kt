@@ -53,7 +53,7 @@ class UyaliLiveBeautyProcessor(
             return
         }
 
-        try {
+        val processedFrame = try {
             glHandler = input.toI420Handler
             val processor = beauty ?: UyaliBeautyTextureProcessor(context).also {
                 beauty = it
@@ -90,30 +90,29 @@ class UyaliLiveBeautyProcessor(
             )
 
             if (output == null || !output.isValid()) {
-                continueChain(frame)
-                return
-            }
-
-            val outputBuffer = copyOutputTexture(
-                sourceTextureId = output.textureId(),
-                width = output.width(),
-                height = output.height(),
-                inputBuffer = input,
-            )
-            if (outputBuffer == null) {
-                continueChain(frame)
-                return
-            }
-
-            val processedFrame = VideoFrame(outputBuffer, frame.rotation, frame.timestampNs)
-            try {
-                continueChain(processedFrame)
-            } finally {
-                processedFrame.release()
+                null
+            } else {
+                copyOutputTexture(
+                    sourceTextureId = output.textureId(),
+                    width = output.width(),
+                    height = output.height(),
+                    inputBuffer = input,
+                )?.let { VideoFrame(it, frame.rotation, frame.timestampNs) }
             }
         } catch (_: Exception) {
             // Beauty must never take the live camera down; pass through the original frame.
+            null
+        }
+
+        if (processedFrame == null) {
             continueChain(frame)
+            return
+        }
+
+        try {
+            continueChain(processedFrame)
+        } finally {
+            processedFrame.release()
         }
     }
 
