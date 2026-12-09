@@ -218,7 +218,21 @@ export default function BilliardGame({ user, onClose }) {
     await refreshBalance();
   },[refreshBalance,user.id]);
 
-  useEffect(()=>{refreshBalance();loadInvites();},[refreshBalance,loadInvites]);
+  useEffect(()=>{
+    let alive=true;
+    const boot=async()=>{
+      await refreshBalance();await loadInvites();
+      try{
+        const {data,error}=await supabase.rpc("billiard_get_my_active_match");
+        if(error)throw error;
+        if(!alive)return;
+        if(data?.match_id){setActiveMatch(data);setMode("match");await refreshMatch(data.match_id);}
+        else if(data?.status==="waiting"){setActiveMatch({status:"waiting"});}
+      }catch(e){if(alive)setNotice(e.message||"تعذر استعادة حالة البليارد.");}
+    };
+    boot();
+    return()=>{alive=false;};
+  },[refreshBalance,loadInvites,refreshMatch]);
   useEffect(()=>{
     const channel=supabase.channel("billiard-ui-"+user.id)
       .on("postgres_changes",{event:"*",schema:"public",table:"billiard_invites",filter:"invitee_id=eq."+user.id},loadInvites)
