@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -118,7 +120,7 @@ private fun BilliardBoardNative(
                         onDragStart = { p -> start=Offset(p.x*900f/size.width,p.y*500f/size.height);end=start;aim=end },
                         onDrag = { change,_ ->
                             end=Offset(change.position.x*900f/size.width,change.position.y*500f/size.height)
-                            aim=end;change.consume()
+                            aim=end
                         },
                         onDragEnd = {
                             val cue=balls.firstOrNull { it.id==0 && !it.pocketed }
