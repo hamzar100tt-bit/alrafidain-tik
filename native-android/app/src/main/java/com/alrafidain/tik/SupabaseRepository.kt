@@ -493,20 +493,25 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
-    /** Marks the broadcaster's room as ended so it disappears from all live-room listings. */
+    /** Ends the room on the server, removes it from discovery, and disconnects every viewer. */
     fun endLiveRoom(roomKey: String) {
-        val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
-        val encodedRoom = java.net.URLEncoder.encode(roomKey, "UTF-8")
-        val encodedUser = java.net.URLEncoder.encode(userId, "UTF-8")
-        val request = authedRequest(
-            "$base/rest/v1/live_rooms?room_key=eq.$encodedRoom&owner_id=eq.$encodedUser&is_live=eq.true"
-        )
-            .addHeader("Prefer", "return=minimal")
-            .patch("""{"is_live":false,"ended_at":"${java.time.Instant.now()}"}""".toRequestBody("application/json".toMediaType()))
+        if (currentUserId().isNullOrBlank()) throw IOException("سجّل الدخول أولاً")
+        val payload = JSONObject()
+            .put("room", roomKey)
+            .put("action", "end")
+        val request = authedRequest("$base/functions/v1/livekit-token")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
             .build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("تعذر إنهاء البث في قائمة البثوث (${response.code})")
+            val body = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
+            if (!response.isSuccessful || !json.optBoolean("ended", false)) {
+                throw IOException(
+                    json.optString("error").ifBlank {
+                        "تعذر إنهاء البث بالكامل (${response.code})"
+                    }
+                )
             }
         }
     }
