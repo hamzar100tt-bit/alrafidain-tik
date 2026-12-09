@@ -36,6 +36,29 @@ Deno.serve(async (request: Request) => {
   const { data: authData, error: authError } = await supabase.auth.getUser(jwt);
   if (authError || !authData.user) return json({ error: "جلسة الدخول غير صالحة." }, 401);
 
+  // Never issue a LiveKit token to an actively banned account.
+  const { data: activeBan, error: banError } = await supabase
+    .from("account_bans")
+    .select("reason, expires_at")
+    .eq("user_id", authData.user.id)
+    .is("lifted_at", null)
+    .or("expires_at.is.null,expires_at.gt." + new Date().toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (banError) return json({ error: "تعذر التحقق من حالة الحساب قبل دخول البث." }, 503);
+  if (activeBan) {
+    const until = activeBan.expires_at
+      ? new Date(activeBan.expires_at).toLocaleString("ar-IQ")
+      : "بشكل دائم";
+    return json({
+      error: "حسابك محظور من استخدام البث حالياً.",
+      reason: activeBan.reason,
+      expiresAt: activeBan.expires_at,
+      message: `سبب الحظر: ${activeBan.reason}. ينتهي: ${until}`
+    }, 403);
+  }
+
   let body: { room?: unknown; role?: unknown; action?: unknown };
   try {
     body = await request.json();
@@ -83,7 +106,7 @@ Deno.serve(async (request: Request) => {
   if (!roomRow && wantsHost) {
     const { data: created, error: createError } = await supabase
       .from("live_rooms")
-      .insert({ room_key: room, owner_id: authData.user.id, is_live: true })
+      .insert({ room_key: room, title: room, room_type: "video", owner_id: authData.user.id, is_live: true })
       .select("id, owner_id, is_live")
       .single();
     if (createError || !created) {
