@@ -203,9 +203,11 @@ private fun attachUyaliBeautyProcessor(
     track: VideoTrack?,
     context: Context,
     look: LiveYuvFilterProcessor.Look,
+    skin: Int = 58,
+    white: Int = 20,
 ): UyaliLiveBeautyProcessor? {
     val localTrack = track as? LocalVideoTrack ?: return null
-    val processor = UyaliLiveBeautyProcessor(context, initialLook = look)
+    val processor = UyaliLiveBeautyProcessor(context, initialLook = look, initialSkin = skin, initialWhite = white)
     localTrack.restartTrack(videoProcessor = processor)
     return processor
 }
@@ -580,6 +582,8 @@ private fun LiveRoomsScreen(
     var showCreateAudioRoom by remember { mutableStateOf(false) }
     var showCreateVideoRoom by remember { mutableStateOf(false) }
     var pendingLiveLook by remember { mutableStateOf(LiveYuvFilterProcessor.Look.NATURAL) }
+    var pendingLiveSkin by remember { mutableIntStateOf(58) }
+    var pendingLiveWhite by remember { mutableIntStateOf(20) }
     var selectedAudioBackground by remember { mutableIntStateOf(0) }
     var searchOpen by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
@@ -623,6 +627,8 @@ private fun LiveRoomsScreen(
             roomName = openedVideoRoom!!,
             isHost = openedVideoRoomIsHost,
             initialLook = pendingLiveLook,
+            initialSkin = pendingLiveSkin,
+            initialWhite = pendingLiveWhite,
             onBack = {
                 openedVideoRoom = null
                 openedVideoRoomIsHost = false
@@ -642,8 +648,10 @@ private fun LiveRoomsScreen(
         LiveRoomVideoSetupRoute(
             repository = repository,
             onCancel = { showCreateVideoRoom = false },
-            onCreated = { roomKey, selectedLook ->
+            onCreated = { roomKey, selectedLook, skin, white ->
                 pendingLiveLook = selectedLook
+                pendingLiveSkin = skin
+                pendingLiveWhite = white
                 showCreateVideoRoom = false
                 onRoomExpanded(true)
                 openedVideoRoom = roomKey
@@ -711,10 +719,12 @@ private fun LiveRoomsScreen(
 private fun LiveRoomVideoSetupRoute(
     repository: SupabaseRepository,
     onCancel: () -> Unit,
-    onCreated: (String, LiveYuvFilterProcessor.Look) -> Unit
+    onCreated: (String, LiveYuvFilterProcessor.Look, Int, Int) -> Unit
 ) {
     var title by remember { mutableStateOf("بث الرافدين المباشر") }
     var pendingLook by remember { mutableStateOf(LiveYuvFilterProcessor.Look.NATURAL) }
+    var pendingSkin by remember { mutableIntStateOf(58) }
+    var pendingWhite by remember { mutableIntStateOf(20) }
     var coverUri by remember { mutableStateOf<Uri?>(null) }
     var creating by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -728,8 +738,10 @@ private fun LiveRoomVideoSetupRoute(
         coverUri = coverUri,
         onCoverSelected = { coverUri = it },
         onCancel = { if (!creating) onCancel() },
-        onStart = { selectedLook ->
+        onStart = { selectedLook, skin, white ->
             pendingLook = selectedLook
+            pendingSkin = skin
+            pendingWhite = white
             creating = true
             error = null
             scope.launch {
@@ -737,7 +749,7 @@ private fun LiveRoomVideoSetupRoute(
                     val roomKey = withContext(Dispatchers.IO) {
                         repository.createLiveRoom(title.trim(), "video", coverUri)
                     }
-                    onCreated(roomKey, pendingLook)
+                    onCreated(roomKey, pendingLook, pendingSkin, pendingWhite)
                 } catch (e: Exception) {
                     error = e.message ?: "تعذر إنشاء بث الفيديو"
                 } finally {
@@ -2213,7 +2225,9 @@ private fun VideoLiveRoomScreen(
     isHost: Boolean,
     onBack: () -> Unit,
     onRequireLogin: () -> Unit,
-    initialLook: LiveYuvFilterProcessor.Look = LiveYuvFilterProcessor.Look.NATURAL
+    initialLook: LiveYuvFilterProcessor.Look = LiveYuvFilterProcessor.Look.NATURAL,
+    initialSkin: Int = 58,
+    initialWhite: Int = 20
 ) {
     val context = LocalContext.current
     DisposableEffect(context) {
@@ -2270,6 +2284,8 @@ private fun VideoLiveRoomScreen(
                                     track = localVideoTrack,
                                     context = context.applicationContext,
                                     look = selectedLiveLook,
+                                    skin = initialSkin,
+                                    white = initialWhite,
                                 )
                                 if (beautyProcessor == null) {
                                     connectionError = "تعذر تفعيل معالج تجميل الكاميرا."
@@ -5937,7 +5953,7 @@ private fun LiveBroadcastSetupScreen(
     coverUri: Uri?,
     onCoverSelected: (Uri?) -> Unit,
     onCancel: () -> Unit,
-    onStart: (LiveYuvFilterProcessor.Look) -> Unit
+    onStart: (LiveYuvFilterProcessor.Look, Int, Int) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -5954,6 +5970,8 @@ private fun LiveBroadcastSetupScreen(
         }
     }
     var selectedFilter by remember { mutableIntStateOf(0) }
+    var skinStrength by remember { mutableIntStateOf(58) }
+    var whiteStrength by remember { mutableIntStateOf(20) }
     var showFilterOptions by remember { mutableStateOf(true) }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> onCoverSelected(uri) }
     val filters = listOf("طبيعي", "دافئ", "وردي", "بارد", "سينمائي")
@@ -6054,6 +6072,34 @@ private fun LiveBroadcastSetupScreen(
                 }
             }
         }
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                .clip(RoundedCornerShape(16.dp)).background(Color(0xFF202020)).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("تنعيم البشرة", color = Color.White, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text("$skinStrength / 100", color = Brand, fontWeight = FontWeight.Bold)
+            }
+            Slider(value = skinStrength.toFloat(), onValueChange = { skinStrength = it.toInt() }, valueRange = 0f..100f,
+                enabled = !busy, colors = SliderDefaults.colors(thumbColor = Brand, activeTrackColor = Brand))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("تفتيح البشرة", color = Color.White, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text("$whiteStrength / 100", color = Brand, fontWeight = FontWeight.Bold)
+            }
+            Slider(value = whiteStrength.toFloat(), onValueChange = { whiteStrength = it.toInt() }, valueRange = 0f..100f,
+                enabled = !busy, colors = SliderDefaults.colors(thumbColor = Brand, activeTrackColor = Brand))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { skinStrength = 0; whiteStrength = 0 }, enabled = !busy) {
+                    Text("إيقاف التجميل", color = Color.LightGray)
+                }
+                TextButton(onClick = { skinStrength = 58; whiteStrength = 20 }, enabled = !busy) {
+                    Text("إعادة الافتراضي", color = Brand)
+                }
+            }
+        }
         Text("غلاف البث", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 5.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF242424)), contentAlignment = Alignment.Center) {
@@ -6079,7 +6125,7 @@ private fun LiveBroadcastSetupScreen(
         )
         (error ?: cameraError)?.let { Text(it, color = Color(0xFFFF879A), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) }
         Button(
-            onClick = { onStart(listOf(LiveYuvFilterProcessor.Look.NATURAL, LiveYuvFilterProcessor.Look.WARM, LiveYuvFilterProcessor.Look.PINK, LiveYuvFilterProcessor.Look.COOL, LiveYuvFilterProcessor.Look.CINEMA)[selectedFilter]) },
+            onClick = { onStart(listOf(LiveYuvFilterProcessor.Look.NATURAL, LiveYuvFilterProcessor.Look.WARM, LiveYuvFilterProcessor.Look.PINK, LiveYuvFilterProcessor.Look.COOL, LiveYuvFilterProcessor.Look.CINEMA)[selectedFilter], skinStrength, whiteStrength) },
             enabled = !busy && cameraGranted && title.isNotBlank(),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp).height(54.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Brand),
