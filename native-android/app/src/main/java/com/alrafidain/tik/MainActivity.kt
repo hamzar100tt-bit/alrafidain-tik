@@ -6140,5 +6140,6 @@ private fun LiveBroadcastSetupScreen(
 }
 
 // Build verification trigger: live room connection error UI.
+// Beauty levels are selected before broadcast and applied when the LiveKit camera track starts.
 
 // Rebuild after WebP gift decoding fix.
