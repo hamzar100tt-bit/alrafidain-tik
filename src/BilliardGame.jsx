@@ -85,6 +85,7 @@ function BilliardBoard({ balls, onShoot, disabled }) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
+    let frame = 0;
     const draw = () => {
       ctx.clearRect(0, 0, W, H);
       ctx.fillStyle = "#50351f"; ctx.fillRect(18, 18, W - 36, H - 36);
@@ -121,14 +122,10 @@ function BilliardBoard({ balls, onShoot, disabled }) {
         ctx.beginPath(); ctx.moveTo(cue.x-Math.cos(angle)*28,cue.y-Math.sin(angle)*28); ctx.lineTo(cue.x-Math.cos(angle)*100,cue.y-Math.sin(angle)*100); ctx.stroke();
         ctx.restore();
       }
-      requestAnimationFrame(draw);
+      frame = requestAnimationFrame(draw);
     };
-    let frame = 0;
-    const loop = () => { draw(); };
-    frame = requestAnimationFrame(loop);
-    const stop = () => cancelAnimationFrame(frame);
-    canvas.addEventListener("pointerleave", stop, { once: true });
-    return () => { stop(); canvas.removeEventListener("pointerleave", stop); };
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
   }, [aim, disabled]);
 
   const point = (event) => {
