@@ -579,18 +579,18 @@ private fun LiveRoomsScreen(
 ) {
     var openedVideoRoom by remember { mutableStateOf<String?>(null) }
     var openedVideoRoomIsHost by remember { mutableStateOf(false) }
-    var openedAudioRoom by remember { mutableStateOf<String?>(null) }
-    var showCreateAudioRoom by remember { mutableStateOf(false) }
     var showCreateVideoRoom by remember { mutableStateOf(false) }
     var pendingLiveLook by remember { mutableStateOf(LiveYuvFilterProcessor.Look.NATURAL) }
     var pendingLiveSkin by remember { mutableIntStateOf(58) }
     var pendingLiveWhite by remember { mutableIntStateOf(20) }
-    var selectedAudioBackground by remember { mutableIntStateOf(0) }
     var searchOpen by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var rooms by remember { mutableStateOf<List<LiveRoomInfo>>(emptyList()) }
     var roomsLoading by remember { mutableStateOf(true) }
     var roomsError by remember { mutableStateOf<String?>(null) }
+    var pendingPrivateRoom by remember { mutableStateOf<LiveRoomInfo?>(null) }
+    var privatePurchaseBusy by remember { mutableStateOf(false) }
+    var privatePurchaseError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -602,24 +602,6 @@ private fun LiveRoomsScreen(
         } finally {
             roomsLoading = false
         }
-    }
-
-    if (openedAudioRoom != null) {
-        AudioLiveRoomScreen(
-            repository = repository,
-            roomName = openedAudioRoom!!,
-            backgroundStyle = selectedAudioBackground,
-            onBack = {
-                openedAudioRoom = null
-                onRoomExpanded(false)
-                scope.launch {
-                    runCatching { withContext(Dispatchers.IO) { repository.loadLiveRooms() } }
-                        .onSuccess { rooms = it; roomsError = null }
-                        .onFailure { roomsError = it.message ?: "تعذر تحديث قائمة البثوث" }
-                }
-            }
-        )
-        return
     }
 
     if (openedVideoRoom != null) {
@@ -665,24 +647,46 @@ private fun LiveRoomsScreen(
         return
     }
 
-    if (showCreateAudioRoom) {
-        LiveRoomAudioSetupRoute(
-            repository = repository,
-            initialBackground = selectedAudioBackground,
-            onCancel = { showCreateAudioRoom = false },
-            onCreated = { roomKey, chosenBackground ->
-                selectedAudioBackground = chosenBackground
-                showCreateAudioRoom = false
-                onRoomExpanded(true)
-                openedAudioRoom = roomKey
+    if (pendingPrivateRoom != null) {
+        AlertDialog(
+            onDismissRequest = { if (!privatePurchaseBusy) pendingPrivateRoom = null },
+            title = { Text("دخول الفيديو الخاص") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("الغرفة: ${pendingPrivateRoom?.title.orEmpty()}")
+                    Text("رسوم الدخول: 150 ماسة", color = Color(0xFFD99B20), fontWeight = FontWeight.Black)
+                    Text("سيتم خصم الماسات من محفظتك مرة واحدة لهذه الغرفة.")
+                    privatePurchaseError?.let { Text(it, color = Brand) }
+                    if (privatePurchaseBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Brand)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !privatePurchaseBusy, onClick = {
+                    val room = pendingPrivateRoom ?: return@TextButton
+                    privatePurchaseBusy = true
+                    privatePurchaseError = null
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { repository.purchasePrivateLiveRoomEntry(room.roomKey) }
+                            pendingPrivateRoom = null
+                            onRoomExpanded(true)
+                            openedVideoRoom = room.roomKey
+                            openedVideoRoomIsHost = false
+                        } catch (e: Exception) {
+                            privatePurchaseError = e.message ?: "تعذر إتمام الدفع"
+                        } finally { privatePurchaseBusy = false }
+                    }
+                }) { Text(if (privatePurchaseBusy) "جارٍ الدفع..." else "ادفع 150 ماسة وادخل", color = Brand, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(enabled = !privatePurchaseBusy, onClick = { pendingPrivateRoom = null }) { Text("إلغاء") }
             }
         )
-        return
     }
 
     LiveRoomDirectoryScreen(
         rooms = rooms.filter {
-            (it.roomType == "audio" || it.roomType == "video") &&
+            it.roomType == "private_video" &&
                 it.title.contains(searchText.trim(), ignoreCase = true)
         },
         loading = roomsLoading,
@@ -709,15 +713,9 @@ private fun LiveRoomsScreen(
             onRoomExpanded(true)
             showCreateVideoRoom = true
         },
-        onCreateAudio = { showCreateAudioRoom = true },
         onOpenRoom = { room ->
-            onRoomExpanded(true)
-            if (room.roomType == "video") {
-                openedVideoRoom = room.roomKey
-                openedVideoRoomIsHost = false
-            } else {
-                openedAudioRoom = room.roomKey
-            }
+            pendingPrivateRoom = room
+            privatePurchaseError = null
         }
     )
 }
@@ -754,7 +752,7 @@ private fun LiveRoomVideoSetupRoute(
             scope.launch {
                 try {
                     val roomKey = withContext(Dispatchers.IO) {
-                        repository.createLiveRoom(title.trim(), "video", coverUri)
+                        repository.createLiveRoom(title.trim(), "private_video", coverUri)
                     }
                     onCreated(roomKey, pendingLook, pendingSkin, pendingWhite)
                 } catch (e: Exception) {
@@ -819,7 +817,6 @@ private fun LiveRoomDirectoryScreen(
     onRetry: () -> Unit,
     onBack: () -> Unit,
     onCreateVideo: () -> Unit,
-    onCreateAudio: () -> Unit,
     onOpenRoom: (LiveRoomInfo) -> Unit
 ) {
     Column(
@@ -834,7 +831,7 @@ private fun LiveRoomDirectoryScreen(
                 Icon(Icons.Default.ArrowBack, "رجوع إلى الرئيسية", tint = Color.White)
             }
             Spacer(Modifier.weight(1f))
-            Text("البث المباشر", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+            Text("فيديو خاص", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onSearchToggle) {
                 Icon(Icons.Default.Search, "بحث عن غرفة", tint = Color.White)
@@ -864,11 +861,11 @@ private fun LiveRoomDirectoryScreen(
         ) {
             Icon(Icons.Default.Videocam, null, tint = Brand, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(10.dp))
-            Text("غرف البث المباشر", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("غرف الفيديو الخاص", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Spacer(Modifier.weight(1f))
             Text("${rooms.size} غرفة", color = Color(0xFFC9B5D4), fontSize = 12.sp)
         }
-        Text("غرف مباشرة الآن", color = Color(0xFFFFC04D), modifier = Modifier.padding(18.dp))
+        Text("ادخل البث مقابل 150 ماسة", color = Color(0xFFFFC04D), modifier = Modifier.padding(18.dp))
         when {
             loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Brand)
@@ -909,17 +906,7 @@ private fun LiveRoomDirectoryScreen(
             ) {
                 Icon(Icons.Default.Videocam, null)
                 Spacer(Modifier.width(6.dp))
-                Text("بث فيديو", maxLines = 1, fontWeight = FontWeight.Bold)
-            }
-            Button(
-                onClick = onCreateAudio,
-                modifier = Modifier.weight(1f).height(54.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9226C5)),
-                shape = RoundedCornerShape(28.dp)
-            ) {
-                Icon(Icons.Default.Headphones, null)
-                Spacer(Modifier.width(6.dp))
-                Text("بث صوتي", maxLines = 1, fontWeight = FontWeight.Bold)
+                Text("بدء فيديو خاص", maxLines = 1, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -947,7 +934,7 @@ private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, onClick: () ->
                 )
             } else {
                 Icon(
-                    if (room.roomType == "video") Icons.Default.Videocam else Icons.Default.Groups,
+                    Icons.Default.Videocam,
                     null,
                     tint = Color.White,
                     modifier = Modifier.size(54.dp)
@@ -962,6 +949,7 @@ private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, onClick: () ->
             )
         }
         Text(room.title, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
+        Text("💎 150 ماسة للدخول", color = Color(0xFFFFD36B), fontSize = 12.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
         Text(
             "المضيف: ${room.ownerName}",
             color = Color.LightGray,
