@@ -650,7 +650,7 @@ private fun LiveRoomsScreen(
     if (pendingPrivateRoom != null) {
         AlertDialog(
             onDismissRequest = { if (!privatePurchaseBusy) pendingPrivateRoom = null },
-            title = { Text("دخول الفيديو الخاص") },
+            title = { Text("دخول البث الخاص") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("الغرفة: ${pendingPrivateRoom?.title.orEmpty()}")
@@ -756,7 +756,7 @@ private fun LiveRoomVideoSetupRoute(
                     }
                     onCreated(roomKey, pendingLook, pendingSkin, pendingWhite)
                 } catch (e: Exception) {
-                    error = e.message ?: "تعذر إنشاء بث الفيديو"
+                    error = e.message ?: "تعذر إنشاء البث الخاص"
                 } finally {
                     creating = false
                 }
@@ -831,7 +831,7 @@ private fun LiveRoomDirectoryScreen(
                 Icon(Icons.Default.ArrowBack, "رجوع إلى الرئيسية", tint = Color.White)
             }
             Spacer(Modifier.weight(1f))
-            Text("فيديو خاص", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+            Text("بث خاص", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onSearchToggle) {
                 Icon(Icons.Default.Search, "بحث عن غرفة", tint = Color.White)
@@ -906,7 +906,7 @@ private fun LiveRoomDirectoryScreen(
             ) {
                 Icon(Icons.Default.Videocam, null)
                 Spacer(Modifier.width(6.dp))
-                Text("بدء فيديو خاص", maxLines = 1, fontWeight = FontWeight.Bold)
+                Text("بدء بث خاص", maxLines = 1, fontWeight = FontWeight.Bold)
             }
         }
     }
