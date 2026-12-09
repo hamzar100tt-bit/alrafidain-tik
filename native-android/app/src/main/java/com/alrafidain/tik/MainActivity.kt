@@ -6019,6 +6019,10 @@ private fun LiveBroadcastSetupScreen(
         if (!cameraGranted) permission.launch(android.Manifest.permission.CAMERA)
     }
 
+    BackHandler(enabled = true) {
+        if (!busy) onCancel()
+    }
+
     Column(
         Modifier
             .fillMaxSize()
