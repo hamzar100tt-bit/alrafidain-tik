@@ -135,7 +135,7 @@ internal fun AppUpdatePrompt() {
                                     val id = manager.enqueue(request)
                                     var finishedUri: Uri? = null
                                     var failure: String? = null
-                                    repeat(900) {
+                                    for (attempt in 0 until 900) {
                                         delay(1000)
                                         val query = DownloadManager.Query().setFilterById(id)
                                         val cursor = manager.query(query)
@@ -147,7 +147,7 @@ internal fun AppUpdatePrompt() {
                                                 }
                                             }
                                         }
-                                        if (finishedUri != null || failure != null) return@repeat
+                                        if (finishedUri != null || failure != null) break
                                     }
                                     if (finishedUri == null) throw IllegalStateException(failure ?: "انتهت مهلة تنزيل التحديث")
                                     downloadedUri = finishedUri
