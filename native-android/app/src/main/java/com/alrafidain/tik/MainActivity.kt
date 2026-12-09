@@ -5136,30 +5136,30 @@ private fun SupportLevelCard(
         else -> Brush.horizontalGradient(listOf(Color(0xFF7A4A08), Color(0xFFFFD66B)))
     }
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(14.dp)).background(tierBrush)
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(13.dp)).background(tierBrush)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(horizontal = 11.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("الداعم الصاعد", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                Text("💎 ${formatSupportDiamonds(supportPoints)} دعم", color = Color.White.copy(alpha = .92f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Text("الداعم الصاعد", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                Text("💎 ${formatSupportDiamonds(supportPoints)} دعم", color = Color.White.copy(alpha = .94f), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
-            Box(Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = .18f))
-                .border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(9.dp))
-                .padding(horizontal = 10.dp, vertical = 4.dp)) {
-                Text("LV. $level", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
+            Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = .18f))
+                .border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp, vertical = 2.dp)) {
+                Text("LV. $level", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
             }
         }
-        Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color.Black.copy(alpha = .22f))) {
+        Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.Black.copy(alpha = .22f))) {
             Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color.White))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(if (level >= 40) "أعلى مستوى" else "باقي ${formatSupportDiamonds(remaining)} للفل ${level + 1}",
-                color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            Text("كل المستويات ›", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("كل المستويات ›", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }
@@ -5175,28 +5175,31 @@ private fun CreatorLevelCard(receivedSupportPoints: Long, creatorLevel: Int) {
     }
     val remaining = (nextStart - receivedSupportPoints).coerceAtLeast(0L)
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(14.dp))
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(13.dp))
             .background(Brush.horizontalGradient(listOf(Color(0xFF17384B), Color(0xFF28788A))))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(horizontal = 11.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("المضيف الصاعد", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                Text("💎 ${formatSupportDiamonds(receivedSupportPoints)} صافي المستلم", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Text("المضيف الصاعد", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                Text("💎 ${formatSupportDiamonds(receivedSupportPoints)} صافي المستلم", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
-            Box(Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = .17f))
-                .border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(9.dp))
-                .padding(horizontal = 10.dp, vertical = 4.dp)) {
-                Text("LV. $level", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
+            Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = .17f))
+                .border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp, vertical = 2.dp)) {
+                Text("LV. $level", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
             }
         }
-        Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color.Black.copy(alpha = .22f))) {
+        Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.Black.copy(alpha = .22f))) {
             Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color.White))
         }
-        Text(if (level >= 40) "أعلى مستوى كمضيف" else "باقي ${formatSupportDiamonds(remaining)} ماسة مستلمة للفل ${level + 1}",
-            color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(if (level >= 40) "أعلى مستوى كمضيف" else "باقي ${formatSupportDiamonds(remaining)} للفل ${level + 1}",
+                color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("مستوى المضيف", color = Color.White.copy(alpha = .9f), fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
     }
 }
 
