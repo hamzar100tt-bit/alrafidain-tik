@@ -658,12 +658,6 @@ class SupabaseRepository(private val context: Context) {
     }
 
 
-    private fun authedRequest(url: String): Request.Builder {
-        val token = accessToken ?: throw IOException("سجّل الدخول أولاً")
-        return Request.Builder().url(url).addHeader("apikey", key)
-            .addHeader("Authorization", "Bearer $token")
-    }
-
     private fun billiardRpc(name: String, payload: JSONObject = JSONObject()): String {
         val request = authedRequest("$base/rest/v1/rpc/$name")
             .addHeader("Content-Type", "application/json")
