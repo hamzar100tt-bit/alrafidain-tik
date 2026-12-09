@@ -7,12 +7,6 @@ on:
     paths:
       - "native-android/**"
       - ".github/workflows/android-native.yml"
-  push:
-    branches: ["**"]
-    paths:
-      - "native-android/**"
-      - ".github/workflows/android-native.yml"
-
 permissions:
   contents: write
 
