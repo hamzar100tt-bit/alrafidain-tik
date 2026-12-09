@@ -2295,29 +2295,20 @@ private fun VideoLiveRoomScreen(
                             CameraCrashDiagnostics.begin(context, "startup_camera_enable")
                             cameraEnabled = liveRoom.localParticipant.setCameraEnabled(true)
                             var publishedTrack: VideoTrack? = null
-                            for (attempt in 0 until 12) {
-                                publishedTrack = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                            // Give CameraX/LiveKit time to publish the local camera track.
+                            // Keep the native track intact here; restarting it through an
+                            // optional beauty processor can leave some devices with a black preview.
+                            for (attempt in 0 until 30) {
+                                publishedTrack = liveRoom.localParticipant
+                                    .getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
                                 if (publishedTrack != null) break
-                                delay(150)
+                                delay(200)
                             }
                             localVideoTrack = publishedTrack
-                            if (localVideoTrack == null) {
-                                connectionError = "ما وصل مسار الكاميرا بعد. اضغط زر الكاميرا لإعادة المحاولة."
-                            } else {
-                                val beautyProcessor = attachUyaliBeautyProcessor(
-                                    track = localVideoTrack,
-                                    context = context.applicationContext,
-                                    look = selectedLiveLook,
-                                    skin = initialSkin,
-                                    white = initialWhite,
-                                )
-                                if (beautyProcessor == null) {
-                                    connectionError = "تعذر تفعيل معالج تجميل الكاميرا."
-                                } else {
-                                    liveFilterProcessor = beautyProcessor.colorProcessor
-                                    connectionError = null
-                                }
-                            }
+                            connectionError = if (publishedTrack == null) {
+                                "الكاميرا لم تنشر الصورة بعد. أوقف الكاميرا وشغّلها مرة ثانية."
+                            } else null
+                            liveFilterProcessor = null
                             CameraCrashDiagnostics.complete(context, "startup_camera_enable")
                         }
                         if (audioGranted) {
@@ -2334,29 +2325,17 @@ private fun VideoLiveRoomScreen(
                             cameraEnabled = liveRoom.localParticipant.setCameraEnabled(next)
                             if (next && cameraEnabled) {
                                 var publishedTrack: VideoTrack? = null
-                                for (attempt in 0 until 12) {
-                                    publishedTrack = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                                for (attempt in 0 until 30) {
+                                    publishedTrack = liveRoom.localParticipant
+                                        .getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
                                     if (publishedTrack != null) break
-                                    delay(150)
+                                    delay(200)
                                 }
                                 localVideoTrack = publishedTrack
-                            if (localVideoTrack == null) {
-                                connectionError = "ما وصل مسار الكاميرا بعد. اضغط زر الكاميرا لإعادة المحاولة."
-                            } else {
-                                val beautyProcessor = attachUyaliBeautyProcessor(
-                                    track = localVideoTrack,
-                                    context = context.applicationContext,
-                                    look = selectedLiveLook,
-                                    skin = initialSkin,
-                                    white = initialWhite,
-                                )
-                                if (beautyProcessor == null) {
-                                    connectionError = "تعذر تفعيل معالج تجميل الكاميرا."
-                                } else {
-                                    liveFilterProcessor = beautyProcessor.colorProcessor
-                                    connectionError = null
-                                }
-                            }
+                                connectionError = if (publishedTrack == null) {
+                                    "الكاميرا لم تنشر الصورة بعد. أوقف الكاميرا وشغّلها مرة ثانية."
+                                } else null
+                                liveFilterProcessor = null
                                 CameraCrashDiagnostics.complete(context, "manual_camera_enable")
                             } else {
                                 localVideoTrack = null
