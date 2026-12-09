@@ -1,5 +1,8 @@
 name: Deploy Alrafidain Tik website
 on:
+  push:
+    branches: [main]
+    paths: [download/**, .github/workflows/deploy-site.yml]
   workflow_dispatch:
 permissions:
   contents: read
