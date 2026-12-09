@@ -647,7 +647,10 @@ private fun LiveRoomsScreen(
     if (showCreateVideoRoom) {
         LiveRoomVideoSetupRoute(
             repository = repository,
-            onCancel = { showCreateVideoRoom = false },
+            onCancel = {
+                showCreateVideoRoom = false
+                onRoomExpanded(false)
+            },
             onCreated = { roomKey, selectedLook, skin, white ->
                 pendingLiveLook = selectedLook
                 pendingLiveSkin = skin
@@ -701,7 +704,10 @@ private fun LiveRoomsScreen(
             }
         },
         onBack = onBack,
-        onCreateVideo = { showCreateVideoRoom = true },
+        onCreateVideo = {
+            onRoomExpanded(true)
+            showCreateVideoRoom = true
+        },
         onCreateAudio = { showCreateAudioRoom = true },
         onOpenRoom = { room ->
             onRoomExpanded(true)
@@ -5959,26 +5965,35 @@ private fun LiveBroadcastSetupScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var cameraGranted by remember { mutableStateOf(
-        ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
-    ) }
+    var cameraGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.CAMERA
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        )
+    }
     var cameraError by remember { mutableStateOf<String?>(null) }
     var activeCameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+
+    // CameraX is used only for this setup preview. Release it before LiveKit
+    // opens its own camera session when the broadcaster presses Start.
     DisposableEffect(Unit) {
         onDispose {
-            // Release CameraX before LiveKit opens its own camera capture session.
             runCatching { activeCameraProvider?.unbindAll() }
             activeCameraProvider = null
         }
     }
+
     var selectedFilter by remember { mutableIntStateOf(0) }
     var skinStrength by remember { mutableIntStateOf(58) }
     var whiteStrength by remember { mutableIntStateOf(20) }
     var showFilterOptions by remember { mutableStateOf(true) }
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> onCoverSelected(uri) }
+    val coverPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> onCoverSelected(uri) }
+
     val filters = listOf("طبيعي", "دافئ", "وردي", "بارد", "سينمائي")
-    // Visible live-preview color grades. The matching Look is also passed to
-    // LiveYuvFilterProcessor when broadcasting, so viewers receive the selected look.
     val filterTints = listOf(
         Color.Transparent,
         Color(0x44FFB36B),
@@ -5993,148 +6008,374 @@ private fun LiveBroadcastSetupScreen(
         Color(0xFF3A9BFF),
         Color(0xFF30364A)
     )
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val permission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
         cameraGranted = granted
-        if (!granted) cameraError = "لازم تسمح للكاميرا حتى تشوف المعاينة قبل البث"
+        cameraError = if (granted) null else "اسمح للتطبيق باستخدام الكاميرا حتى تظهر معاينتك"
     }
+
     LaunchedEffect(Unit) {
         if (!cameraGranted) permission.launch(android.Manifest.permission.CAMERA)
     }
-    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().padding(bottom = 82.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onCancel, enabled = !busy) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White) }
-            Text("استعداد للبث", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.weight(1f))
-            Text("LIVE", color = Color.White, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Brand).padding(horizontal = 10.dp, vertical = 5.dp), fontWeight = FontWeight.Bold)
-        }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF171717))) {
-            if (cameraGranted) {
-                AndroidView(
-                    factory = { ctx ->
-                        PreviewView(ctx).apply {
-                            scaleType = PreviewView.ScaleType.FILL_CENTER
-                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                            val providerFuture = ProcessCameraProvider.getInstance(ctx)
-                            providerFuture.addListener({
-                                try {
-                                    val provider = providerFuture.get()
-                                    activeCameraProvider = provider
-                                    val preview = Preview.Builder().build().also { it.setSurfaceProvider(surfaceProvider) }
-                                    provider.unbindAll()
-                                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview)
-} catch (e: Exception) {
-                                    cameraError = e.message ?: "تعذر تشغيل معاينة الكاميرا"
-                                }
-                            }, ContextCompat.getMainExecutor(ctx))
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(Modifier.fillMaxSize().background(filterTints[selectedFilter]))
-            } else {
-                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.CameraAlt, null, tint = Color.White, modifier = Modifier.size(56.dp))
-                    Text("بانتظار إذن الكاميرا", color = Color.White)
-                    TextButton(onClick = { permission.launch(android.Manifest.permission.CAMERA) }) { Text("السماح بالكاميرا", color = Color.White) }
-                }
-            }
-            Text("معاينة قبل بدء البث", color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
-                .clip(RoundedCornerShape(9.dp)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 12.sp)
-        }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xFF09090B))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text("الفلاتر", color = Color.White, fontWeight = FontWeight.Bold)
-                Text("المحدد: ${filters[selectedFilter]} · كلها مجانية", color = Color.LightGray, fontSize = 10.sp)
+            IconButton(onClick = onCancel, enabled = !busy) {
+                Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White)
             }
-            TextButton(onClick = { showFilterOptions = !showFilterOptions }, enabled = !busy) {
-                Text(if (showFilterOptions) "إخفاء الفلاتر  ▲" else "اختيار فلتر  ▼", color = Brand, fontWeight = FontWeight.Bold)
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("استعداد للبث", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Text("جهّز الكاميرا قبل الظهور للمتابعين", color = Color(0xFF9B9BA3), fontSize = 11.sp)
             }
+            Text(
+                "LIVE",
+                color = Color.White,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Brand)
+                    .padding(horizontal = 13.dp, vertical = 7.dp),
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 12.sp
+            )
         }
-        if (showFilterOptions) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                filters.forEachIndexed { index, filter ->
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .background(if (selectedFilter == index) Brand else Color(0xFF242424))
-                        .border(if (selectedFilter == index) 2.dp else 1.dp, if (selectedFilter == index) Color.White else Color.DarkGray, RoundedCornerShape(12.dp))
-                        .clickable { selectedFilter = index }.padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            Modifier.size(28.dp)
-                                .clip(CircleShape)
-                                .background(filterSwatches[index])
-                                .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 5.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(15.dp)
+        ) {
+            item {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(285.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color(0xFF202027))
+                ) {
+                    if (cameraGranted) {
+                        AndroidView(
+                            factory = { ctx ->
+                                PreviewView(ctx).apply {
+                                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                                    val providerFuture = ProcessCameraProvider.getInstance(ctx)
+                                    providerFuture.addListener({
+                                        try {
+                                            val provider = providerFuture.get()
+                                            activeCameraProvider = provider
+                                            val preview = Preview.Builder().build().also {
+                                                it.setSurfaceProvider(surfaceProvider)
+                                            }
+                                            provider.unbindAll()
+                                            provider.bindToLifecycle(
+                                                lifecycleOwner,
+                                                CameraSelector.DEFAULT_FRONT_CAMERA,
+                                                preview
+                                            )
+                                            cameraError = null
+                                        } catch (e: Exception) {
+                                            cameraError = e.message ?: "تعذر تشغيل معاينة الكاميرا"
+                                        }
+                                    }, ContextCompat.getMainExecutor(ctx))
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize()
                         )
-                        Text(filter, color = Color.White, fontSize = 10.sp, maxLines = 1)
-                        if (selectedFilter == index) Text("✓", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                        Box(Modifier.fillMaxSize().background(filterTints[selectedFilter]))
+                    } else {
+                        Column(
+                            Modifier.align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.CameraAlt, null, tint = Color.White, modifier = Modifier.size(48.dp))
+                            Text("معاينة الكاميرا", color = Color.White, fontWeight = FontWeight.Bold)
+                            TextButton(onClick = { permission.launch(android.Manifest.permission.CAMERA) }) {
+                                Text("السماح باستخدام الكاميرا", color = Brand)
+                            }
+                        }
+                    }
+
+                    Row(
+                        Modifier.align(Alignment.TopStart).padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF35D07F)))
+                        Text(
+                            if (cameraGranted && cameraError == null) "معاينة مباشرة" else "الكاميرا غير جاهزة",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color.Black.copy(alpha = .55f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                    Text(
+                        "الكاميرا الأمامية",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(12.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Color.Black.copy(alpha = .55f))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                    cameraError?.let {
+                        Text(
+                            it,
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(10.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(Color(0xCC8D243B))
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
                     }
                 }
             }
-        }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
-                .clip(RoundedCornerShape(16.dp)).background(Color(0xFF202020)).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("تنعيم البشرة", color = Color.White, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
-                Text("$skinStrength / 100", color = Brand, fontWeight = FontWeight.Bold)
-            }
-            Slider(value = skinStrength.toFloat(), onValueChange = { skinStrength = it.toInt() }, valueRange = 0f..100f,
-                enabled = !busy, colors = SliderDefaults.colors(thumbColor = Brand, activeTrackColor = Brand))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("تفتيح البشرة", color = Color.White, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
-                Text("$whiteStrength / 100", color = Brand, fontWeight = FontWeight.Bold)
-            }
-            Slider(value = whiteStrength.toFloat(), onValueChange = { whiteStrength = it.toInt() }, valueRange = 0f..100f,
-                enabled = !busy, colors = SliderDefaults.colors(thumbColor = Brand, activeTrackColor = Brand))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { skinStrength = 0; whiteStrength = 0 }, enabled = !busy) {
-                    Text("إيقاف التجميل", color = Color.LightGray)
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("الفلاتر", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            Text(
+                                "المحدد: \${filters[selectedFilter]} · كلها مجانية",
+                                color = Color(0xFFAAAAAF),
+                                fontSize = 11.sp
+                            )
+                        }
+                        TextButton(onClick = { showFilterOptions = !showFilterOptions }, enabled = !busy) {
+                            Text(
+                                if (showFilterOptions) "إخفاء" else "عرض الكل",
+                                color = Brand,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    if (showFilterOptions) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            filters.forEachIndexed { index, filter ->
+                                Column(
+                                    Modifier
+                                        .width(82.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(if (selectedFilter == index) Brand else Color(0xFF24242B))
+                                        .border(
+                                            if (selectedFilter == index) 2.dp else 1.dp,
+                                            if (selectedFilter == index) Color.White else Color(0xFF393940),
+                                            RoundedCornerShape(16.dp)
+                                        )
+                                        .clickable(enabled = !busy) { selectedFilter = index }
+                                        .padding(vertical = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(filterSwatches[index])
+                                            .border(1.dp, Color.White.copy(alpha = .5f), CircleShape)
+                                    )
+                                    Text(filter, color = Color.White, fontSize = 11.sp, maxLines = 1)
+                                    if (selectedFilter == index) {
+                                        Text("✓", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                TextButton(onClick = { skinStrength = 58; whiteStrength = 20 }, enabled = !busy) {
-                    Text("إعادة الافتراضي", color = Brand)
+            }
+
+            item {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xFF202027))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("تجميل البشرة", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text("مجاني", color = Color(0xFF55D69E), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("تنعيم البشرة", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        Text("$skinStrength / 100", color = Brand, fontWeight = FontWeight.Bold)
+                    }
+                    Slider(
+                        value = skinStrength.toFloat(),
+                        onValueChange = { skinStrength = it.toInt() },
+                        valueRange = 0f..100f,
+                        enabled = !busy,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = Brand,
+                            inactiveTrackColor = Color(0xFF4A4147)
+                        )
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("تفتيح البشرة", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        Text("$whiteStrength / 100", color = Brand, fontWeight = FontWeight.Bold)
+                    }
+                    Slider(
+                        value = whiteStrength.toFloat(),
+                        onValueChange = { whiteStrength = it.toInt() },
+                        valueRange = 0f..100f,
+                        enabled = !busy,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = Brand,
+                            inactiveTrackColor = Color(0xFF4A4147)
+                        )
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { skinStrength = 0; whiteStrength = 0 }, enabled = !busy) {
+                            Text("إيقاف التجميل", color = Color(0xFFCFCDD2))
+                        }
+                        TextButton(onClick = { skinStrength = 58; whiteStrength = 20 }, enabled = !busy) {
+                            Text("إعادة الافتراضي", color = Brand)
+                        }
+                    }
+                }
+            }
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("غلاف البث", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(17.dp))
+                            .background(Color(0xFF202027))
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .size(76.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(Color(0xFF34343B)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (coverUri != null) {
+                                AsyncImage(
+                                    model = coverUri,
+                                    contentDescription = "معاينة غلاف البث",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(Icons.Default.Image, null, tint = Color.White, modifier = Modifier.size(30.dp))
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (coverUri == null) "أضف صورة تظهر قبل دخول البث" else "تم اختيار غلاف البث",
+                                color = Color.White,
+                                fontSize = 12.sp
+                            )
+                            TextButton(onClick = { coverPicker.launch("image/*") }, enabled = !busy) {
+                                Text(if (coverUri == null) "اختيار صورة" else "تغيير الصورة", color = Brand)
+                            }
+                            if (coverUri != null) {
+                                TextButton(onClick = { onCoverSelected(null) }, enabled = !busy) {
+                                    Text("إزالة الغلاف", color = Color.LightGray)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("اسم البث", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = onTitleChange,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("اكتب عنوان البث") },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = Brand,
+                            unfocusedBorderColor = Color(0xFF4A4A52),
+                            cursorColor = Color.White,
+                            focusedLabelColor = Brand
+                        )
+                    )
+                }
+            }
+
+            (error ?: cameraError)?.let { message ->
+                item {
+                    Text(message, color = Color(0xFFFF879A), fontSize = 12.sp)
                 }
             }
         }
-        Text("غلاف البث", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 5.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF242424)), contentAlignment = Alignment.Center) {
-                if (coverUri != null) AsyncImage(model = coverUri, contentDescription = "معاينة غلاف البث", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else Icon(Icons.Default.Image, null, tint = Color.White, modifier = Modifier.size(30.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(if (coverUri == null) "اختَر صورة تظهر للناس قبل دخول البث" else "تم اختيار صورة الغلاف", color = Color.White, fontSize = 12.sp)
-                TextButton(onClick = { coverPicker.launch("image/*") }, enabled = !busy) { Text(if (coverUri == null) "إضافة صورة من الجهاز" else "تغيير الصورة", color = Brand) }
-                if (coverUri != null) TextButton(onClick = { onCoverSelected(null) }, enabled = !busy) { Text("إزالة الصورة", color = Color.LightGray) }
-            }
-        }
-        Text("اسم البث", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 5.dp))
-        OutlinedTextField(
-            value = title, onValueChange = onTitleChange, singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-            placeholder = { Text("اكتب عنوان البث") },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                focusedBorderColor = Brand, unfocusedBorderColor = Color.DarkGray, cursorColor = Color.White
-            )
-        )
-        (error ?: cameraError)?.let { Text(it, color = Color(0xFFFF879A), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) }
+
         Button(
-            onClick = { onStart(listOf(LiveYuvFilterProcessor.Look.NATURAL, LiveYuvFilterProcessor.Look.WARM, LiveYuvFilterProcessor.Look.PINK, LiveYuvFilterProcessor.Look.COOL, LiveYuvFilterProcessor.Look.CINEMA)[selectedFilter], skinStrength, whiteStrength) },
+            onClick = {
+                val selectedLook = listOf(
+                    LiveYuvFilterProcessor.Look.NATURAL,
+                    LiveYuvFilterProcessor.Look.WARM,
+                    LiveYuvFilterProcessor.Look.PINK,
+                    LiveYuvFilterProcessor.Look.COOL,
+                    LiveYuvFilterProcessor.Look.CINEMA
+                )[selectedFilter]
+                onStart(selectedLook, skinStrength, whiteStrength)
+            },
             enabled = !busy && cameraGranted && title.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp).height(54.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Brand),
-            shape = RoundedCornerShape(28.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 11.dp)
+                .height(56.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Brand,
+                disabledContainerColor = Color(0xFF55303A)
+            ),
+            shape = RoundedCornerShape(18.dp)
         ) {
-            if (busy) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(21.dp), strokeWidth = 2.dp)
-            else Text("ابدأ البث الآن", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            if (busy) {
+                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(9.dp))
+                Text("جارٍ تجهيز البث...", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            } else {
+                Icon(Icons.Default.Videocam, null, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(9.dp))
+                Text("ابدأ البث الآن", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
