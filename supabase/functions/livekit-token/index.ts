@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { AccessToken } from "npm:livekit-server-sdk@2";
+import { AccessToken, RoomServiceClient } from "npm:livekit-server-sdk@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -59,11 +59,25 @@ Deno.serve(async (request: Request) => {
   if (action === "end") {
     if (!roomRow) return json({ error: "الغرفة غير موجودة." }, 404);
     if (roomRow.owner_id !== authData.user.id) return json({ error: "فقط صاحب البث يقدر ينهيه." }, 403);
-    const { error: endError } = await supabase.from("live_rooms")
+
+    // Mark it ended first so it immediately disappears from the public live directory.
+    const { data: endedRow, error: endError } = await supabase.from("live_rooms")
       .update({ is_live: false, ended_at: new Date().toISOString() })
-      .eq("id", roomRow.id);
+      .eq("id", roomRow.id)
+      .select("id")
+      .maybeSingle();
     if (endError) return json({ error: "تعذر إنهاء البث على الخادم." }, 500);
-    return json({ ended: true, room });
+    if (!endedRow) return json({ error: "لم يتم تحديث حالة البث؛ تحقق من صلاحيات إنهاء الغرفة." }, 409);
+
+    // DeleteRoom forcibly disconnects all viewers and publishers, not just the host device.
+    try {
+      const roomService = new RoomServiceClient(livekitUrl.trim(), livekitApiKey, livekitApiSecret);
+      const activeRooms = await roomService.listRooms([room]);
+      if (activeRooms.length > 0) await roomService.deleteRoom(room);
+    } catch {
+      return json({ error: "تم إخفاء البث، لكن تعذر فصل جميع المشاهدين. حاول إنهاءه مرة ثانية." }, 502);
+    }
+    return json({ ended: true, disconnected: true, room });
   }
 
   if (!roomRow && wantsHost) {
