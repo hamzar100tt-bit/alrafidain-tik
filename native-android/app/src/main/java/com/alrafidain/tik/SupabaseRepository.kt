@@ -47,6 +47,21 @@ class SupabaseRepository(private val context: Context) {
             return LiveKitCredentials(url, token, json.optString("room", room), json.optString("role", role))
         }
     }
+    fun cleanupEmptyLiveRooms(): JSONObject {
+        val payload = JSONObject()
+        val request = authedRequest("$base/functions/v1/cleanup-empty-live-rooms")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
+            if (!response.isSuccessful) {
+                throw IOException(json.optString("error").ifBlank { "تعذر تنظيف غرف البث (${response.code})" })
+            }
+            return json
+        }
+    }
+
     fun loadLiveRooms(): List<LiveRoomInfo> {
         val rows = publicRows("live_rooms?is_live=eq.true&select=id,title,room_key,room_type,owner_id,created_at&order=created_at.desc&limit=50")
         val roomRows = (0 until rows.length()).map { rows.getJSONObject(it) }
