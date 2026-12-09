@@ -74,7 +74,7 @@ Deno.serve(async (request: Request) => {
 
   let { data: roomRow, error: roomError } = await supabase
     .from("live_rooms")
-    .select("id, owner_id, is_live")
+    .select("id, owner_id, is_live, room_type")
     .eq("room_key", room)
     .maybeSingle();
   if (roomError) return json({ error: "تعذر التحقق من الغرفة." }, 500);
@@ -83,24 +83,51 @@ Deno.serve(async (request: Request) => {
     if (!roomRow) return json({ error: "الغرفة غير موجودة." }, 404);
     if (roomRow.owner_id !== authData.user.id) return json({ error: "فقط صاحب البث يقدر ينهيه." }, 403);
 
-    // Mark it ended first so it immediately disappears from the public live directory.
-    const { data: endedRow, error: endError } = await supabase.from("live_rooms")
-      .update({ is_live: false, ended_at: new Date().toISOString() })
-      .eq("id", roomRow.id)
-      .select("id")
-      .maybeSingle();
-    if (endError) return json({ error: "تعذر إنهاء البث على الخادم." }, 500);
-    if (!endedRow) return json({ error: "لم يتم تحديث حالة البث؛ تحقق من صلاحيات إنهاء الغرفة." }, 409);
+    // Collect every active video room owned by this host. Old app sessions can leave
+    // orphaned live rows behind; ending a broadcast closes all of this host's video rooms.
+    const { data: ownerLiveRooms, error: ownerLiveError } = await supabase
+      .from("live_rooms")
+      .select("room_key")
+      .eq("owner_id", authData.user.id)
+      .eq("is_live", true)
+      .in("room_type", ["video", "private_video"]);
+    if (ownerLiveError) return json({ error: "تعذر تحميل غرف البث المفتوحة لهذا الحساب." }, 500);
 
-    // DeleteRoom forcibly disconnects all viewers and publishers, not just the host device.
-    try {
-      const roomService = new RoomServiceClient(livekitUrl.trim(), livekitApiKey, livekitApiSecret);
-      const activeRooms = await roomService.listRooms([room]);
-      if (activeRooms.length > 0) await roomService.deleteRoom(room);
-    } catch {
-      return json({ error: "تم إخفاء البث، لكن تعذر فصل جميع المشاهدين. حاول إنهاءه مرة ثانية." }, 502);
+    // Re-check ownership in a database function and close all active public/private
+    // video rows for this host under a row lock.
+    const { data: endResult, error: endError } = await supabase.rpc("end_live_room", {
+      p_room_key: room
+    });
+    if (endError || !endResult?.ended) {
+      console.error("end_live_room RPC failed:", endError);
+      return json({ error: endError?.message || "تعذر تحديث حالة البث على الخادم." }, 500);
     }
-    return json({ ended: true, disconnected: true, room });
+
+    // Delete every corresponding LiveKit room to disconnect this host's stale publishers
+    // and every viewer attached to them. A cleanup failure never re-opens the DB room.
+    const roomKeys = [...new Set([
+      room,
+      ...((ownerLiveRooms || []).map((item: { room_key: string }) => item.room_key).filter(Boolean))
+    ])];
+    const cleanupFailures: string[] = [];
+    const roomService = new RoomServiceClient(livekitUrl.trim(), livekitApiKey, livekitApiSecret);
+    for (const roomKey of roomKeys) {
+      try {
+        const activeRooms = await roomService.listRooms([roomKey]);
+        if (activeRooms.length > 0) await roomService.deleteRoom(roomKey);
+      } catch (error) {
+        console.error("LiveKit room cleanup failed:", roomKey, error);
+        cleanupFailures.push(roomKey);
+      }
+    }
+    return json({
+      ended: true,
+      disconnected: cleanupFailures.length === 0,
+      room,
+      closedRooms: endResult.closed_count ?? roomKeys.length,
+      cleanupFailures,
+      ...(cleanupFailures.length > 0 ? { warning: "انتهى البث، لكن قد يتأخر فصل بعض المشاهدين." } : {})
+    });
   }
 
   if (!roomRow && wantsHost) {
@@ -125,6 +152,17 @@ Deno.serve(async (request: Request) => {
   }
 
   if (!roomRow || !roomRow.is_live) return json({ error: "الغرفة غير موجودة أو انتهى البث." }, 404);
+
+  // Require a paid entry before issuing a LiveKit token for private video rooms.
+  if (roomRow.room_type === "private_video" && roomRow.owner_id !== authData.user.id) {
+    const { data: purchase, error: purchaseError } = await supabase.rpc(
+      "purchase_private_live_room_entry",
+      { p_room_key: room }
+    );
+    if (purchaseError || !purchase?.allowed) {
+      return json({ error: purchaseError?.message || "لازم تدفع 150 ماسة حتى تدخل الفيديو الخاص." }, 402);
+    }
+  }
 
   let role = "viewer";
   if (roomRow.owner_id === authData.user.id) {
