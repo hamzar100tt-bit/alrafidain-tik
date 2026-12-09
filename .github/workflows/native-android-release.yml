@@ -1,6 +1,9 @@
 name: Build Signed Native Android APK
 
 on:
+  push:
+    paths:
+      - '.github/workflows/native-android-release.yml'
   workflow_dispatch:
     inputs:
       version_code:
@@ -33,7 +36,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          VERSION_CODE: ${{ inputs.version_code }}
+          VERSION_CODE: ${{ inputs.version_code || '605' }}
         run: |
           set -euo pipefail
           test -n "$ANDROID_KEYSTORE_BASE64"
@@ -61,7 +64,7 @@ jobs:
       - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: alrafidain-tik-native-release-${{ inputs.version_code }}
+          name: alrafidain-tik-native-release-${{ inputs.version_code || '605' }}
           path: native-android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
@@ -69,8 +72,8 @@ jobs:
       - name: Publish official Android release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-release-${{ inputs.version_code }}
-          name: Alrafidain Tik Android release ${{ inputs.version_code }}
+          tag_name: android-release-${{ inputs.version_code || '605' }}
+          name: Alrafidain Tik Android release ${{ inputs.version_code || '605' }}
           prerelease: false
           make_latest: true
           files: native-android/app/build/outputs/apk/release/app-release.apk
