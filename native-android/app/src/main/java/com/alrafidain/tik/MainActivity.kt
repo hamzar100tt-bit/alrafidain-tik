@@ -978,7 +978,7 @@ private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, onClick: () ->
             )
         }
         Text(room.title, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
-        Text("💎 150 ماسة للدخول", color = Color(0xFFFFD36B), fontSize = 12.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
+        Text(if (room.roomType == "private_video") "💎 150 ماسة للدخول" else "دخول مجاني", color = if (room.roomType == "private_video") Color(0xFFFFD36B) else Color(0xFF54D69A), fontSize = 12.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
         Text(
             "المضيف: ${room.ownerName}",
             color = Color.LightGray,
