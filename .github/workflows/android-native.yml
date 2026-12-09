@@ -1,4 +1,4 @@
-name: Build Native Android APK # validate current Android source
+name: Build Native Android APK
 
 on:
   workflow_dispatch:
@@ -22,31 +22,68 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-      - name: Build native debug APK
+
+      - name: Build preview APK
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-        run: gradle -p native-android :app:assembleDebug
-      - name: Upload native APK
+        run: gradle -p native-android -PAPP_VERSION_CODE=${{ github.run_number }} :app:assembleDebug
+
+      - name: Upload preview APK
         uses: actions/upload-artifact@v4
         with:
-          name: alrafidain-tik-native-debug
+          name: alrafidain-tik-native-preview
           path: native-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-      - name: Publish APK on GitHub Releases
+
+      - name: Prepare stable Android signing key
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/alrafidain-release.jks"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/alrafidain-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed official APK
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle -p native-android -PAPP_VERSION_CODE=${{ github.run_number }} :app:assembleRelease
+
+      - name: Upload official APK
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: alrafidain-tik-official-release
+          path: native-android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish official APK release
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-release-${{ github.run_number }}
+          name: Alrafidain Tik official release ${{ github.run_number }}
+          prerelease: false
+          files: native-android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Publish preview APK
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-debug-${{ github.run_number }}
-          name: Alrafidain Tik Android build ${{ github.run_number }}
+          name: Alrafidain Tik preview build ${{ github.run_number }}
           prerelease: true
           files: native-android/app/build/outputs/apk/debug/app-debug.apk
-
-# Google OAuth client ID is injected from repository Actions secrets at build time.
-# Trigger native APK build after the latest native Android changes.
