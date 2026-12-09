@@ -5991,7 +5991,7 @@ private fun LiveBroadcastSetupScreen(
 
     var selectedFilter by remember { mutableIntStateOf(0) }
     var skinStrength by remember { mutableIntStateOf(58) }
-    var whiteStrength by remember { mutableIntStateOf(30) }
+    var whiteStrength by remember { mutableIntStateOf(20) }
     var showFilterOptions by remember { mutableStateOf(true) }
     val coverPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
@@ -6252,7 +6252,7 @@ private fun LiveBroadcastSetupScreen(
                             beautyPreview?.engine()?.setSkinDelta(skinStrength.toFloat())
                             beautyPreview?.requestBeautyRender()
                         },
-                        valueRange = 0f..100f,
+                        valueRange = 1f..100f,
                         enabled = !busy,
                         colors = SliderDefaults.colors(
                             thumbColor = Color.White,
@@ -6288,7 +6288,7 @@ private fun LiveBroadcastSetupScreen(
                         TextButton(onClick = { skinStrength = 0; whiteStrength = 0 }, enabled = !busy) {
                             Text("إيقاف التجميل", color = Color(0xFFCFCDD2))
                         }
-                        TextButton(onClick = { skinStrength = 58; whiteStrength = 30 }, enabled = !busy) {
+                        TextButton(onClick = { skinStrength = 58; whiteStrength = 20 }, enabled = !busy) {
                             Text("إعادة الافتراضي", color = Brand)
                         }
                     }
