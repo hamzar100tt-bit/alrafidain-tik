@@ -6155,7 +6155,7 @@ private fun LiveBroadcastSetupScreen(
                         Column(Modifier.weight(1f)) {
                             Text("الفلاتر", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                             Text(
-                                "المحدد: \${filters[selectedFilter]} · كلها مجانية",
+                                "المحدد: ${filters[selectedFilter]} · كلها مجانية",
                                 color = Color(0xFFAAAAAF),
                                 fontSize = 11.sp
                             )
