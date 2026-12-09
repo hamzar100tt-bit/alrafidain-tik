@@ -5991,7 +5991,7 @@ private fun LiveBroadcastSetupScreen(
 
     var selectedFilter by remember { mutableIntStateOf(0) }
     var skinStrength by remember { mutableIntStateOf(58) }
-    var whiteStrength by remember { mutableIntStateOf(20) }
+    var whiteStrength by remember { mutableIntStateOf(30) }
     var showFilterOptions by remember { mutableStateOf(true) }
     val coverPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
@@ -6082,7 +6082,7 @@ private fun LiveBroadcastSetupScreen(
                                             cameraError = message
                                         }
                                         override fun onCameraFacingChanged(front: Boolean) {
-                                            setOutputMirrored(front)
+                                            setOutputMirrored(false)
                                         }
                                         override fun onCameraPreviewSizeSelected(width: Int, height: Int, rotationDegrees: Int) {
                                             setCameraBufferSize(width, height, rotationDegrees)
@@ -6288,7 +6288,7 @@ private fun LiveBroadcastSetupScreen(
                         TextButton(onClick = { skinStrength = 0; whiteStrength = 0 }, enabled = !busy) {
                             Text("إيقاف التجميل", color = Color(0xFFCFCDD2))
                         }
-                        TextButton(onClick = { skinStrength = 58; whiteStrength = 20 }, enabled = !busy) {
+                        TextButton(onClick = { skinStrength = 58; whiteStrength = 30 }, enabled = !busy) {
                             Text("إعادة الافتراضي", color = Brand)
                         }
                     }
