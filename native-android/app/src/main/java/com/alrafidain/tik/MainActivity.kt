@@ -6058,7 +6058,7 @@ private fun LiveBroadcastSetupScreen(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(285.dp)
+                        .height(270.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .background(Color(0xFF202027))
                 ) {
