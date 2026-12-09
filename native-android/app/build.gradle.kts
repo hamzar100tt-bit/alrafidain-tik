@@ -11,20 +11,35 @@ val googleWebClientId = providers.gradleProperty("GOOGLE_WEB_CLIENT_ID")
 val escapedGoogleWebClientId = googleWebClientId
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
+val appVersionCode = providers.gradleProperty("APP_VERSION_CODE").orElse("4").get().toInt()
+
+
 android {
     namespace = "com.alrafidain.tik"
     compileSdk = 35
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getenv("ANDROID_KEYSTORE_FILE") ?: "release.jks")
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "alrafidain"
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+        }
+    }
     buildTypes {
         getByName("debug") {
             applicationIdSuffix = ".preview"
             versionNameSuffix = "-preview"
+        }
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
         }
     }
     defaultConfig {
         applicationId = "com.alrafidain.tik"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
+        versionCode = appVersionCode
         versionName = "1.3.0-native"
         buildConfigField("String", "SUPABASE_URL", "\"https://gxzbgwgovtejjsmkouuv.supabase.co\"")
         buildConfigField("String", "SUPABASE_KEY", "\"sb_publishable_My_DP4QQei1tdT32rYLeGg_9XYinUWp\"")
