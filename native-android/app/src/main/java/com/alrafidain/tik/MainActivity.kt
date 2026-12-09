@@ -228,7 +228,7 @@ private fun AlrafidainApp() {
                     Icon(Icons.Default.ArrowBack, contentDescription = "رجوع", tint = Ink, modifier = Modifier.size(27.dp))
                 }
             }
-        } else if (selected != 0 && selected != 2 && selected != 4 && selected != 5) Row(
+        } else if (selected != 0 && selected != 2 && selected != 4 && selected != 5 && selected != 7) Row(
             Modifier.align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
