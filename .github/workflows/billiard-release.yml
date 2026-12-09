@@ -5,6 +5,10 @@ on:
     branches: ["restore-billiards-on-603"]
     paths:
       - ".github/workflows/billiard-release.yml"
+      - "native-android/app/src/main/java/com/alrafidain/tik/BilliardScreen.kt"
+      - "native-android/app/src/main/java/com/alrafidain/tik/SupabaseRepository.kt"
+      - "native-android/app/src/main/java/com/alrafidain/tik/MainActivity.kt"
+      - "supabase/migrations/202612090001_billiard_system.sql"
   workflow_dispatch:
     inputs:
       version_code:
