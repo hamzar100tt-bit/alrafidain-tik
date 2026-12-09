@@ -120,6 +120,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
     val rolling = remember { mutableStateListOf(false, false, false, false, false) }
     var spinning by remember { mutableStateOf(false) }
     var fastMode by rememberSaveable { mutableStateOf(false) }
+    var soundEnabled by rememberSaveable { mutableStateOf(true) }
     var autoMode by rememberSaveable { mutableStateOf(false) }
     var freeSpins by rememberSaveable { mutableIntStateOf(0) }
     var lastWin by rememberSaveable { mutableIntStateOf(0) }
@@ -159,7 +160,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
             } else {
                 spinning = true
                 runCatching {
-                    gameAudio?.let { player ->
+                    if (soundEnabled) gameAudio?.let { player ->
                         if (player.isPlaying) player.pause()
                         player.isLooping = true
                         player.seekTo(0)
@@ -220,7 +221,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
                         }
                         showWin = points > 0 || bonusAward > 0
                         runCatching {
-                            gameAudio?.let { player ->
+                            if (soundEnabled) gameAudio?.let { player ->
                                 if (showWin) {
                                     player.isLooping = false
                                     player.seekTo(0)
@@ -279,6 +280,11 @@ fun YummyGameScreen(onBack: () -> Unit) {
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically) {
                     HeaderIcon("📊") { infoDialog="إحصائيات الجلسة\nعدد الجولات: ${totalSpins}\nإجمالي الأرباح: ${totalWon} ماسة\nأكبر فوز: ${biggestWin} ماسة\nالرصيد الحالي: ${credits} ماسة" }
+                    HeaderIcon(if(soundEnabled) "🔊" else "🔇") {
+                        soundEnabled = !soundEnabled
+                        if (!soundEnabled) runCatching { if (gameAudio?.isPlaying == true) gameAudio.pause(); gameAudio?.seekTo(0) }
+                        else if (spinning) runCatching { gameAudio?.let { it.isLooping = true; it.seekTo(0); it.start() } }
+                    }
                     HeaderIcon("◷") { infoDialog="history" }
                     HeaderIcon("?") { infoDialog="help" }
                     HeaderIcon("⌂") { autoMode=false; onBack() }
@@ -380,8 +386,6 @@ fun YummyGameScreen(onBack: () -> Unit) {
                 Text("آخر فوز: ${lastWin} ماسة",color=Color(0xFF07377C),fontWeight=FontWeight.Bold,fontSize=12.sp)
                 Text("عدد الخطوط: ${lines} / 10",color=Color(0xFF07377C),fontWeight=FontWeight.Bold,fontSize=12.sp)
             }
-            Text("الرصيد خاص باللعبة للتسلية فقط، لا يُشحن ولا يُسحب ولا يتحول إلى أموال أو ماسات الدعم.",
-                color=Color(0xFF294A6C),fontSize=10.sp,textAlign=TextAlign.Center,modifier=Modifier.fillMaxWidth().padding(vertical=8.dp))
             Text("ALRAFIDAIN TIK  •  MINI GAMES",color=Color(0xFF47728C),fontSize=10.sp,modifier=Modifier.padding(bottom=8.dp))
         }
     }
