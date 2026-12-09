@@ -79,3 +79,5 @@ jobs:
           path: native-android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+# Private preview trigger check: 2026-12-10
