@@ -185,8 +185,9 @@ private fun AlrafidainApp() {
         return
     }
 
-    val labels = listOf("الرئيسية", "اكتشف", "لايف", "الرسائل", "حسابي")
-    val icons = listOf(Icons.Default.Home, Icons.Default.Explore, Icons.Default.Videocam, Icons.Default.ChatBubble, Icons.Default.Person)
+    val labels = listOf("الرئيسية", "اكتشف", "لايف", "الرسائل", "حسابي", "بليارد")
+    val destinations = listOf(0, 1, 2, 3, 4, 7)
+    val icons = listOf(Icons.Default.Home, Icons.Default.Explore, Icons.Default.Videocam, Icons.Default.ChatBubble, Icons.Default.Person, Icons.Default.SportsEsports)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (showNotifications) {
             NotificationsScreen(repository, onBack = { showNotifications = false })
@@ -198,6 +199,7 @@ private fun AlrafidainApp() {
             4 -> if (signedIn) ProfileScreen(repository, onSignOut = { repository.signOut(); signedIn = false; selected = 0 }) else GuestGate { showAuth = true }
             5 -> if (signedIn) NativeCameraScreen(repository, onBack = { selected = 2 }, onUploaded = { refreshFeed(); selected = 0 }) else GuestGate { showAuth = true }
             6 -> UploadScreen(repository, onBack = { selected = 0 }, onUploaded = { refreshFeed(); selected = 0 })
+            7 -> if (signedIn) BilliardScreen(repository, onBack = { selected = 0 }) else GuestGate { showAuth = true }
         }
 
         if (selected == 0) {
@@ -246,14 +248,15 @@ private fun AlrafidainApp() {
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .fillMaxWidth(),
-                containerColor = if (selected == 5) Color.White else Color.Transparent,
+                containerColor = if (selected == 5 || selected == 7) Color.White else Color.Transparent,
                 tonalElevation = 0.dp,
                 windowInsets = WindowInsets(0)
             ) {
                 labels.forEachIndexed { index, label ->
+                    val target = destinations[index]
                     NavigationBarItem(
-                        selected = selected == index,
-                        onClick = { selected = index },
+                        selected = selected == target,
+                        onClick = { selected = target },
                         icon = { Icon(icons[index], contentDescription = label) },
                         label = { Text(label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold) },
                         colors = NavigationBarItemDefaults.colors(
