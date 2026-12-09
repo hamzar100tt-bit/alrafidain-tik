@@ -664,6 +664,341 @@ class SupabaseRepository(private val context: Context) {
             .addHeader("Authorization", "Bearer $token")
     }
 
+    private fun billiardRpc(name: String, payload: JSONObject = JSONObject()): String {
+        val request = authedRequest("$base/rest/v1/rpc/$name")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching {
+                    val json = JSONObject(body)
+                    json.optString("message").ifBlank { json.optString("details") }.ifBlank { json.optString("hint") }
+                }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر تنفيذ عملية البليارد (${response.code})")
+            }
+            return body
+        }
+    }
+
+    fun loadBilliardPoints(): Long {
+        val body = billiardRpc("get_my_game_points")
+        return body.trim().toLongOrNull() ?: 0L
+    }
+
+    fun billiardJoinRandom(entryPoints: Int): JSONObject {
+        if (entryPoints !in 1..50) throw IOException("قيمة الدخول من 1 إلى 50")
+        return JSONObject(billiardRpc("billiard_join_random", JSONObject().put("p_entry_points", entryPoints)))
+    }
+
+    fun billiardLeaveQueue() {
+        billiardRpc("billiard_leave_queue")
+    }
+
+    fun billiardGetMyActiveMatch(): JSONObject =
+        JSONObject(billiardRpc("billiard_get_my_active_match"))
+
+    fun billiardFindFriend(username: String): DiscoverProfile {
+        val clean = username.trim().removePrefix("@")
+        if (clean.isBlank()) throw IOException("اكتب اسم المستخدم")
+        val match = searchProfiles(clean).firstOrNull { it.username.equals(clean, ignoreCase = true) }
+            ?: throw IOException("ما لقينا هذا الحساب")
+        if (match.id == currentUserId()) throw IOException("ما تگدر تدعو نفسك")
+        return match
+    }
+
+    fun billiardSendInvite(friendId: String, entryPoints: Int): String {
+        if (entryPoints !in 1..50) throw IOException("قيمة الدخول من 1 إلى 50")
+        val result = billiardRpc("billiard_send_invite",
+            JSONObject().put("p_invitee", friendId).put("p_entry_points", entryPoints))
+        return result.trim().trim('"')
+    }
+
+    fun billiardLoadInvites(): List<JSONObject> {
+        val me = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val rows = fetchAuthedRows("billiard_invites?invitee_id=eq.$me&status=eq.pending&select=id,inviter_id,entry_points,created_at&order=created_at.desc&limit=15")
+        return (0 until rows.length()).map { rows.getJSONObject(it) }
+    }
+
+    fun billiardRespondInvite(inviteId: String, accept: Boolean): JSONObject =
+        JSONObject(billiardRpc("billiard_respond_invite",
+            JSONObject().put("p_invite_id", inviteId).put("p_accept", accept)))
+
+    fun billiardLoadMatch(matchId: String): JSONObject? {
+        val rows = fetchAuthedRows("billiard_matches?id=eq.$matchId&select=id,status,mode,entry_points,turn_user_id,turn_number,winner_id,last_activity_at&limit=1")
+        return if (rows.length() > 0) rows.getJSONObject(0) else null
+    }
+
+    fun billiardLoadClaims(matchId: String): JSONArray =
+        fetchAuthedRows("billiard_result_claims?match_id=eq.$matchId&select=user_id,winner_id,created_at")
+
+    fun billiardLoadLatestShot(matchId: String): JSONObject? {
+        val rows = fetchAuthedRows("billiard_match_events?match_id=eq.$matchId&select=turn_number,actor_id,payload&order=turn_number.desc&limit=1")
+        return if (rows.length() > 0) rows.getJSONObject(0) else null
+    }
+
+    fun billiardSubmitShot(matchId: String, angle: Double, power: Double, balls: JSONArray): JSONObject =
+        JSONObject(billiardRpc("billiard_submit_shot",
+            JSONObject().put("p_match_id", matchId).put("p_angle", angle).put("p_power", power)
+                .put("p_ball_state", JSONObject().put("balls", balls))))
+
+    fun billiardClaimResult(matchId: String, winnerId: String, balls: JSONArray, shot: Long): JSONObject =
+        JSONObject(billiardRpc("billiard_claim_result",
+            JSONObject().put("p_match_id", matchId).put("p_winner_id", winnerId)
+                .put("p_final_state", JSONObject().put("balls", balls).put("shot", shot))))
+
+    fun billiardCancelMatch(matchId: String): JSONObject =
+        JSONObject(billiardRpc("billiard_cancel_match",
+            JSONObject().put("p_match_id", matchId).put("p_reason", "no_activity")))
+
+    fun cleanupEmptyLiveRooms(): JSONObject {
+        val payload = JSONObject()
+        val request = authedRequest("$base/functions/v1/cleanup-empty-live-rooms")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
+            if (!response.isSuccessful) {
+                throw IOException(json.optString("error").ifBlank { "تعذر تنظيف غرف البث (${response.code})" })
+            }
+            return json
+        }
+    }
+
+    fun loadLiveRooms(): List<LiveRoomInfo> {
+        val rows = publicRows("live_rooms?is_live=eq.true&select=id,title,room_key,room_type,owner_id,created_at&order=created_at.desc&limit=50")
+        val roomRows = (0 until rows.length()).map { rows.getJSONObject(it) }
+        val ownerIds = roomRows.map { it.optString("owner_id") }.filter { it.isNotBlank() }.distinct()
+        val profiles = runCatching { loadPublicProfiles(ownerIds).associateBy { it.id } }.getOrDefault(emptyMap())
+        return roomRows.map { row ->
+            val ownerId = row.optString("owner_id")
+            val profile = profiles[ownerId]
+            val ownerName = profile?.displayName?.ifBlank { profile.username }?.ifBlank { "مستخدم" } ?: "مستخدم"
+            LiveRoomInfo(row.optString("id"), row.optString("title").ifBlank { "بث مباشر" },
+                row.optString("room_key"), row.optString("room_type"), ownerId, ownerName, profile?.avatarUrl)
+        }
+    }
+
+    fun loadLiveRoomSpeakers(roomKey: String): Map<Int, String> {
+        val encodedRoom = java.net.URLEncoder.encode(roomKey, "UTF-8")
+        val rooms = publicRows("live_rooms?room_key=eq.$encodedRoom&is_live=eq.true&select=id&limit=1")
+        if (rooms.length() == 0) return emptyMap()
+        val roomId = rooms.getJSONObject(0).optString("id")
+        val rows = publicRows("live_room_speakers?room_id=eq.$roomId&select=seat_number,user_id&order=seat_number.asc")
+        return (0 until rows.length()).mapNotNull { index ->
+            val row = rows.getJSONObject(index)
+            val seat = row.optInt("seat_number", 0)
+            val userId = row.optString("user_id")
+            if (seat in 2..8 && userId.isNotBlank()) seat to userId else null
+        }.toMap()
+    }
+
+    fun joinLiveRoomSeat(roomKey: String, seatNumber: Int): LiveKitCredentials {
+        if (currentUserId().isNullOrBlank()) throw IOException("سجّل الدخول أولاً")
+        if (seatNumber !in 2..8) throw IOException("هذا المقعد مخصص لصاحب البث أو رقم المقعد غير صحيح")
+        val payload = JSONObject().put("p_room_key", roomKey).put("p_seat_number", seatNumber)
+        val request = authedRequest("$base/rest/v1/rpc/join_live_room_speaker")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر حجز المقعد (${response.code})")
+            }
+        }
+        return requestLiveKitToken(roomKey, "speaker")
+    }
+
+    fun leaveLiveRoomSeat(roomKey: String) {
+        val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val rooms = publicRows("live_rooms?room_key=eq.$roomKey&is_live=eq.true&select=id&limit=1")
+        if (rooms.length() == 0) throw IOException("الغرفة غير موجودة")
+        val roomId = rooms.getJSONObject(0).optString("id")
+        val request = authedRequest("$base/rest/v1/live_room_speakers?room_id=eq.$roomId&user_id=eq.$userId")
+            .delete().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("تعذر النزول من المايك (${response.code})")
+        }
+    }
+
+    fun loadLiveGiftCatalog(): List<LiveGiftItem> {
+        val rows = fetchAuthedRows("live_gift_catalog?enabled=eq.true&select=gift_key,display_name,emoji,coin_cost&order=coin_cost.asc")
+        return (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            LiveGiftItem(
+                row.optString("gift_key"),
+                row.optString("display_name").ifBlank { "هدية" },
+                row.optString("emoji").ifBlank { "🎁" },
+                row.optInt("coin_cost", 0)
+            )
+        }
+    }
+
+    fun loadWalletDiamondBalance(): Long {
+        val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val rows = fetchAuthedRows("profiles?id=eq.$userId&select=coin_balance,earned_diamond_balance&limit=1")
+        if (rows.length() == 0) return 0L
+        val profile = rows.getJSONObject(0)
+        return profile.optLong("coin_balance", 0L) + profile.optLong("earned_diamond_balance", 0L)
+    }
+
+    fun sendLiveGift(roomKey: String, receiverId: String, giftKey: String, quantity: Int = 1) {
+        val payload = JSONObject().put("p_room_key", roomKey)
+            .put("p_receiver_id", receiverId).put("p_gift_key", giftKey).put("p_quantity", quantity)
+        val request = authedRequest("$base/rest/v1/rpc/send_live_gift")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر إرسال الهدية (${response.code}): $body")
+        }
+    }
+
+    fun loadLiveGiftHistory(roomKey: String): List<String> {
+        val rooms = publicRows("live_rooms?room_key=eq.$roomKey&select=id&limit=1")
+        if (rooms.length() == 0) return emptyList()
+        val roomId = rooms.getJSONObject(0).optString("id")
+        val rows = fetchAuthedRows("live_gift_transactions?room_id=eq.$roomId&select=gift_key,quantity,created_at&order=created_at.desc&limit=30")
+        return (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            val emoji = when (row.optString("gift_key")) {
+                "rose" -> "🌹"; "gift_box" -> "🎁"; "clap" -> "👏"; else -> "🎁"
+            }
+            "$emoji × ${row.optInt("quantity", 1)}"
+        }
+    }
+
+    fun moderateLiveRoom(roomKey: String, targetUserId: String, action: String) {
+        val payload = JSONObject().put("room", roomKey)
+            .put("targetUserId", targetUserId).put("action", action)
+        val request = authedRequest("$base/functions/v1/live-room-moderation")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
+            if (!response.isSuccessful) throw IOException(json.optString("error").ifBlank { "تعذر تنفيذ الإجراء (${response.code})" })
+        }
+    }
+
+    fun loadLiveChatMessages(roomKey: String): List<LiveChatItem> {
+        val encodedRoom = java.net.URLEncoder.encode(roomKey, "UTF-8")
+        val rows = fetchAuthedRows("live_chat_messages?room_key=eq.$encodedRoom&select=id,user_id,body,created_at&order=created_at.asc&limit=60")
+        val ids = (0 until rows.length()).map { rows.getJSONObject(it).optString("user_id") }.distinct()
+        val profiles = loadPublicProfiles(ids).associateBy { it.id }
+        return (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            val userId = row.optString("user_id")
+            val profile = profiles[userId]
+            LiveChatItem(row.optString("id"), userId, row.optString("body"),
+                profile?.displayName ?: "مستخدم", profile?.avatarUrl, row.optString("created_at"))
+        }
+    }
+
+    fun sendLiveChatMessage(roomKey: String, body: String) {
+        val userId = currentUserId() ?: throw IOException("سجّل الدخول لإرسال تعليق")
+        val clean = body.trim()
+        if (clean.isBlank()) return
+        if (clean.length > 500) throw IOException("التعليق طويل جداً")
+        val payload = JSONObject().put("room_key", roomKey).put("user_id", userId).put("body", clean)
+        val request = authedRequest("$base/rest/v1/live_chat_messages")
+            .addHeader("Content-Type", "application/json")
+            .addHeader("Prefer", "return=minimal")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("تعذر إرسال التعليق (${response.code})")
+        }
+    }
+
+    fun createLiveRoom(title: String, roomType: String): String {
+        val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val roomKey = "live-" + UUID.randomUUID().toString().replace("-", "").take(20)
+        val payload = JSONObject()
+            .put("room_key", roomKey)
+            .put("title", title.trim().ifBlank { "بث مباشر" })
+            .put("room_type", roomType)
+            .put("owner_id", userId)
+            .put("is_live", true)
+        val request = authedRequest("$base/rest/v1/live_rooms")
+            .addHeader("Content-Type", "application/json")
+            .addHeader("Prefer", "return=representation")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر إنشاء الغرفة (${response.code}): $body")
+            val rows = JSONArray(body)
+            if (rows.length() == 0) throw IOException("لم يتم إنشاء الغرفة")
+            return rows.getJSONObject(0).optString("room_key")
+        }
+    }
+
+    fun hasSession(): Boolean = !accessToken.isNullOrBlank()
+    fun signOut() {
+        accessToken = null
+        prefs.edit().remove("refresh_token").remove("user_id").apply()
+    }
+
+    fun authenticate(email: String, password: String, createAccount: Boolean): String {
+        val endpoint = if (createAccount) "/auth/v1/signup" else "/auth/v1/token?grant_type=password"
+        val payload = JSONObject().put("email", email).put("password", password)
+        val request = Request.Builder().url(base + endpoint).addHeader("apikey", key)
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching {
+                    val error = JSONObject(body)
+                    error.optString("msg").ifBlank { error.optString("message") }
+                }.getOrNull()
+                throw IOException(message?.ifBlank { null } ?: "تعذر تسجيل الدخول، تحقق من البيانات وحاول مرة ثانية")
+            }
+            val json = JSONObject(body)
+            val token = json.optString("access_token")
+            if (token.isNotBlank()) {
+                accessToken = token
+                prefs.edit().putString("refresh_token", json.optString("refresh_token"))
+                    .putString("user_id", json.optJSONObject("user")?.optString("id")).apply()
+            }
+            return if (token.isBlank() && createAccount)
+                "تم إنشاء الحساب. إذا طُلب تأكيد البريد، فعّل حسابك ثم سجّل الدخول."
+            else "تم تسجيل الدخول"
+        }
+    }
+
+    fun loadVideos(): List<TikVideo> {
+        val token = accessToken ?: key
+        val request = Request.Builder()
+            .url("$base/rest/v1/videos?select=id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)&order=created_at.desc&limit=30")
+            .addHeader("apikey", key).addHeader("Authorization", "Bearer $token").get().build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحميل الفيديوهات (${response.code})")
+            val array = JSONArray(body)
+            return (0 until array.length()).map { index ->
+                val item = array.getJSONObject(index)
+                val stored = item.optString("video_url")
+                val path = item.optString("storage_path")
+                val encodedPath = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8") }
+                val url = if (stored.isNotBlank()) stored else "$base/storage/v1/object/public/videos/$encodedPath"
+                TikVideo(item.optString("id"), item.optString("caption"), url, item.optString("user_id"),
+                    item.optJSONObject("profiles")?.optString("display_name")?.takeIf { it.isNotBlank() }
+                        ?: item.optJSONObject("profiles")?.optString("username").orEmpty(),
+                    item.optJSONObject("profiles")?.optString("avatar_url")?.takeIf { it.isNotBlank() },
+                    item.optString("media_type", "video"), item.optString("visibility", "public"))
+            }
+        }
+    }
+
+
+    private fun authedRequest(url: String): Request.Builder {
+        val token = accessToken ?: throw IOException("سجّل الدخول أولاً")
+        return Request.Builder().url(url).addHeader("apikey", key)
+            .addHeader("Authorization", "Bearer $token")
+    }
+
     fun currentUserId(): String? = prefs.getString("user_id", null)
 
     fun loadProfile(): JSONObject {
