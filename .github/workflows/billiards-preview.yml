@@ -1,6 +1,11 @@
 name: Billiards private preview APK
 
 on:
+  push:
+    branches:
+      - billiards-on-606
+    paths:
+      - '.github/workflows/billiards-preview.yml'
   workflow_dispatch:
     inputs:
       version_code:
