@@ -2,8 +2,8 @@ name: Deploy Alrafidain Tik website
 on:
   workflow_dispatch:
   push:
-    branches: [gh-pages]
-    paths: [index.html, rafidain-logo.png, .nojekyll, download/**]
+    branches: [main, gh-pages]
+    paths: [index.html, rafidain-logo.png, .nojekyll, download/**, .github/workflows/deploy-site.yml]
 permissions:
   contents: read
   pages: write
