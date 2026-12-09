@@ -9,7 +9,7 @@ permissions:
   pages: write
   id-token: write
 concurrency:
-  group: pages
+  group: pages-download
   cancel-in-progress: true
 jobs:
   deploy:
