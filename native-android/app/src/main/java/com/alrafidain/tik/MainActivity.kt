@@ -831,7 +831,7 @@ private fun LiveRoomDirectoryScreen(
                 Icon(Icons.Default.ArrowBack, "رجوع إلى الرئيسية", tint = Color.White)
             }
             Spacer(Modifier.weight(1f))
-            Text("بث خاص", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+            Text(if (selectedRoomType == "private_video") "بث خاص" else "بث عام", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onSearchToggle) {
                 Icon(Icons.Default.Search, "بحث عن غرفة", tint = Color.White)
@@ -861,11 +861,11 @@ private fun LiveRoomDirectoryScreen(
         ) {
             Icon(Icons.Default.Videocam, null, tint = Brand, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(10.dp))
-            Text("غرف الفيديو الخاص", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(if (selectedRoomType == "private_video") "غرف الفيديو الخاص" else "غرف البث العام", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Spacer(Modifier.weight(1f))
             Text("${rooms.size} غرفة", color = Color(0xFFC9B5D4), fontSize = 12.sp)
         }
-        Text("ادخل البث مقابل 150 ماسة", color = Color(0xFFFFC04D), modifier = Modifier.padding(18.dp))
+        Text(if (selectedRoomType == "private_video") "ادخل البث مقابل 150 ماسة" else "ادخل البث العام مجاناً", color = Color(0xFFFFC04D), modifier = Modifier.padding(18.dp))
         when {
             loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Brand)
@@ -895,18 +895,32 @@ private fun LiveRoomDirectoryScreen(
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Button(
-                onClick = onCreateVideo,
-                modifier = Modifier.weight(1f).height(54.dp),
+                onClick = { onSelectRoomType("video") },
+                modifier = Modifier.weight(1f).height(46.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = if (selectedRoomType == "video") Color(0xFF1687E8) else Color(0xFF302A38)),
+                shape = RoundedCornerShape(24.dp)
+            ) { Text("البث العام", maxLines = 1, fontWeight = FontWeight.Bold) }
+            Button(
+                onClick = { onSelectRoomType("private_video") },
+                modifier = Modifier.weight(1f).height(46.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = if (selectedRoomType == "private_video") Brand else Color(0xFF302A38)),
+                shape = RoundedCornerShape(24.dp)
+            ) { Text("البث الخاص", maxLines = 1, fontWeight = FontWeight.Bold) }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            Button(
+                onClick = { onCreateVideo(selectedRoomType) },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Brand),
                 shape = RoundedCornerShape(28.dp)
             ) {
                 Icon(Icons.Default.Videocam, null)
                 Spacer(Modifier.width(6.dp))
-                Text("بدء بث خاص", maxLines = 1, fontWeight = FontWeight.Bold)
+                Text(if (selectedRoomType == "private_video") "بدء بث خاص" else "بدء بث عام", maxLines = 1, fontWeight = FontWeight.Bold)
             }
         }
     }
