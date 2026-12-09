@@ -4551,6 +4551,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var rechargeOpen by remember { mutableStateOf(false) }
     var supportLevelsOpen by remember { mutableStateOf(false) }
     var adminWalletOpen by remember { mutableStateOf(false) }
+    var adminGamePointsOpen by remember { mutableStateOf(false) }
     var adminAccess by remember { mutableStateOf(false) }
     var selectedProfilePost by remember { mutableStateOf<TikVideo?>(null) }
 
@@ -4619,6 +4620,8 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         if (adminAccess) DropdownMenuItem(text = { Text("إدارة الماسات") }, leadingIcon = { Icon(Icons.Default.Diamond, null) },
                             onClick = { menuOpen = false; adminWalletOpen = true })
+                        if (adminAccess) DropdownMenuItem(text = { Text("إدارة ماسات الألعاب") }, leadingIcon = { Icon(Icons.Default.SportsEsports, null) },
+                            onClick = { menuOpen = false; adminGamePointsOpen = true })
                         DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
                             onClick = { menuOpen = false; settingsOpen = true })
                         DropdownMenuItem(text = { Text("تبديل الحساب") }, leadingIcon = { Icon(Icons.Default.SwitchAccount, null) },
@@ -4863,6 +4866,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
         }
     }
     if (adminWalletOpen && adminAccess) AdminWalletDialog(repository, onDismiss = { adminWalletOpen = false })
+    if (adminGamePointsOpen && adminAccess) AdminGamePointsDialog(repository, onDismiss = { adminGamePointsOpen = false })
     if (settingsOpen) AlertDialog(
         onDismissRequest = { settingsOpen = false },
         title = { Text("الإعدادات والحساب") },
