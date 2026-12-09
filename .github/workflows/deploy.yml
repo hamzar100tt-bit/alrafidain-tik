@@ -27,6 +27,10 @@ jobs:
           VITE_LIVEKIT_URL: ${{ secrets.VITE_LIVEKIT_URL }}
           VITE_LIVEKIT_TOKEN_ENDPOINT: ${{ secrets.VITE_LIVEKIT_TOKEN_ENDPOINT }}
         run: npm run build
+      - name: Include the direct APK download page
+        run: |
+          mkdir -p dist/download
+          cp -R download/. dist/download/
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
