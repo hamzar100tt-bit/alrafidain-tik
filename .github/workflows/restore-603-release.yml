@@ -1,0 +1,86 @@
+name: Restore Alrafidain Tik from official Build 603 source
+
+on:
+  push:
+    paths:
+      - ".github/workflows/restore-603-release.yml"
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "Android version code"
+        required: true
+        default: "606"
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact restored source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare the same official signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          mkdir -p "$RUNNER_TEMP/android-signing"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android-signing/alrafidain-release.jks"
+          test -s "$RUNNER_TEMP/android-signing/alrafidain-release.jks"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/android-signing/alrafidain-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed APK from the exact Build 603 source
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_CODE: ${{ inputs.version_code || '606' }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]
+          test "$VERSION_CODE" -gt 605
+          gradle -p native-android --no-daemon -PAPP_VERSION_CODE="$VERSION_CODE" :app:assembleRelease
+          APK="native-android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APK_SIZE=$(stat -c%s "$APK")
+          echo "Restored APK size: $APK_SIZE bytes"
+          test "$APK_SIZE" -ge 130000000
+          unzip -l "$APK" | grep -q "libuyali_beauty_android.so"
+          unzip -l "$APK" | grep -q "liblivekit_ffi.so"
+
+      - name: Upload restored signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: alrafidain-tik-restored-release-${{ inputs.version_code || '606' }}
+          path: native-android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish restored official release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-release-${{ inputs.version_code || '606' }}
+          name: Alrafidain Tik restored official release ${{ inputs.version_code || '606' }}
+          body: "Restored from the exact source commit used by official Build 603 (68bc813760ac16668136134a6e05cf0a05fe0411)."
+          prerelease: false
+          make_latest: true
+          files: native-android/app/build/outputs/apk/release/app-release.apk
