@@ -83,18 +83,8 @@ Deno.serve(async (request: Request) => {
     if (!roomRow) return json({ error: "الغرفة غير موجودة." }, 404);
     if (roomRow.owner_id !== authData.user.id) return json({ error: "فقط صاحب البث يقدر ينهيه." }, 403);
 
-    // Collect every active video room owned by this host. Old app sessions can leave
-    // orphaned live rows behind; ending a broadcast closes all of this host's video rooms.
-    const { data: ownerLiveRooms, error: ownerLiveError } = await supabase
-      .from("live_rooms")
-      .select("room_key")
-      .eq("owner_id", authData.user.id)
-      .eq("is_live", true)
-      .in("room_type", ["video", "private_video"]);
-    if (ownerLiveError) return json({ error: "تعذر تحميل غرف البث المفتوحة لهذا الحساب." }, 500);
-
-    // Re-check ownership in a database function and close all active public/private
-    // video rows for this host under a row lock.
+    // The database function validates this host and atomically returns all room keys
+    // it closed, including older orphaned sessions.
     const { data: endResult, error: endError } = await supabase.rpc("end_live_room", {
       p_room_key: room
     });
@@ -105,10 +95,10 @@ Deno.serve(async (request: Request) => {
 
     // Delete every corresponding LiveKit room to disconnect this host's stale publishers
     // and every viewer attached to them. A cleanup failure never re-opens the DB room.
-    const roomKeys = [...new Set([
-      room,
-      ...((ownerLiveRooms || []).map((item: { room_key: string }) => item.room_key).filter(Boolean))
-    ])];
+    const closedRoomKeys: string[] = Array.isArray(endResult.room_keys)
+      ? endResult.room_keys.filter((key: unknown): key is string => typeof key === "string" && key.length > 0)
+      : [];
+    const roomKeys = [...new Set([room, ...closedRoomKeys])];
     const cleanupFailures: string[] = [];
     const roomService = new RoomServiceClient(livekitUrl.trim(), livekitApiKey, livekitApiSecret);
     for (const roomKey of roomKeys) {
