@@ -23,7 +23,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -219,7 +218,13 @@ fun BilliardScreen(repository: SupabaseRepository, onBack: ()->Unit) {
     }
 
     LaunchedEffect(Unit) {
-        try { refreshWallet();refreshInvites() } catch(e:Exception){message=e.message?: "تعذر تحميل بيانات اللعبة"}
+        try {
+            refreshWallet();refreshInvites()
+            val current=withContext(Dispatchers.IO){repository.billiardGetMyActiveMatch()}
+            if(current.optString("match_id").isNotBlank()){
+                activeId=current.optString("match_id");activeInfo=current;refreshMatch(activeId!!)
+            } else if(current.optString("status")=="waiting") searching=true
+        } catch(e:Exception){message=e.message?: "تعذر تحميل بيانات اللعبة"}
         finally{loading=false}
     }
     LaunchedEffect(searching) {
@@ -416,7 +421,7 @@ fun BilliardScreen(repository: SupabaseRepository, onBack: ()->Unit) {
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     FilterChip(selected=playMode=="random",onClick={playMode="random"},label={Text("لاعب عشوائي")},leadingIcon={Icon(Icons.Default.SportsEsports,contentDescription=null)})
-                    FilterChip(selected=playMode=="friend",onClick={playMode="friend"},label={Text("دعوة صديق")},leadingIcon={ { Icon(Icons.Default.Tune,contentDescription=null) } })
+                    FilterChip(selected=playMode=="friend",onClick={playMode="friend"},label={Text("دعوة صديق")},leadingIcon={Icon(Icons.Default.Tune,contentDescription=null)})
                 }
                 Spacer(Modifier.height(12.dp))
                 Text("اختَر نقاط المباراة من 1 إلى 50",fontWeight=FontWeight.Bold,color=BillDark)
