@@ -19,7 +19,7 @@ android {
         applicationId = "com.alrafidain.tik"
         minSdk = 24
         targetSdk = 35
-        versionCode = (System.getenv("ANDROID_VERSION_CODE") ?: "321").toInt()
+        versionCode = (System.getenv("ANDROID_VERSION_CODE") ?: "604").toInt()
         versionName = System.getenv("ANDROID_VERSION_NAME") ?: "1.3.0"
         buildConfigField("String", "SUPABASE_URL", "\"https://gxzbgwgovtejjsmkouuv.supabase.co\"")
         buildConfigField("String", "SUPABASE_KEY", "\"sb_publishable_My_DP4QQei1tdT32rYLeGg_9XYinUWp\"")
