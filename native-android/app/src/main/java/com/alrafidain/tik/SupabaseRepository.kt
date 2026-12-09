@@ -170,7 +170,7 @@ class SupabaseRepository(private val context: Context) {
         }
     }
     fun loadLiveRooms(): List<LiveRoomInfo> {
-        val rows = publicRows("live_rooms?is_live=eq.true&room_type=eq.private_video&select=id,title,room_key,room_type,owner_id,cover_url,created_at&order=created_at.desc&limit=50")
+        val rows = publicRows("live_rooms?is_live=eq.true&room_type=in.(video,private_video)&select=id,title,room_key,room_type,owner_id,cover_url,created_at&order=created_at.desc&limit=50")
         val roomRows = (0 until rows.length()).map { rows.getJSONObject(it) }
         val ownerIds = roomRows.map { it.optString("owner_id") }.filter { it.isNotBlank() }.distinct()
         val profiles = runCatching { loadPublicProfiles(ownerIds).associateBy { it.id } }.getOrDefault(emptyMap())
