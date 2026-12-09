@@ -47,6 +47,90 @@ class SupabaseRepository(private val context: Context) {
             return LiveKitCredentials(url, token, json.optString("room", room), json.optString("role", role))
         }
     }
+    private fun billiardRpc(name: String, payload: JSONObject = JSONObject()): String {
+        val request = authedRequest("$base/rest/v1/rpc/$name")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching {
+                    val json = JSONObject(body)
+                    json.optString("message").ifBlank { json.optString("details") }.ifBlank { json.optString("hint") }
+                }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر تنفيذ عملية البليارد (${response.code})")
+            }
+            return body
+        }
+    }
+
+    fun loadBilliardPoints(): Long {
+        val body = billiardRpc("get_my_game_points")
+        return body.trim().toLongOrNull() ?: 0L
+    }
+
+    fun billiardJoinRandom(entryPoints: Int): JSONObject {
+        if (entryPoints !in 1..50) throw IOException("قيمة الدخول من 1 إلى 50")
+        return JSONObject(billiardRpc("billiard_join_random", JSONObject().put("p_entry_points", entryPoints)))
+    }
+
+    fun billiardLeaveQueue() {
+        billiardRpc("billiard_leave_queue")
+    }
+
+    fun billiardGetMyActiveMatch(): JSONObject =
+        JSONObject(billiardRpc("billiard_get_my_active_match"))
+
+    fun billiardFindFriend(username: String): DiscoverProfile {
+        val clean = username.trim().removePrefix("@")
+        if (clean.isBlank()) throw IOException("اكتب اسم المستخدم")
+        val match = searchProfiles(clean).firstOrNull { it.username.equals(clean, ignoreCase = true) }
+            ?: throw IOException("ما لقينا هذا الحساب")
+        if (match.id == currentUserId()) throw IOException("ما تگدر تدعو نفسك")
+        return match
+    }
+
+    fun billiardSendInvite(friendId: String, entryPoints: Int): String {
+        if (entryPoints !in 1..50) throw IOException("قيمة الدخول من 1 إلى 50")
+        val result = billiardRpc("billiard_send_invite",
+            JSONObject().put("p_invitee", friendId).put("p_entry_points", entryPoints))
+        return result.trim().trim('"')
+    }
+
+    fun billiardLoadInvites(): List<JSONObject> {
+        val me = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val rows = fetchAuthedRows("billiard_invites?invitee_id=eq.$me&status=eq.pending&select=id,inviter_id,entry_points,created_at&order=created_at.desc&limit=15")
+        return (0 until rows.length()).map { rows.getJSONObject(it) }
+    }
+
+    fun billiardRespondInvite(inviteId: String, accept: Boolean): JSONObject =
+        JSONObject(billiardRpc("billiard_respond_invite",
+            JSONObject().put("p_invite_id", inviteId).put("p_accept", accept)))
+
+    fun billiardLoadMatch(matchId: String): JSONObject? {
+        val rows = fetchAuthedRows("billiard_matches?id=eq.$matchId&select=id,status,mode,entry_points,turn_user_id,turn_number,winner_id,last_activity_at&limit=1")
+        return if (rows.length() > 0) rows.getJSONObject(0) else null
+    }
+
+    fun billiardLoadLatestShot(matchId: String): JSONObject? {
+        val rows = fetchAuthedRows("billiard_match_events?match_id=eq.$matchId&select=turn_number,actor_id,payload&order=turn_number.desc&limit=1")
+        return if (rows.length() > 0) rows.getJSONObject(0) else null
+    }
+
+    fun billiardSubmitShot(matchId: String, angle: Double, power: Double, balls: JSONArray): JSONObject =
+        JSONObject(billiardRpc("billiard_submit_shot",
+            JSONObject().put("p_match_id", matchId).put("p_angle", angle).put("p_power", power)
+                .put("p_ball_state", JSONObject().put("balls", balls))))
+
+    fun billiardClaimResult(matchId: String, winnerId: String, balls: JSONArray, shot: Long): JSONObject =
+        JSONObject(billiardRpc("billiard_claim_result",
+            JSONObject().put("p_match_id", matchId).put("p_winner_id", winnerId)
+                .put("p_final_state", JSONObject().put("balls", balls).put("shot", shot))))
+
+    fun billiardCancelMatch(matchId: String): JSONObject =
+        JSONObject(billiardRpc("billiard_cancel_match",
+            JSONObject().put("p_match_id", matchId).put("p_reason", "no_activity")))
+
     fun cleanupEmptyLiveRooms(): JSONObject {
         val payload = JSONObject()
         val request = authedRequest("$base/functions/v1/cleanup-empty-live-rooms")
