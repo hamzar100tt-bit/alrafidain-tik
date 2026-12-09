@@ -170,7 +170,7 @@ class SupabaseRepository(private val context: Context) {
         }
     }
     fun loadLiveRooms(): List<LiveRoomInfo> {
-        val rows = publicRows("live_rooms?is_live=eq.true&select=id,title,room_key,room_type,owner_id,cover_url,created_at&order=created_at.desc&limit=50")
+        val rows = publicRows("live_rooms?is_live=eq.true&room_type=eq.private_video&select=id,title,room_key,room_type,owner_id,cover_url,created_at&order=created_at.desc&limit=50")
         val roomRows = (0 until rows.length()).map { rows.getJSONObject(it) }
         val ownerIds = roomRows.map { it.optString("owner_id") }.filter { it.isNotBlank() }.distinct()
         val profiles = runCatching { loadPublicProfiles(ownerIds).associateBy { it.id } }.getOrDefault(emptyMap())
@@ -180,6 +180,25 @@ class SupabaseRepository(private val context: Context) {
             val ownerName = profile?.displayName?.ifBlank { profile.username }?.ifBlank { "مستخدم" } ?: "مستخدم"
             LiveRoomInfo(row.optString("id"), row.optString("title").ifBlank { "بث مباشر" },
                 row.optString("room_key"), row.optString("room_type"), ownerId, ownerName, profile?.avatarUrl, row.optString("cover_url").takeIf { it.isNotBlank() })
+        }
+    }
+
+    fun purchasePrivateLiveRoomEntry(roomKey: String): Long {
+        if (currentUserId().isNullOrBlank()) throw IOException("سجّل الدخول أولاً")
+        val payload = JSONObject().put("p_room_key", roomKey)
+        val request = authedRequest("$base/rest/v1/rpc/purchase_private_live_room_entry")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر دفع 150 ماسة لدخول الفيديو الخاص")
+            }
+            val result = JSONObject(body)
+            if (!result.optBoolean("allowed", false)) throw IOException("تعذر السماح بدخول الغرفة")
+            return result.optLong("balance", -1L)
         }
     }
 
