@@ -760,6 +760,33 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    data class AdminGamePointsAccount(val publicId: Long, val username: String, val displayName: String, val gamePoints: Long)
+
+    fun loadAdminGamePointsByPublicId(publicId: Long): AdminGamePointsAccount {
+        val payload = JSONObject().put("p_public_id", publicId)
+        val request = authedRequest("$base/rest/v1/rpc/admin_get_game_points_by_public_id")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر العثور على الحساب: $body")
+            val row = JSONObject(body)
+            return AdminGamePointsAccount(row.optLong("public_id", publicId), row.optString("username"), row.optString("display_name"), row.optLong("game_points", 0L))
+        }
+    }
+
+    fun adjustAdminGamePointsByPublicId(publicId: Long, delta: Long, note: String): Long {
+        val payload = JSONObject().put("p_public_id", publicId).put("p_delta", delta).put("p_reason", note)
+        val request = authedRequest("$base/rest/v1/rpc/admin_adjust_game_points_by_public_id")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تعديل ماسات الألعاب: $body")
+            return body.trim().trim('"').toLongOrNull() ?: throw IOException("تعذر قراءة رصيد الألعاب الجديد")
+        }
+    }
+
     fun adjustAdminWalletByPublicId(publicId: Long, amount: Long, action: String, note: String): Long {
         val payload = JSONObject()
             .put("p_public_id", publicId)
