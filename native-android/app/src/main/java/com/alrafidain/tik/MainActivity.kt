@@ -474,8 +474,9 @@ private fun AlrafidainApp() {
         return
     }
 
-    val labels = listOf("الرئيسية", "اكتشف", "لايف", "الرسائل", "حسابي")
-    val icons = listOf(Icons.Default.Home, Icons.Default.Explore, Icons.Default.Videocam, Icons.Default.ChatBubble, Icons.Default.Person)
+    val labels = listOf("الرئيسية", "اكتشف", "لايف", "الرسائل", "حسابي", "بليارد")
+    val destinations = listOf(0, 1, 2, 3, 4, 7)
+    val icons = listOf(Icons.Default.Home, Icons.Default.Explore, Icons.Default.Videocam, Icons.Default.ChatBubble, Icons.Default.Person, Icons.Default.SportsEsports)
     CompositionLocalProvider(
         LocalOpenDirectMessage provides { targetId ->
             if (targetId != repository.currentUserId()) {
@@ -518,6 +519,7 @@ private fun AlrafidainApp() {
             }) else GuestGate { showAuth = true }
             5 -> if (signedIn) NativeCameraScreen(repository, onBack = { selected = 2 }, onUploaded = { refreshFeed(); selected = 0 }) else GuestGate { showAuth = true }
             6 -> UploadScreen(repository, onBack = { selected = 0 }, onUploaded = { refreshFeed(); selected = 0 })
+            7 -> if (signedIn) BilliardScreen(repository, onBack = { selected = 0 }) else GuestGate { showAuth = true }
         }
 
         if (selected == 0) {
@@ -553,7 +555,7 @@ private fun AlrafidainApp() {
                     Icon(Icons.Default.ArrowBack, contentDescription = "رجوع", tint = Ink, modifier = Modifier.size(27.dp))
                 }
             }
-        } else if (selected != 0 && selected != 2 && selected != 4 && selected != 5) Row(
+        } else if (selected != 0 && selected != 2 && selected != 4 && selected != 5 && selected != 7) Row(
             Modifier.align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
@@ -578,7 +580,7 @@ private fun AlrafidainApp() {
                     .fillMaxWidth()
                     .height(60.dp),
                 containerColor = when (selected) {
-                    1, 3, 4, 5 -> Color.White
+                    1, 3, 4, 5, 7 -> Color.White
                     2 -> Color(0xFF09070D)
                     else -> Color.Transparent
                 },
@@ -586,17 +588,18 @@ private fun AlrafidainApp() {
                 windowInsets = WindowInsets(0)
             ) {
                 labels.forEachIndexed { index, label ->
+                    val target = destinations[index]
                     NavigationBarItem(
-                        selected = selected == index,
-                        onClick = { selected = index },
+                        selected = selected == target,
+                        onClick = { selected = target },
                         icon = { Icon(icons[index], contentDescription = label, modifier = Modifier.size(20.dp)) },
                         label = { Text(label, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Brand,
                             selectedTextColor = Brand,
-                            indicatorColor = if (selected in listOf(1, 3, 4, 5)) Color(0xFFFFE7ED) else Color.White.copy(alpha = 0.16f),
-                            unselectedIconColor = if (selected in listOf(1, 3, 4, 5)) Muted else Color.White.copy(alpha = 0.82f),
-                            unselectedTextColor = if (selected in listOf(1, 3, 4, 5)) Muted else Color.White.copy(alpha = 0.82f)
+                            indicatorColor = if (selected in listOf(1, 3, 4, 5, 7)) Color(0xFFFFE7ED) else Color.White.copy(alpha = 0.16f),
+                            unselectedIconColor = if (selected in listOf(1, 3, 4, 5, 7)) Muted else Color.White.copy(alpha = 0.82f),
+                            unselectedTextColor = if (selected in listOf(1, 3, 4, 5, 7)) Muted else Color.White.copy(alpha = 0.82f)
                         )
                     )
                 }
