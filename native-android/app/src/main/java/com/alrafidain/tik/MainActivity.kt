@@ -30,6 +30,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import com.uyali.beauty.UyaliBeautyView
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -5974,14 +5975,17 @@ private fun LiveBroadcastSetupScreen(
         )
     }
     var cameraError by remember { mutableStateOf<String?>(null) }
-    var activeCameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var beautyPreview by remember { mutableStateOf<UyaliBeautyView?>(null) }
+    var beautyCameraController by remember { mutableStateOf<Camera2Controller?>(null) }
 
-    // CameraX is used only for this setup preview. Release it before LiveKit
-    // opens its own camera session when the broadcaster presses Start.
+    // Use Uyali's GPU preview pipeline so the setup sliders affect the actual
+    // camera image, not just a decorative overlay. Stop it before LiveKit opens.
     DisposableEffect(Unit) {
         onDispose {
-            runCatching { activeCameraProvider?.unbindAll() }
-            activeCameraProvider = null
+            runCatching { beautyCameraController?.stop() }
+            beautyCameraController = null
+            runCatching { beautyPreview?.onPause() }
+            beautyPreview = null
         }
     }
 
@@ -6069,33 +6073,44 @@ private fun LiveBroadcastSetupScreen(
                     if (cameraGranted) {
                         AndroidView(
                             factory = { ctx ->
-                                PreviewView(ctx).apply {
-                                    scaleType = PreviewView.ScaleType.FILL_CENTER
-                                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                                    val providerFuture = ProcessCameraProvider.getInstance(ctx)
-                                    providerFuture.addListener({
-                                        try {
-                                            val provider = providerFuture.get()
-                                            activeCameraProvider = provider
-                                            val preview = Preview.Builder().build().also {
-                                                it.setSurfaceProvider(surfaceProvider)
-                                            }
-                                            provider.unbindAll()
-                                            provider.bindToLifecycle(
-                                                lifecycleOwner,
-                                                CameraSelector.DEFAULT_FRONT_CAMERA,
-                                                preview
-                                            )
-                                            cameraError = null
-                                        } catch (e: Exception) {
-                                            cameraError = e.message ?: "تعذر تشغيل معاينة الكاميرا"
+                                UyaliBeautyView(ctx).apply {
+                                    setGpuTextureProcessing(true)
+                                    engine().setSkinDelta(skinStrength.toFloat())
+                                    engine().setWhiteDelta(whiteStrength.toFloat())
+                                    val controller = Camera2Controller(ctx, object : Camera2Controller.Listener {
+                                        override fun onCameraError(message: String) {
+                                            cameraError = message
                                         }
-                                    }, ContextCompat.getMainExecutor(ctx))
+                                        override fun onCameraFacingChanged(front: Boolean) {
+                                            setOutputMirrored(front)
+                                        }
+                                        override fun onCameraPreviewSizeSelected(width: Int, height: Int, rotationDegrees: Int) {
+                                            setCameraBufferSize(width, height, rotationDegrees)
+                                        }
+                                        override fun needsAnalysisStream(): Boolean = false
+                                        override fun canAcceptAnalysisFrame(): Boolean = false
+                                        override fun onAnalysisImage(image: android.media.Image?, rotationDegrees: Int) = Unit
+                                    })
+                                    beautyPreview = this
+                                    beautyCameraController = controller
+                                    setCameraSurfaceListener(object : UyaliBeautyView.CameraSurfaceListener {
+                                        override fun onCameraSurfaceCreated(surface: android.view.Surface, surfaceTexture: android.graphics.SurfaceTexture) {
+                                            controller.setPreviewSurface(surface, surfaceTexture)
+                                            cameraError = null
+                                        }
+                                        override fun onCameraSurfaceDestroyed() {
+                                            controller.setPreviewSurface(null, null)
+                                        }
+                                    })
                                 }
                             },
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            update = { view ->
+                                view.engine().setSkinDelta(skinStrength.toFloat())
+                                view.engine().setWhiteDelta(whiteStrength.toFloat())
+                                view.requestBeautyRender()
+                            }
                         )
-                        Box(Modifier.fillMaxSize().background(filterTints[selectedFilter]))
                     } else {
                         Column(
                             Modifier.align(Alignment.Center),
@@ -6232,7 +6247,11 @@ private fun LiveBroadcastSetupScreen(
                     }
                     Slider(
                         value = skinStrength.toFloat(),
-                        onValueChange = { skinStrength = it.toInt() },
+                        onValueChange = {
+                            skinStrength = it.toInt()
+                            beautyPreview?.engine()?.setSkinDelta(skinStrength.toFloat())
+                            beautyPreview?.requestBeautyRender()
+                        },
                         valueRange = 0f..100f,
                         enabled = !busy,
                         colors = SliderDefaults.colors(
@@ -6248,7 +6267,11 @@ private fun LiveBroadcastSetupScreen(
                     }
                     Slider(
                         value = whiteStrength.toFloat(),
-                        onValueChange = { whiteStrength = it.toInt() },
+                        onValueChange = {
+                            whiteStrength = it.toInt()
+                            beautyPreview?.engine()?.setWhiteDelta(whiteStrength.toFloat())
+                            beautyPreview?.requestBeautyRender()
+                        },
                         valueRange = 0f..100f,
                         enabled = !busy,
                         colors = SliderDefaults.colors(
