@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import android.media.MediaPlayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -133,6 +134,13 @@ fun YummyGameScreen(onBack: () -> Unit) {
     val history = remember { mutableStateListOf<String>() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val gameAudio = remember(context) { runCatching { MediaPlayer.create(context, R.raw.yummy_audio) }.getOrNull() }
+    DisposableEffect(gameAudio) {
+        onDispose {
+            runCatching { gameAudio?.stop() }
+            gameAudio?.release()
+        }
+    }
     val repository = remember(context) { SupabaseRepository(context) }
     val spinCost = bet * lines
 
@@ -150,6 +158,14 @@ fun YummyGameScreen(onBack: () -> Unit) {
                 infoDialog = "رصيد ماسات الألعاب غير كافٍ. راجع المدير لإضافة رصيد."
             } else {
                 spinning = true
+                runCatching {
+                    gameAudio?.let { player ->
+                        if (player.isPlaying) player.pause()
+                        player.isLooping = true
+                        player.seekTo(0)
+                        player.start()
+                    }
+                }
                 showWin = false
                 lastWin = 0
                 winningLines = emptyList()
@@ -203,7 +219,20 @@ fun YummyGameScreen(onBack: () -> Unit) {
                             else -> { winCaption = "TRY AGAIN"; winDetails = "ماكو فوز هالمرة. حظ أوفر بالجولة القادمة" }
                         }
                         showWin = points > 0 || bonusAward > 0
+                        runCatching {
+                            gameAudio?.let { player ->
+                                if (showWin) {
+                                    player.isLooping = false
+                                    player.seekTo(0)
+                                    if (!player.isPlaying) player.start()
+                                } else {
+                                    if (player.isPlaying) player.pause()
+                                    player.seekTo(0)
+                                }
+                            }
+                        }
                     } catch (error: Exception) {
+                        runCatching { if (gameAudio?.isPlaying == true) gameAudio.pause() }
                         infoDialog = error.message ?: "تعذر تنفيذ الدوران"
                     } finally {
                         spinning = false
