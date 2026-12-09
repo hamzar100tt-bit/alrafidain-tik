@@ -2323,6 +2323,8 @@ private fun VideoLiveRoomScreen(
                                     track = localVideoTrack,
                                     context = context.applicationContext,
                                     look = selectedLiveLook,
+                                    skin = initialSkin,
+                                    white = initialWhite,
                                 )
                                 if (beautyProcessor == null) {
                                     connectionError = "تعذر تفعيل معالج تجميل الكاميرا."
