@@ -138,7 +138,12 @@ export default function LiveStudio({ user, onClose }) {
     setRoomsLoading(false);
   };
 
-  useEffect(() => { if (mode === "viewer" && status !== "live") loadLiveRooms(); }, [mode, status]);
+  useEffect(() => {
+    if (mode !== "viewer" || status === "live") return;
+    loadLiveRooms();
+    const refreshId = window.setInterval(loadLiveRooms, 30000);
+    return () => window.clearInterval(refreshId);
+  }, [mode, status]);
 
   useEffect(() => () => {
     roomRef.current?.disconnect();
