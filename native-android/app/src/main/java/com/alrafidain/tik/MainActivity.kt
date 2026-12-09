@@ -5927,6 +5927,7 @@ private fun LiveBroadcastSetupScreen(
         }
     }
     var selectedFilter by remember { mutableIntStateOf(0) }
+    var showFilterOptions by remember { mutableStateOf(true) }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> onCoverSelected(uri) }
     val filters = listOf("طبيعي", "دافئ", "وردي", "بارد", "سينمائي")
     // Visible live-preview color grades. The matching Look is also passed to
@@ -5993,20 +5994,36 @@ private fun LiveBroadcastSetupScreen(
             Text("معاينة قبل بدء البث", color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
                 .clip(RoundedCornerShape(9.dp)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 12.sp)
         }
-        Text("الفلاتر", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 7.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            filters.forEachIndexed { index, filter ->
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                    .background(if (selectedFilter == index) Brand else Color(0xFF242424))
-                    .clickable { selectedFilter = index }.padding(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier.size(28.dp)
-                            .clip(CircleShape)
-                            .background(filterSwatches[index])
-                            .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
-                    )
-                    Text(filter, color = Color.White, fontSize = 10.sp, maxLines = 1)
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text("الفلاتر", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("المحدد: ${filters[selectedFilter]} · كلها مجانية", color = Color.LightGray, fontSize = 10.sp)
+            }
+            TextButton(onClick = { showFilterOptions = !showFilterOptions }, enabled = !busy) {
+                Text(if (showFilterOptions) "إخفاء الفلاتر  ▲" else "اختيار فلتر  ▼", color = Brand, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (showFilterOptions) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                filters.forEachIndexed { index, filter ->
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .background(if (selectedFilter == index) Brand else Color(0xFF242424))
+                        .border(if (selectedFilter == index) 2.dp else 1.dp, if (selectedFilter == index) Color.White else Color.DarkGray, RoundedCornerShape(12.dp))
+                        .clickable { selectedFilter = index }.padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.size(28.dp)
+                                .clip(CircleShape)
+                                .background(filterSwatches[index])
+                                .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                        )
+                        Text(filter, color = Color.White, fontSize = 10.sp, maxLines = 1)
+                        if (selectedFilter == index) Text("✓", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                    }
                 }
             }
         }
