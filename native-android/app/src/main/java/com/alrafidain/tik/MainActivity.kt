@@ -21,6 +21,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import coil.compose.AsyncImage
 import androidx.activity.ComponentActivity
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -190,10 +191,35 @@ private suspend fun requestGoogleSignInPayload(
         .addCredentialOption(googleSignInOption)
         .build()
 
-    val credentialResult = CredentialManager.create(context).getCredential(
-        context = context,
-        request = request,
-    )
+    val credentialManager = CredentialManager.create(context)
+    val credentialResult = try {
+        credentialManager.getCredential(
+            context = context,
+            request = request,
+        )
+    } catch (error: Exception) {
+        val detail = error.message.orEmpty()
+        val accountReauthFailed =
+            detail.contains("Account reauth failed", ignoreCase = true) || detail.contains("[16]")
+        if (!accountReauthFailed) throw error
+
+        // Google Credential Manager can retain a stale account re-auth state.
+        // Clear it once, then retry the same explicit Google sign-in flow.
+        runCatching {
+            credentialManager.clearCredentialState(ClearCredentialStateRequest())
+        }
+        try {
+            credentialManager.getCredential(
+                context = context,
+                request = request,
+            )
+        } catch (retryError: Exception) {
+            throw IOException(
+                "تعذر إعادة التحقق من حساب Google. تحقّق من إعداد Android OAuth وبصمة SHA-1 للتطبيق.",
+                retryError,
+            )
+        }
+    }
     val googleCredential = GoogleIdTokenCredential.createFrom(credentialResult.credential.data)
     val idToken = googleCredential.idToken
     if (idToken.isBlank()) throw IOException("Google ما رجّع رمز تسجيل صالح.")
@@ -478,7 +504,18 @@ private fun AlrafidainApp() {
             2 -> LiveRoomsScreen(repository, onBack = { selected = 0 }, onStartVideoPost = { if (signedIn) selected = 5 else showAuth = true }, onRequireLogin = { showAuth = true }, onRoomExpanded = { liveRoomExpanded = it })
             3 -> if (signedIn) MessagesScreen(repository, initialPeerId = pendingChatUserId,
                 onInitialPeerHandled = { pendingChatUserId = null }) else GuestGate { showAuth = true }
-            4 -> if (signedIn) ProfileScreen(repository, onSignOut = { repository.signOut(); signedIn = false; selected = 0 }) else GuestGate { showAuth = true }
+            4 -> if (signedIn) ProfileScreen(repository, onSignOut = {
+                scope.launch {
+                    // Clear Google's Credential Manager state as well as the Supabase session.
+                    runCatching {
+                        CredentialManager.create(context)
+                            .clearCredentialState(ClearCredentialStateRequest())
+                    }
+                    repository.signOut()
+                    signedIn = false
+                    selected = 0
+                }
+            }) else GuestGate { showAuth = true }
             5 -> if (signedIn) NativeCameraScreen(repository, onBack = { selected = 2 }, onUploaded = { refreshFeed(); selected = 0 }) else GuestGate { showAuth = true }
             6 -> UploadScreen(repository, onBack = { selected = 0 }, onUploaded = { refreshFeed(); selected = 0 })
         }
