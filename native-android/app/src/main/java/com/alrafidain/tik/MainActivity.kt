@@ -293,11 +293,28 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
     var roomsError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         try {
-            rooms = withContext(Dispatchers.IO) { repository.loadLiveRooms() }
+            rooms = withContext(Dispatchers.IO) {
+                if (repository.hasSession()) runCatching { repository.cleanupEmptyLiveRooms() }
+                repository.loadLiveRooms()
+            }
             roomsError = null
         } catch (e: Exception) {
             roomsError = e.message ?: "تعذر تحميل الغرف المباشرة"
         } finally { roomsLoading = false }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    if (repository.hasSession()) runCatching { repository.cleanupEmptyLiveRooms() }
+                    repository.loadLiveRooms()
+                }
+            }.onSuccess { latest ->
+                rooms = latest
+                roomsError = null
+            }
+        }
     }
     val shownRooms = rooms.filter { room -> (room.roomType == "audio" || room.roomType == "video") && room.title.contains(searchText.trim(), ignoreCase = true) }
     if (openedAudioRoom != null) {
@@ -599,7 +616,7 @@ private fun LiveRoomsScreen(repository: SupabaseRepository, onBack: () -> Unit, 
             roomsLoading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Brand) }
             roomsError != null -> Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Text(roomsError!!, color = Color.White)
-                TextButton(onClick = { liveScope.launch { roomsLoading = true; try { rooms = withContext(Dispatchers.IO) { repository.loadLiveRooms() }; roomsError = null } catch (e: Exception) { roomsError = e.message } finally { roomsLoading = false } } }) { Text("إعادة المحاولة", color = Color.White) }
+                TextButton(onClick = { liveScope.launch { roomsLoading = true; try { rooms = withContext(Dispatchers.IO) { if (repository.hasSession()) runCatching { repository.cleanupEmptyLiveRooms() }; repository.loadLiveRooms() }; roomsError = null } catch (e: Exception) { roomsError = e.message } finally { roomsLoading = false } } }) { Text("إعادة المحاولة", color = Color.White) }
             }
             shownRooms.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text("ماكو غرف مباشرة حالياً", color = Color.LightGray)
