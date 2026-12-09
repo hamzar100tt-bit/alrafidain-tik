@@ -2,6 +2,7 @@ name: Restore Alrafidain Tik from official Build 603 source
 
 on:
   push:
+    branches: ["restore-build-603-source-for-606"]
     paths:
       - ".github/workflows/restore-603-release.yml"
   workflow_dispatch:
@@ -9,7 +10,7 @@ on:
       version_code:
         description: "Android version code"
         required: true
-        default: "606"
+        default: "607"
 
 permissions:
   contents: write
@@ -53,7 +54,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          VERSION_CODE: ${{ inputs.version_code || '606' }}
+          VERSION_CODE: ${{ inputs.version_code || '607' }}
         run: |
           set -euo pipefail
           [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]
