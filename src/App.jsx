@@ -3,6 +3,7 @@ import { Home, Compass, Users, PlusSquare, UserRound, Search, Heart, MessageCirc
 import { supabase } from "./lib/supabase.js";
 import LiveStudio from "./LiveStudio.jsx";
 import AdminPanel from "./AdminPanel.jsx";
+import BilliardGame from "./BilliardGame.jsx";
 import { signIn, signUp, signOut, publishVideo, getFeed, addComment, getComments, toggleLike, toggleFollow, getFollowingFeed, getMyVideos, getProfile, getFollowState, getLikedVideoIds, getProfileStats, findProfileByUsername, getDirectMessages, sendDirectMessage, updateProfile, uploadProfileAvatar } from "./services/videoService.js";
 
 const demoVideos = [
@@ -85,6 +86,7 @@ function App() {
   const [profileUsername, setProfileUsername] = useState("");
   const [liveOpen, setLiveOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [billiardOpen, setBilliardOpen] = useState(false);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const profileAvatarRef = useRef(null);
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
@@ -271,12 +273,13 @@ function App() {
       <button className="icon-btn mobile-only" onClick={() => setMobileMenu(!mobileMenu)} aria-label="القائمة">{mobileMenu ? <X/> : <Menu/>}</button>
       <a className="brand" href="#"><span className="brand-mark">ر</span><span>الرافدين <b>تيك</b></span></a>
       <label className="search"><Search size={18}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="ابحث عن فيديوهات أو حسابات"/></label>
-      <button className="upload-btn" onClick={() => { if (user) { setError(""); setUploadOpen(true); } else openAuth(); }}><PlusSquare size={18}/> رفع فيديو</button><button className="login-btn" onClick={() => user ? setLiveOpen(true) : openAuth()}><Radio size={16}/> بث مباشر</button><button className="login-btn" onClick={openMessages}><MessageCircle size={16}/> رسائل</button>
+      <button className="upload-btn" onClick={() => { if (user) { setError(""); setUploadOpen(true); } else openAuth(); }}><PlusSquare size={18}/> رفع فيديو</button><button className="login-btn" onClick={() => user ? setLiveOpen(true) : openAuth()}><Radio size={16}/> بث مباشر</button><button className="login-btn" onClick={openMessages}><MessageCircle size={16}/> رسائل</button><button className="login-btn" onClick={() => user ? setBilliardOpen(true) : openAuth()}>🎱 بليارد</button>
       {user ? <button className="login-btn" onClick={async () => { await signOut(); setUser(null); }}> <LogOut size={16}/> خروج</button> : <button className="login-btn" onClick={openAuth}>تسجيل الدخول</button>}
     </header>
     <div className="layout">
       <aside className={`sidebar ${mobileMenu ? "open" : ""}`}>
         <div className="side-links">{nav.map(({label, icon: Icon}) => <button key={label} className={`nav-item ${active === label ? "selected" : ""}`} onClick={() => {setActive(label); setMobileMenu(false); if(label === "رفع فيديو") user ? setUploadOpen(true) : openAuth();}}><Icon size={21}/><span>{label}</span></button>)}</div>
+        <button className="nav-item" onClick={() => { if(user) setBilliardOpen(true); else openAuth(); setMobileMenu(false); }}><span style={{fontSize:21}}>🎱</span><span>البليارد</span></button>
         {isSuperAdmin && <button className="nav-item" onClick={() => { setAdminOpen(true); setMobileMenu(false); }}><Users size={21}/><span>لوحة الإدارة</span></button>}
         <div className="side-note"><b>مجتمع الرافدين</b><p>اكتشف صناع المحتوى العراقيين وشارك لحظاتك مع الجميع.</p><small>© 2026 الرافدين تيك</small></div>
       </aside>
@@ -313,6 +316,7 @@ function App() {
     <nav className="app-bottom-nav"><button className={active === "الرئيسية" ? "active" : ""} onClick={() => setActive("الرئيسية")}><Home/><span>الرئيسية</span></button><button className={active === "اكتشف" ? "active" : ""} onClick={() => setActive("اكتشف")}><Compass/><span>اكتشف</span></button><button className="nav-create" onClick={() => user ? setUploadOpen(true) : openAuth()}><PlusSquare/><span>نشر</span></button><button onClick={() => user ? setLiveOpen(true) : openAuth()}><Radio/><span>بث</span></button><button className={active === "المتابَعون" ? "active" : ""} onClick={() => setActive("المتابَعون")}><Users/><span>أتابع</span></button><button className={active === "الملف الشخصي" ? "active" : ""} onClick={() => user ? setActive("الملف الشخصي") : openAuth()}><UserRound/><span>حسابي</span></button></nav>
 
     {liveOpen && <LiveStudio user={user} onClose={() => setLiveOpen(false)}/>}
+    {billiardOpen && user && <BilliardGame user={user} onClose={() => setBilliardOpen(false)}/>}
     {adminOpen && isSuperAdmin && <AdminPanel user={user} onClose={() => setAdminOpen(false)}/>}
     {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><section className="modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setAuthOpen(false)}><X/></button><h2>{authMode === "signup" ? "إنشاء حساب جديد" : "تسجيل الدخول"}</h2><form onSubmit={handleAuth}>
       {authMode === "signup" && <input required minLength="3" maxLength="24" value={username} onChange={e => setUsername(e.target.value)} placeholder="اسم المستخدم"/>}
