@@ -243,6 +243,8 @@ private fun AlrafidainApp() {
             Text("R", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color(0xFFD7A64A))
         }
 
+        AppUpdatePrompt()
+
         if (selected != 6 && !(selected == 2 && liveRoomExpanded)) {
             NavigationBar(
                 modifier = Modifier.align(Alignment.BottomCenter)
