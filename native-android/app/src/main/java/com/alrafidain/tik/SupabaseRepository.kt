@@ -112,6 +112,9 @@ class SupabaseRepository(private val context: Context) {
         return if (rows.length() > 0) rows.getJSONObject(0) else null
     }
 
+    fun billiardLoadClaims(matchId: String): JSONArray =
+        fetchAuthedRows("billiard_result_claims?match_id=eq.$matchId&select=user_id,winner_id,created_at")
+
     fun billiardLoadLatestShot(matchId: String): JSONObject? {
         val rows = fetchAuthedRows("billiard_match_events?match_id=eq.$matchId&select=turn_number,actor_id,payload&order=turn_number.desc&limit=1")
         return if (rows.length() > 0) rows.getJSONObject(0) else null
