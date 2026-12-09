@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [gh-pages]
-    paths: [index.html, rafidain-logo.png, .nojekyll]
+    paths: [index.html, rafidain-logo.png, .nojekyll, download/**]
 permissions:
   contents: read
   pages: write
