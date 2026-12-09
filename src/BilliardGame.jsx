@@ -123,8 +123,12 @@ function BilliardBoard({ balls, onShoot, disabled }) {
       }
       requestAnimationFrame(draw);
     };
-    const frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
+    let frame = 0;
+    const loop = () => { draw(); };
+    frame = requestAnimationFrame(loop);
+    const stop = () => cancelAnimationFrame(frame);
+    canvas.addEventListener("pointerleave", stop, { once: true });
+    return () => { stop(); canvas.removeEventListener("pointerleave", stop); };
   }, [aim, disabled]);
 
   const point = (event) => {
@@ -225,6 +229,23 @@ export default function BilliardGame({ user, onClose }) {
     const timer=setInterval(()=>{loadInvites();refreshBalance();},8000);
     return ()=>{clearInterval(timer);supabase.removeChannel(channel);};
   },[user.id,loadInvites,refreshBalance]);
+
+  useEffect(()=>{
+    if(activeMatch?.status!=="waiting") return;
+    let alive=true;
+    const check=async()=>{
+      try{
+        const {data,error}=await supabase.rpc("billiard_get_my_active_match");
+        if(error) throw error;
+        if(!alive) return;
+        if(data?.match_id){setActiveMatch(data);setMode("match");}
+        else if(data?.status==="none"){setActiveMatch(null);setNotice("انتهى البحث؛ ما لقينا منافس حالياً.");}
+      }catch(e){if(alive)setNotice(e.message||"تعذر تحديث البحث.");}
+    };
+    check();
+    const timer=setInterval(check,1800);
+    return()=>{alive=false;clearInterval(timer);};
+  },[activeMatch?.status]);
 
   useEffect(()=>{
     if(!activeMatch?.match_id || !["playing","awaiting_confirmation","disputed"].includes(activeMatch.status)) return;
