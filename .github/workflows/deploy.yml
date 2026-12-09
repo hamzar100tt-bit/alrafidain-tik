@@ -1,8 +1,5 @@
 name: Build and deploy Alrafidain Tik
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+on:  workflow_dispatch:
 permissions:
   contents: read
   pages: write
