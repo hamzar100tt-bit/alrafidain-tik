@@ -1,0 +1,44 @@
+.bill-screen{position:fixed;inset:0;z-index:1400;background:radial-gradient(circle at 50% 0,#263f35 0,#111d19 52%,#0b1210 100%);color:#f8f6ef;overflow:auto;padding:0 16px 28px;font-family:inherit}
+.bill-header{max-width:1120px;margin:auto;display:flex;align-items:center;gap:14px;padding:17px 0;border-bottom:1px solid rgba(255,255,255,.12)}
+.bill-header>div{flex:1}.bill-header small{letter-spacing:1.5px;color:#c8a767;font-size:10px}.bill-header h2{margin:3px 0;font-size:22px}.bill-icon-btn{width:42px;height:42px;border-radius:13px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#fff;display:grid;place-items:center;cursor:pointer}
+.bill-notice{max-width:1120px;margin:14px auto 0;background:rgba(225,185,104,.13);border:1px solid rgba(225,185,104,.3);color:#f7d991;padding:12px 14px;border-radius:12px;font-size:13px}
+.bill-home,.bill-play{max-width:980px;margin:22px auto}
+.bill-wallet{background:linear-gradient(120deg,#d5b36d,#8c6534);color:#241b0d;border-radius:20px;padding:20px 24px;display:flex;flex-direction:column;gap:4px;box-shadow:0 15px 45px rgba(0,0,0,.2)}
+.bill-wallet span{font-size:13px;font-weight:700}.bill-wallet strong{font-size:38px;line-height:1.2;font-weight:900;font-variant-numeric:tabular-nums}.bill-wallet small{font-size:11px;opacity:.8}
+.bill-mode-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}
+.bill-mode-grid button{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:right;padding:17px;border-radius:17px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.07);color:#f9f8f2;cursor:pointer;min-height:122px}
+.bill-mode-grid button.selected{border-color:#d7b66e;background:rgba(207,169,93,.16);box-shadow:inset 0 0 0 1px rgba(215,182,110,.2)}
+.bill-mode-grid b{font-size:16px}.bill-mode-grid small{font-size:11px;color:#bac7bf}
+.bill-stakes{background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.12);border-radius:17px;padding:16px}
+.bill-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}.bill-section-head h3{margin:0;font-size:16px}.bill-section-head span{font-size:11px;color:#d8b975}
+.bill-stake-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:7px}
+.bill-stake-grid button{aspect-ratio:1;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:#192820;color:#f5f2e9;font-weight:800;font-size:13px;cursor:pointer;min-width:0}
+.bill-stake-grid button.selected{background:linear-gradient(145deg,#f0d18a,#a97834);color:#261b0c;border-color:#f4d995;box-shadow:0 0 0 3px rgba(215,182,110,.15)}
+.bill-stakes>p{font-size:12px;color:#c9d2cb;margin:14px 0 0}
+.bill-primary,.bill-waiting button,.bill-confirm button{border:0;background:linear-gradient(120deg,#e5c37b,#b9853d);color:#251a0a;border-radius:12px;padding:13px 18px;font-size:14px;font-weight:900;cursor:pointer}
+.bill-primary{width:100%;margin-top:16px}.bill-primary:disabled,.bill-mode-grid button:disabled{opacity:.5;cursor:not-allowed}
+.bill-friend{margin-top:15px;background:rgba(255,255,255,.06);padding:16px;border-radius:16px;border:1px solid rgba(255,255,255,.12)}
+.bill-friend label{display:block;margin-bottom:8px;font-size:13px}.bill-friend form>div{display:flex;gap:8px}
+.bill-friend input{min-width:0;flex:1;border-radius:10px;border:1px solid rgba(255,255,255,.17);background:#101a15;color:#fff;padding:12px}
+.bill-friend form button,.bill-invite button{border:0;border-radius:10px;background:#d8b56f;color:#251a0a;padding:10px 14px;font-weight:800;display:flex;gap:6px;align-items:center;cursor:pointer}
+.bill-friend-card{display:flex;align-items:center;gap:9px;margin-top:12px;background:rgba(255,255,255,.06);padding:10px;border-radius:12px;flex-wrap:wrap}
+.bill-friend-card small{color:#b4c0b7}.bill-friend-card button{margin-right:auto;border:0;border-radius:10px;padding:9px 12px;background:#d8b56f;color:#241a0a;font-weight:800}
+.bill-invites{margin:16px 0;padding:14px;border-radius:15px;background:rgba(215,182,110,.1);border:1px solid rgba(215,182,110,.25)}
+.bill-invites h3{margin:0 0 10px;font-size:15px}.bill-invite{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:9px 0;border-top:1px solid rgba(255,255,255,.1);font-size:12px}
+.bill-invite b{color:#f0d18a}.bill-invite button{padding:8px 10px}.bill-secondary{background:rgba(255,255,255,.09)!important;color:#f2eee3!important;border:1px solid rgba(255,255,255,.17)!important;border-radius:10px;padding:10px 13px;cursor:pointer}
+.bill-warning{color:#ffca87;font-size:12px;text-align:center}.bill-foot{display:flex;justify-content:center;gap:7px;color:#98a69c;font-size:11px;padding:15px 0 5px}
+.bill-waiting{max-width:520px;margin:70px auto;text-align:center;padding:32px 18px;border-radius:22px;border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.07);display:flex;align-items:center;flex-direction:column;gap:12px}
+.bill-waiting h3,.bill-waiting h2{margin:0}.bill-waiting p{margin:0;color:#c4cec6;font-size:13px}.bill-spin{animation:bill-spin 1s linear infinite;color:#e4c27c}@keyframes bill-spin{to{transform:rotate(360deg)}}
+.bill-match-top{display:flex;align-items:center;justify-content:space-around;gap:10px;margin-bottom:14px}
+.bill-player{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:84px}.bill-avatar{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#31473b;border:2px solid #d7b66e}
+.bill-player b{font-size:13px}.bill-player small{font-size:10px;color:#c1cfc4}
+.bill-prize{display:flex;align-items:center;flex-direction:column;padding:7px 22px;border-radius:15px;background:rgba(215,182,110,.12);border:1px solid rgba(215,182,110,.27)}
+.bill-prize span,.bill-prize small{font-size:10px;color:#d5c49d}.bill-prize strong{font-size:26px;color:#f0d28f}
+.bill-turn{text-align:center;margin:12px 0;padding:11px;border-radius:12px;background:rgba(255,255,255,.07);font-weight:800;font-size:13px}
+.bill-board-wrap{max-width:100%;margin:0 auto;border-radius:16px;overflow:hidden;border:4px solid #7a542f;box-shadow:0 16px 40px rgba(0,0,0,.35);background:#50351f;touch-action:none}
+.bill-board{display:block;width:100%;height:auto;aspect-ratio:9/5;touch-action:none;cursor:crosshair}
+.bill-board-hint{text-align:center;background:#1a2a21;color:#d9c798;padding:9px;font-size:11px}
+.bill-match-meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#b9c6bc;font-size:11px;margin:13px 0}
+.bill-play>.bill-secondary{width:100%}.bill-confirm{margin-top:12px;padding:15px;border-radius:14px;background:rgba(215,182,110,.1);border:1px solid rgba(215,182,110,.25)}
+.bill-confirm p{font-size:13px;margin:0 0 12px}.bill-confirm button{margin-left:8px;margin-bottom:6px}
+@media(max-width:620px){.bill-screen{padding:0 10px 22px}.bill-header h2{font-size:18px}.bill-stake-grid{grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}.bill-stake-grid button{font-size:12px}.bill-mode-grid button{min-height:108px;padding:13px}.bill-home,.bill-play{margin-top:14px}.bill-player{min-width:70px}.bill-prize{padding:6px 14px}.bill-confirm button{width:100%;margin:4px 0}.bill-invite{align-items:flex-start}.bill-board-hint{font-size:10px}}
