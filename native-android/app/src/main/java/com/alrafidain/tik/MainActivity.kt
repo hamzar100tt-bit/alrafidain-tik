@@ -580,6 +580,8 @@ private fun LiveRoomsScreen(
     var openedVideoRoom by remember { mutableStateOf<String?>(null) }
     var openedVideoRoomIsHost by remember { mutableStateOf(false) }
     var showCreateVideoRoom by remember { mutableStateOf(false) }
+    var newLiveRoomType by remember { mutableStateOf("video") }
+    var selectedLiveRoomType by remember { mutableStateOf("video") }
     var pendingLiveLook by remember { mutableStateOf(LiveYuvFilterProcessor.Look.NATURAL) }
     var pendingLiveSkin by remember { mutableIntStateOf(58) }
     var pendingLiveWhite by remember { mutableIntStateOf(20) }
@@ -630,6 +632,7 @@ private fun LiveRoomsScreen(
     if (showCreateVideoRoom) {
         LiveRoomVideoSetupRoute(
             repository = repository,
+            roomType = newLiveRoomType,
             onCancel = {
                 showCreateVideoRoom = false
                 onRoomExpanded(false)
@@ -686,9 +689,11 @@ private fun LiveRoomsScreen(
 
     LiveRoomDirectoryScreen(
         rooms = rooms.filter {
-            it.roomType == "private_video" &&
+            it.roomType == selectedLiveRoomType &&
                 it.title.contains(searchText.trim(), ignoreCase = true)
         },
+        selectedRoomType = selectedLiveRoomType,
+        onSelectRoomType = { selectedLiveRoomType = it },
         loading = roomsLoading,
         error = roomsError,
         searchOpen = searchOpen,
@@ -709,13 +714,20 @@ private fun LiveRoomsScreen(
             }
         },
         onBack = onBack,
-        onCreateVideo = {
+        onCreateVideo = { roomType ->
+            newLiveRoomType = roomType
             onRoomExpanded(true)
             showCreateVideoRoom = true
         },
         onOpenRoom = { room ->
-            pendingPrivateRoom = room
-            privatePurchaseError = null
+            if (room.roomType == "private_video") {
+                pendingPrivateRoom = room
+                privatePurchaseError = null
+            } else {
+                onRoomExpanded(true)
+                openedVideoRoom = room.roomKey
+                openedVideoRoomIsHost = false
+            }
         }
     )
 }
@@ -723,6 +735,7 @@ private fun LiveRoomsScreen(
 @Composable
 private fun LiveRoomVideoSetupRoute(
     repository: SupabaseRepository,
+    roomType: String,
     onCancel: () -> Unit,
     onCreated: (String, LiveYuvFilterProcessor.Look, Int, Int) -> Unit
 ) {
@@ -752,7 +765,7 @@ private fun LiveRoomVideoSetupRoute(
             scope.launch {
                 try {
                     val roomKey = withContext(Dispatchers.IO) {
-                        repository.createLiveRoom(title.trim(), "private_video", coverUri)
+                        repository.createLiveRoom(title.trim(), roomType, coverUri)
                     }
                     onCreated(roomKey, pendingLook, pendingSkin, pendingWhite)
                 } catch (e: Exception) {
@@ -816,7 +829,9 @@ private fun LiveRoomDirectoryScreen(
     onSearchChange: (String) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
-    onCreateVideo: () -> Unit,
+    selectedRoomType: String,
+    onSelectRoomType: (String) -> Unit,
+    onCreateVideo: (String) -> Unit,
     onOpenRoom: (LiveRoomInfo) -> Unit
 ) {
     Column(
