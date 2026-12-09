@@ -199,6 +199,17 @@ private suspend fun requestGoogleSignInPayload(
     return GoogleSignInPayload(idToken = idToken, rawNonce = rawNonce)
 }
 
+private fun attachUyaliBeautyProcessor(
+    track: VideoTrack?,
+    context: Context,
+    look: LiveYuvFilterProcessor.Look,
+): UyaliLiveBeautyProcessor? {
+    val localTrack = track as? LocalVideoTrack ?: return null
+    val processor = UyaliLiveBeautyProcessor(context, initialLook = look)
+    localTrack.restartTrack(videoProcessor = processor)
+    return processor
+}
+
 private val Brand = Color(0xFFFF3157)
 private val Ink = Color(0xFF17171B)
 private val Muted = Color(0xFF777780)
@@ -2255,9 +2266,17 @@ private fun VideoLiveRoomScreen(
                             if (localVideoTrack == null) {
                                 connectionError = "ما وصل مسار الكاميرا بعد. اضغط زر الكاميرا لإعادة المحاولة."
                             } else {
-                                // Keep LiveKit's native camera capture pipeline intact for a reliable preview.
-                                liveFilterProcessor = null
-                                connectionError = null
+                                val beautyProcessor = attachUyaliBeautyProcessor(
+                                    track = localVideoTrack,
+                                    context = context.applicationContext,
+                                    look = selectedLiveLook,
+                                )
+                                if (beautyProcessor == null) {
+                                    connectionError = "تعذر تفعيل معالج تجميل الكاميرا."
+                                } else {
+                                    liveFilterProcessor = beautyProcessor.colorProcessor
+                                    connectionError = null
+                                }
                             }
                             CameraCrashDiagnostics.complete(context, "startup_camera_enable")
                         }
@@ -2284,9 +2303,17 @@ private fun VideoLiveRoomScreen(
                             if (localVideoTrack == null) {
                                 connectionError = "ما وصل مسار الكاميرا بعد. اضغط زر الكاميرا لإعادة المحاولة."
                             } else {
-                                // Keep LiveKit's native camera capture pipeline intact for a reliable preview.
-                                liveFilterProcessor = null
-                                connectionError = null
+                                val beautyProcessor = attachUyaliBeautyProcessor(
+                                    track = localVideoTrack,
+                                    context = context.applicationContext,
+                                    look = selectedLiveLook,
+                                )
+                                if (beautyProcessor == null) {
+                                    connectionError = "تعذر تفعيل معالج تجميل الكاميرا."
+                                } else {
+                                    liveFilterProcessor = beautyProcessor.colorProcessor
+                                    connectionError = null
+                                }
                             }
                                 CameraCrashDiagnostics.complete(context, "manual_camera_enable")
                             } else {
