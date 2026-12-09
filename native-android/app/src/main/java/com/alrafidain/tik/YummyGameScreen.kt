@@ -140,7 +140,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
         walletLoading = true
         runCatching { withContext(Dispatchers.IO) { repository.loadMyGamePoints() } }
             .onSuccess { credits = it.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt() }
-            .onFailure { infoDialog = it.message ?: "تعذر تحميل رصيد اللعبة" }
+            .onFailure { infoDialog = it.message ?: "تعذر تحميل رصيد الماسات" }
         walletLoading = false
     }
 
@@ -194,12 +194,12 @@ fun YummyGameScreen(onBack: () -> Unit) {
                         if (points > biggestWin) biggestWin = points
                         val freeText = if (bonusAward > 0) " • +${bonusAward} دوران مجاني" else ""
                         val scatText = if (scatterCount >= 3) " • SCATTER ×${scatterCount}" else ""
-                        history.add(0, "الجولة ${totalSpins}: +${points} نقطة${freeText}${scatText}")
+                        history.add(0, "الجولة ${totalSpins}: +${points} ماسة${freeText}${scatText}")
                         while (history.size > 30) history.removeAt(history.lastIndex)
                         when {
-                            jackpot -> { winCaption = "JACKPOT!"; winDetails = "جاكبوت! ربحت ${points} نقطة افتراضية" }
+                            jackpot -> { winCaption = "JACKPOT!"; winDetails = "جاكبوت! ربحت ${points} ماسة افتراضية" }
                             bonusAward > 0 -> { winCaption = "FREE SPINS"; winDetails = "مبروك! حصلت على ${bonusAward} دورات مجانية" }
-                            points > 0 -> { winCaption = "BIG WIN"; winDetails = "ربحت ${points} نقطة افتراضية" }
+                            points > 0 -> { winCaption = "BIG WIN"; winDetails = "ربحت ${points} ماسة افتراضية" }
                             else -> { winCaption = "TRY AGAIN"; winDetails = "ماكو فوز هالمرة. حظ أوفر بالجولة القادمة" }
                         }
                         showWin = points > 0 || bonusAward > 0
@@ -249,7 +249,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
                     }
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically) {
-                    HeaderIcon("📊") { infoDialog="إحصائيات الجلسة\nعدد الجولات: ${totalSpins}\nإجمالي الأرباح: ${totalWon} نقطة\nأكبر فوز: ${biggestWin} نقطة\nالرصيد الحالي: ${credits} نقطة" }
+                    HeaderIcon("📊") { infoDialog="إحصائيات الجلسة\nعدد الجولات: ${totalSpins}\nإجمالي الأرباح: ${totalWon} ماسة\nأكبر فوز: ${biggestWin} ماسة\nالرصيد الحالي: ${credits} ماسة" }
                     HeaderIcon("◷") { infoDialog="history" }
                     HeaderIcon("?") { infoDialog="help" }
                     HeaderIcon("⌂") { autoMode=false; onBack() }
@@ -308,7 +308,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
                     .border(1.dp,Color(0xFF71CFFF),RoundedCornerShape(7.dp)).padding(horizontal=5.dp,vertical=3.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                     Text("إجمالي التكلفة",color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold)
-                    Text("${if(freeSpins>0) 0 else spinCost} ●",color=Color(0xFFFFE05B),fontSize=16.sp,fontWeight=FontWeight.Black)
+                    Text("${if(freeSpins>0) 0 else spinCost} 💎",color=Color(0xFFFFE05B),fontSize=16.sp,fontWeight=FontWeight.Black)
                     Text("الخطوط",color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold)
                     SmallControl("−",!spinning && lines>1) { lines=(lines-1).coerceAtLeast(1) }
                     Text("$lines",color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Black)
@@ -321,7 +321,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
                         Text("$bet",color=Color(0xFFFFE45B),fontSize=18.sp,fontWeight=FontWeight.Black,modifier=Modifier.padding(horizontal=10.dp))
                         SmallControl("－",!spinning && bet>1) { bet=(bet-1).coerceAtLeast(1) }
                     }
-                    Text("رصيد اللعبة",color=Color.White,fontSize=13.sp,fontWeight=FontWeight.Bold)
+                    Text("رصيد الماسات",color=Color.White,fontSize=13.sp,fontWeight=FontWeight.Bold)
                 }
                 if(freeSpins>0) Text("🎁 لديك ${freeSpins} دورات مجانية",color=Color(0xFFFFF176),fontSize=15.sp,fontWeight=FontWeight.Black)
             }
@@ -348,10 +348,10 @@ fun YummyGameScreen(onBack: () -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth().padding(vertical=6.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-                Text("آخر فوز: ${lastWin} نقطة",color=Color(0xFF07377C),fontWeight=FontWeight.Bold,fontSize=12.sp)
+                Text("آخر فوز: ${lastWin} ماسة",color=Color(0xFF07377C),fontWeight=FontWeight.Bold,fontSize=12.sp)
                 Text("عدد الخطوط: ${lines} / 10",color=Color(0xFF07377C),fontWeight=FontWeight.Bold,fontSize=12.sp)
             }
-            Text("الرصيد افتراضي للتسلية فقط، لا يُشحن ولا يُسحب ولا يتحول إلى أموال أو ماسات.",
+            Text("الرصيد خاص باللعبة للتسلية فقط، لا يُشحن ولا يُسحب ولا يتحول إلى أموال أو ماسات الدعم.",
                 color=Color(0xFF294A6C),fontSize=10.sp,textAlign=TextAlign.Center,modifier=Modifier.fillMaxWidth().padding(vertical=8.dp))
             Text("ALRAFIDAIN TIK  •  MINI GAMES",color=Color(0xFF47728C),fontSize=10.sp,modifier=Modifier.padding(bottom=8.dp))
         }
@@ -364,7 +364,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
             Text(if(winCaption=="FREE SPINS") "🎁" else "👑",fontSize=48.sp)
             Text(winCaption,color=Color(0xFFFFE34F),fontSize=30.sp,fontWeight=FontWeight.Black)
             Text(winDetails,color=Color.White,fontSize=17.sp,textAlign=TextAlign.Center,modifier=Modifier.padding(vertical=9.dp))
-            if(lastWin>0) Text("+$lastWin نقطة",color=Color(0xFF69F4FF),fontSize=27.sp,fontWeight=FontWeight.Black)
+            if(lastWin>0) Text("+$lastWin ماسة",color=Color(0xFF69F4FF),fontSize=27.sp,fontWeight=FontWeight.Black)
             if(freeSpins>0) Text("الدورات المجانية المتبقية: ${freeSpins}",color=Color(0xFFFFE34F),fontSize=14.sp)
             Button(onClick={showWin=false},colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFA51C))) {
                 Text("متابعة اللعب",color=Color.White,fontWeight=FontWeight.Black)
@@ -379,7 +379,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
                 history.forEach { Text("• $it",modifier=Modifier.padding(vertical=4.dp)) }
             }},confirmButton={TextButton(onClick={infoDialog=""}) { Text("إغلاق") }})
         else if(infoDialog=="help") AlertDialog(onDismissRequest={infoDialog=""},title={Text("طريقة اللعب")},
-            text={Text("اختَر عدد الخطوط وقيمة اللعب، ثم اضغط دوران. يلزم تطابق 3 رموز أو أكثر من اليسار إلى اليمين على خط نشط للفوز. WILD يعوّض الرموز العادية، وSCATTER يمنح نقاطاً عند ظهور 3 أو أكثر، وBONUS يمنح دورات مجانية، وJACKPOT يمنح جائزة كبيرة. النقاط افتراضية داخل اللعبة فقط.")},
+            text={Text("اختَر عدد الخطوط وقيمة اللعب، ثم اضغط دوران. يلزم تطابق 3 رموز أو أكثر من اليسار إلى اليمين على خط نشط للفوز. WILD يعوّض الرموز العادية، وSCATTER يمنح ماسات عند ظهور 3 أو أكثر، وBONUS يمنح دورات مجانية، وJACKPOT يمنح جائزة كبيرة. الماسات افتراضية داخل اللعبة فقط.")},
             confirmButton={TextButton(onClick={infoDialog=""}) { Text("فهمت") }})
         else AlertDialog(onDismissRequest={infoDialog=""},title={Text("YUMMY")},text={Text(infoDialog)},
             confirmButton={TextButton(onClick={infoDialog=""}) { Text("حسناً") }})
