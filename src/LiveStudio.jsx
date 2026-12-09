@@ -129,6 +129,9 @@ export default function LiveStudio({ user, onClose }) {
 
   const loadLiveRooms = async () => {
     setRoomsLoading(true);
+    // Reconcile stale database entries against actual LiveKit participants before listing rooms.
+    const { error: cleanupError } = await supabase.functions.invoke("cleanup-empty-live-rooms", { body: {} });
+    if (cleanupError) console.warn("Live room cleanup could not run:", cleanupError);
     const { data, error } = await supabase.from("live_rooms").select("room_key,title,room_type,owner_id,profiles:owner_id(display_name,username)").eq("is_live", true).order("created_at", { ascending: false }).limit(50);
     if (error) setMessage("تعذر تحميل الغرف المباشرة: " + error.message);
     else setLiveRooms(data || []);
