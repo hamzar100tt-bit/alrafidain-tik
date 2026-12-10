@@ -116,8 +116,8 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
     var aiX by remember { mutableFloatStateOf(.5f) }
     var ballX by remember { mutableFloatStateOf(.5f) }
     var ballY by remember { mutableFloatStateOf(.5f) }
-    var vx by remember { mutableFloatStateOf(.72f) }
-    var vy by remember { mutableFloatStateOf(1.05f) }
+    var vx by remember { mutableFloatStateOf(.88f) }
+    var vy by remember { mutableFloatStateOf(1.32f) }
     var playerScore by remember { mutableIntStateOf(0) }
     var aiScore by remember { mutableIntStateOf(0) }
     var running by remember { mutableStateOf(false) }
@@ -137,8 +137,8 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
     fun resetBall(towardPlayer: Boolean) {
         ballX = .5f
         ballY = .5f
-        vx = if (Random.nextBoolean()) .58f else -.58f
-        vy = if (towardPlayer) .92f else -.92f
+        vx = if (Random.nextBoolean()) .72f else -.72f
+        vy = if (towardPlayer) 1.18f else -1.18f
     }
 
 
@@ -172,7 +172,7 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
 
             // Fast reactive opponent with a small reaction delay and bounded movement.
             val aiTarget = ballX.coerceIn(.12f, .88f)
-            val aiSpeed = .49f
+            val aiSpeed = .82f
             aiX += (aiTarget - aiX).coerceIn(-aiSpeed * step, aiSpeed * step)
 
             if (vy < 0f && ballY < .13f && abs(ballX - aiX) < .18f) {
@@ -185,8 +185,8 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
                 vx += (ballX - playerX) * 1.15f
                 ballY = playerY - .075f
             }
-            vx = vx.coerceIn(-1.35f, 1.35f)
-            vy = vy.coerceIn(-1.75f, 1.75f)
+            vx = vx.coerceIn(-1.65f, 1.65f)
+            vy = vy.coerceIn(-2.05f, 2.05f)
 
             if (ballY < .015f) {
                 playerScore++
