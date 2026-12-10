@@ -309,9 +309,9 @@ private fun AlrafidainApp() {
     var signedIn by remember { mutableStateOf(repository.hasSession()) }
     var showAuth by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
-    var showYummyGame by remember { mutableStateOf(false) }
     var pendingChatUserId by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableIntStateOf(0) }
+    var gameReturnTab by remember { mutableIntStateOf(0) }
     var replaySignal by remember { mutableIntStateOf(0) }
     var videos by remember { mutableStateOf<List<TikVideo>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -394,7 +394,7 @@ private fun AlrafidainApp() {
     BackHandler(enabled = true) {
         when {
             showAuth -> showAuth = false
-            showYummyGame -> showYummyGame = false
+            selected == 5 -> selected = gameReturnTab
             showNotifications -> showNotifications = false
             liveRoomExpanded -> liveRoomExpanded = false
             selected != 0 -> {
@@ -469,13 +469,8 @@ private fun AlrafidainApp() {
         return
     }
 
-    if (showYummyGame) {
-        YummyGameScreen(onBack = { showYummyGame = false })
-        return
-    }
-
-    val labels = listOf("الرئيسية", "اكتشف", "لايف", "الرسائل", "حسابي")
-    val icons = listOf(Icons.Default.Home, Icons.Default.Explore, Icons.Default.Videocam, Icons.Default.ChatBubble, Icons.Default.Person)
+    val labels = listOf("الرئيسية", "اكتشف", "لايف", "الرسائل", "ألعاب", "حسابي")
+    val icons = listOf(Icons.Default.Home, Icons.Default.Explore, Icons.Default.Videocam, Icons.Default.ChatBubble, Icons.Default.SportsEsports, Icons.Default.Person)
     CompositionLocalProvider(
         LocalOpenDirectMessage provides { targetId ->
             if (targetId != repository.currentUserId()) {
@@ -501,7 +496,7 @@ private fun AlrafidainApp() {
                     if (signedIn) selected = 3 else showAuth = true
                 }
             })
-            2 -> LiveRoomsScreen(repository, onBack = { selected = 0 }, onStartVideoPost = { if (signedIn) selected = 5 else showAuth = true }, onRequireLogin = { showAuth = true }, onRoomExpanded = { liveRoomExpanded = it })
+            2 -> LiveRoomsScreen(repository, onBack = { selected = 0 }, onStartVideoPost = { if (signedIn) selected = 7 else showAuth = true }, onRequireLogin = { showAuth = true }, onRoomExpanded = { liveRoomExpanded = it })
             3 -> if (signedIn) MessagesScreen(repository, initialPeerId = pendingChatUserId,
                 onInitialPeerHandled = { pendingChatUserId = null }) else GuestGate { showAuth = true }
             4 -> if (signedIn) ProfileScreen(repository, onSignOut = {
@@ -516,18 +511,12 @@ private fun AlrafidainApp() {
                     selected = 0
                 }
             }) else GuestGate { showAuth = true }
-            5 -> if (signedIn) NativeCameraScreen(repository, onBack = { selected = 2 }, onUploaded = { refreshFeed(); selected = 0 }) else GuestGate { showAuth = true }
+            5 -> YummyGameScreen(onBack = { selected = gameReturnTab })
+            7 -> if (signedIn) NativeCameraScreen(repository, onBack = { selected = 2 }, onUploaded = { refreshFeed(); selected = 0 }) else GuestGate { showAuth = true }
             6 -> UploadScreen(repository, onBack = { selected = 0 }, onUploaded = { refreshFeed(); selected = 0 })
         }
 
         if (selected == 0) {
-            IconButton(
-                onClick = { showYummyGame = true },
-                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp)
-                    .size(42.dp).background(Color(0xCC3A1D50), CircleShape)
-            ) {
-                Text("🍒", fontSize = 23.sp)
-            }
             IconButton(
                 onClick = { selected = 6 },
                 modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 10.dp, top = 6.dp)
@@ -553,7 +542,7 @@ private fun AlrafidainApp() {
                     Icon(Icons.Default.ArrowBack, contentDescription = "رجوع", tint = Ink, modifier = Modifier.size(27.dp))
                 }
             }
-        } else if (selected != 0 && selected != 2 && selected != 4 && selected != 5) Row(
+        } else if (selected != 0 && selected != 2 && selected != 4 && selected != 5 && selected != 7) Row(
             Modifier.align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
@@ -570,7 +559,7 @@ private fun AlrafidainApp() {
 
         AppUpdatePrompt()
 
-        if (selected != 6 && !(selected == 2 && liveRoomExpanded)) {
+        if (selected != 5 && selected != 6 && !(selected == 2 && liveRoomExpanded)) {
             NavigationBar(
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .navigationBarsPadding()
@@ -578,7 +567,7 @@ private fun AlrafidainApp() {
                     .fillMaxWidth()
                     .height(60.dp),
                 containerColor = when (selected) {
-                    1, 3, 4, 5 -> Color.White
+                    1, 3, 4, 7 -> Color.White
                     2 -> Color(0xFF09070D)
                     else -> Color.Transparent
                 },
@@ -588,15 +577,20 @@ private fun AlrafidainApp() {
                 labels.forEachIndexed { index, label ->
                     NavigationBarItem(
                         selected = selected == index,
-                        onClick = { selected = index },
+                        onClick = {
+                            if (index == 5) {
+                                gameReturnTab = selected
+                                selected = 5
+                            } else selected = index
+                        },
                         icon = { Icon(icons[index], contentDescription = label, modifier = Modifier.size(20.dp)) },
                         label = { Text(label, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Brand,
                             selectedTextColor = Brand,
-                            indicatorColor = if (selected in listOf(1, 3, 4, 5)) Color(0xFFFFE7ED) else Color.White.copy(alpha = 0.16f),
-                            unselectedIconColor = if (selected in listOf(1, 3, 4, 5)) Muted else Color.White.copy(alpha = 0.82f),
-                            unselectedTextColor = if (selected in listOf(1, 3, 4, 5)) Muted else Color.White.copy(alpha = 0.82f)
+                            indicatorColor = if (selected in listOf(1, 3, 4, 7)) Color(0xFFFFE7ED) else Color.White.copy(alpha = 0.16f),
+                            unselectedIconColor = if (selected in listOf(1, 3, 4, 7)) Muted else Color.White.copy(alpha = 0.82f),
+                            unselectedTextColor = if (selected in listOf(1, 3, 4, 7)) Muted else Color.White.copy(alpha = 0.82f)
                         )
                     )
                 }
