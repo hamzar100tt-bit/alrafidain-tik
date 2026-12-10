@@ -45,6 +45,10 @@ fun GamesHubScreen(onBack: () -> Unit) {
         NeonDuelGameScreen(onBack = { selectedGame = "hub" })
         return
     }
+    if (selectedGame == "football") {
+        FootballPredictionScreen(onBack = { selectedGame = "hub" })
+        return
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     val repository = remember(context) { SupabaseRepository(context) }
     var points by remember { mutableLongStateOf(0L) }
@@ -72,7 +76,8 @@ fun GamesHubScreen(onBack: () -> Unit) {
             Text("رصيد مستقل عن المجوهرات والهدايا", color = Color(0xFF9CA8B8), fontSize = 11.sp)
         }
         Text("اختر لعبتك", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        GameChoiceCard("⚽", "توقع الفائز - كرة القدم", "اختر 5 فرق من 20 • جائزة افتراضية 25,000 فيشة", NeonYellow) { selectedGame = "football" }\n        GameChoiceCard("⚡", "مواجهة النيون", "لاعب ضد جهاز ذكي • أول من يسجل 7 أهداف", NeonGreen) { selectedGame = "neon" }
+        GameChoiceCard("⚽", "توقع الفائز - كرة القدم", "اختر 5 فرق من 20 • جائزة افتراضية 25,000 فيشة", NeonYellow) { selectedGame = "football" }
+        GameChoiceCard("⚡", "مواجهة النيون", "لاعب ضد جهاز ذكي • أول من يسجل 7 أهداف", NeonGreen) { selectedGame = "neon" }
         GameChoiceCard("🍒", "YUMMY", "لعبة الفواكه الحالية", Color(0xFFFF8CC8)) { selectedGame = "yummy" }
         message?.let { Text(it, color = Color(0xFFFFA0A0), fontSize = 12.sp) }
         Spacer(Modifier.weight(1f))
