@@ -19,6 +19,12 @@ import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.platform.LocalDensity
 import coil.compose.AsyncImage
 import androidx.activity.ComponentActivity
 import androidx.credentials.ClearCredentialStateRequest
@@ -554,7 +560,7 @@ private fun AlrafidainApp() {
             IconButton(onClick = { if (signedIn) showNotifications = true else showAuth = true }) {
                 Icon(Icons.Default.Notifications, contentDescription = "الإشعارات", tint = Ink)
             }
-            Text("R", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color(0xFFD7A64A))
+            Icon(Icons.Default.ArrowForward, contentDescription = "شعار الرافدين", tint = Color(0xFFD7A64A), modifier = Modifier.size(32.dp))
         }
 
         AppUpdatePrompt()
@@ -3824,12 +3830,54 @@ private fun FeedScreen(
                     onLoadMore()
                 }
             }
-            VerticalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize(),
-                key = { index -> videos[index].id }
-            ) { page ->
-                VideoFeedPage(video = videos[page], repository = repository, active = pagerState.currentPage == page, replaySignal = replaySignal, signedIn = signedIn, onLogin = onLogin, onVideoDeleted = onRefresh)
+            var pullDistance by remember(pagerState) { mutableFloatStateOf(0f) }
+            var refreshTriggered by remember(pagerState) { mutableStateOf(false) }
+            val refreshThresholdPx = with(LocalDensity.current) { 92.dp.toPx() }
+            val pullRefreshConnection = remember(pagerState, loading, onRefresh, refreshThresholdPx) {
+                object : NestedScrollConnection {
+                    override fun onPostScroll(
+                        consumed: Offset,
+                        available: Offset,
+                        source: NestedScrollSource
+                    ): Offset {
+                        if (pagerState.currentPage != 0) {
+                            pullDistance = 0f
+                            refreshTriggered = false
+                        } else if (available.y > 0f) {
+                            pullDistance += available.y
+                            if (pullDistance >= refreshThresholdPx && !refreshTriggered && !loading) {
+                                refreshTriggered = true
+                                onRefresh()
+                            }
+                        } else if (available.y < 0f) {
+                            pullDistance = 0f
+                            refreshTriggered = false
+                        }
+                        return Offset.Zero
+                    }
+
+                    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                        pullDistance = 0f
+                        refreshTriggered = false
+                        return Velocity.Zero
+                    }
+                }
+            }
+            Box(Modifier.fillMaxSize()) {
+                VerticalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize().nestedScroll(pullRefreshConnection),
+                    key = { index -> videos[index].id }
+                ) { page ->
+                    VideoFeedPage(video = videos[page], repository = repository, active = pagerState.currentPage == page, replaySignal = replaySignal, signedIn = signedIn, onLogin = onLogin, onVideoDeleted = onRefresh)
+                }
+                if (loading && videos.isNotEmpty()) {
+                    CircularProgressIndicator(
+                        color = Brand,
+                        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 54.dp).size(25.dp),
+                        strokeWidth = 2.dp
+                    )
+                }
             }
         }
     }
@@ -3840,6 +3888,7 @@ private fun VideoFeedPage(video: TikVideo, repository: SupabaseRepository, activ
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var liked by remember(video.id) { mutableStateOf(false) }
+    var showLikeBurst by remember(video.id) { mutableStateOf(false) }
     var saved by remember(video.id) { mutableStateOf(false) }
     var following by remember(video.userId) { mutableStateOf(false) }
     var commentsOpen by remember { mutableStateOf(false) }
@@ -3852,7 +3901,7 @@ private fun VideoFeedPage(video: TikVideo, repository: SupabaseRepository, activ
     var showMoreMenu by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
-    var viewCount by remember(video.id) { mutableIntStateOf(0) }
+    var viewCount by remember(video.id) { mutableIntStateOf(video.viewCount) }
     var menuBusy by remember { mutableStateOf(false) }
     var selectedCreatorProfileId by remember(video.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(video.id, signedIn, active) {
@@ -3869,11 +3918,53 @@ private fun VideoFeedPage(video: TikVideo, repository: SupabaseRepository, activ
             }
         }
     }
+
+    fun likeOnDoubleTap() {
+        if (!signedIn) {
+            onLogin()
+            return
+        }
+        showLikeBurst = true
+        scope.launch {
+            delay(650)
+            showLikeBurst = false
+        }
+        if (liked || busy) return
+        scope.launch {
+            busy = true
+            try {
+                val alreadyLiked = withContext(Dispatchers.IO) { repository.isLiked(video.id) }
+                if (!alreadyLiked) {
+                    withContext(Dispatchers.IO) { repository.toggleLike(video.id) }
+                }
+                liked = true
+                likeCount = withContext(Dispatchers.IO) { repository.videoLikeCount(video.id) }
+            } catch (e: Exception) {
+                actionError = e.message ?: "تعذر تسجيل الإعجاب"
+            } finally {
+                busy = false
+            }
+        }
+    }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (video.mediaType == "image") {
-            AsyncImage(model = video.videoUrl, contentDescription = video.caption,
-                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        } else NativeVideoPlayer(video.videoUrl, active, replaySignal, muted)
+        Box(
+            Modifier.fillMaxSize().pointerInput(video.id, signedIn, liked, busy) {
+                detectTapGestures(onDoubleTap = { likeOnDoubleTap() })
+            }
+        ) {
+            if (video.mediaType == "image") {
+                AsyncImage(model = video.videoUrl, contentDescription = video.caption,
+                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else NativeVideoPlayer(video.videoUrl, active, replaySignal, muted)
+        }
+        if (showLikeBurst) {
+            Icon(
+                Icons.Default.Favorite,
+                contentDescription = "إعجاب",
+                tint = Brand,
+                modifier = Modifier.align(Alignment.Center).size(92.dp)
+            )
+        }
         Column(
             Modifier.align(Alignment.CenterEnd).padding(end = 9.dp, bottom = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
