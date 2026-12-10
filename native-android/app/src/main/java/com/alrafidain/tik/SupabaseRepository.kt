@@ -754,7 +754,7 @@ class SupabaseRepository(private val context: Context) {
             .addHeader("Authorization", "Bearer ${accessToken ?: key}")
             .addHeader("Content-Type", "application/json")
             .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
-        val counts = client.newCall(request).execute().use { response ->
+        val counts = runCatching { client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw IOException("تعذر تحميل مشاهدات المنشورات (${response.code})")
             val rows = JSONArray(body)
@@ -762,7 +762,7 @@ class SupabaseRepository(private val context: Context) {
                 val row = rows.getJSONObject(index)
                 row.optString("video_id") to row.optLong("view_count", 0L)
             }
-        }
+        } }.getOrElse { return posts }
         return posts.map { post ->
             post.copy(viewCount = counts[post.id]?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt() ?: 0)
         }
