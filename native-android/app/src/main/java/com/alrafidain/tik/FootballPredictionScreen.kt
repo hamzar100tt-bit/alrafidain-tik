@@ -61,6 +61,26 @@ private data class FootballTeamDraft(
     val logoUrl: String = ""
 )
 
+// The 15 teams and their uploaded crests from the user's previous round.
+// Reused as the starting list for the next round; users can select these teams after publishing.
+private val DefaultFootballTeamDrafts = listOf(
+    FootballTeamDraft("سيلتا فيغو", "https://gxzbgwgovtejjsmkouuv.supabase.co/storage/v1/object/public/videos/b4bc6de4-5df5-4f8c-a22b-d4a03797fddd/football/b4287e82-7715-4202-a2a8-3856724f6c75.png"),
+    FootballTeamDraft("ميلان", "https://gxzbgwgovtejjsmkouuv.supabase.co/storage/v1/object/public/videos/b4bc6de4-5df5-4f8c-a22b-d4a03797fddd/football/da1ee17d-418f-456e-8d87-bc876f670503.png"),
+    FootballTeamDraft("ريغا لاتيفا", "https://gxzbgwgovtejjsmkouuv.supabase.co/storage/v1/object/public/videos/b4bc6de4-5df5-4f8c-a22b-d4a03797fddd/football/a04b579e-81cb-433c-b2e2-e7727217acac.png"),
+    FootballTeamDraft("خيتافي", "https://gxzbgwgovtejjsmkouuv.supabase.co/storage/v1/object/public/videos/b4bc6de4-5df5-4f8c-a22b-d4a03797fddd/football/8d8fe7c2-bf9c-4f41-b000-6742a06469cd.png"),
+    FootballTeamDraft("سبارتا براغ", "https://gxzbgwgovtejjsmkouuv.supabase.co/storage/v1/object/public/videos/b4bc6de4-5df5-4f8c-a22b-d4a03797fddd/football/aa3e6f85-2247-444b-8602-784bd9086545.png"),
+    FootballTeamDraft("سيليي", "https://gxzbgwgovtejjsmkouuv.supabase.co/storage/v1/object/public/videos/b4bc6de4-5df5-4f8c-a22b-d4a03797fddd/football/8499a622-b8ad-4d03-a7d0-0af732e5d5a3.png"),
+    FootballTeamDraft("هوفنهايم", "https://gxzbgwgovtejjsmkouuv.supabase.co/storage/v1/object/public/videos/b4bc6de4-5df5-4f8c-a22b-d4a03797fddd/football/6988fce5-d08f-4c1a-a80a-814e2280f9e9.png"),
+    FootballTeamDraft("تورنسيي", "https://gxzbgwgovtejjsmkouuv.supabase.co/storage/v1/object/public/videos/b4bc6de4-5df5-4f8c-a22b-d4a03797fddd/football/6ffb84a5-aee7-4aa8-9710-a6ebe6c250d2.png"),
+    FootballTeamDraft("يايابلوك", "https://gxzbgwgovtejjsmkouuv.supabase.co/storage/v1/object/public/videos/b4bc6de4-5df5-4f8c-a22b-d4a03797fddd/football/8d89b708-aa98-442f-b8e8-7e298a2d2446.png"),
+    FootballTeamDraft("موناكو", "https://gxzbgwgovtejjsmkouuv.supabase.co/storage/v1/object/public/videos/b4bc6de4-5df5-4f8c-a22b-d4a03797fddd/football/51666c04-39ca-4b88-be80-0e96ccdc8493.png"),
+    FootballTeamDraft("الرياض السعودي", "https://gxzbgwgovtejjsmkouuv.supabase.co/storage/v1/object/public/videos/b4bc6de4-5df5-4f8c-a22b-d4a03797fddd/football/dc28c7bc-9c35-4d1b-8562-cd2708306333.png"),
+    FootballTeamDraft("ليخ بوزنان", "https://gxzbgwgovtejjsmkouuv.supabase.co/storage/v1/object/public/videos/b4bc6de4-5df5-4f8c-a22b-d4a03797fddd/football/f1132c44-99f4-48a5-8b33-1f4e8154780b.png"),
+    FootballTeamDraft("بافوس", "https://gxzbgwgovtejjsmkouuv.supabase.co/storage/v1/object/public/videos/b4bc6de4-5df5-4f8c-a22b-d4a03797fddd/football/52958fce-7fb1-4183-9f02-a5257b2d7188.png"),
+    FootballTeamDraft("الموصل", "https://gxzbgwgovtejjsmkouuv.supabase.co/storage/v1/object/public/videos/b4bc6de4-5df5-4f8c-a22b-d4a03797fddd/football/bda17b9b-316d-4326-ad95-171704ceffe0.png"),
+    FootballTeamDraft("بشكتاش", "https://gxzbgwgovtejjsmkouuv.supabase.co/storage/v1/object/public/videos/b4bc6de4-5df5-4f8c-a22b-d4a03797fddd/football/78869228-5a66-4d93-9848-c314e66e8bd3.png")
+)
+
 private fun parseFootballTeams(array: JSONArray?): List<FootballTeamUi> {
     if (array == null) return emptyList()
     return (0 until array.length()).mapNotNull { index ->
@@ -435,7 +455,7 @@ private fun FootballAdminPanel(
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf("توقعات كرة القدم اليومية") }
     val drafts = remember { mutableStateListOf<FootballTeamDraft>().apply {
-        repeat(15) { add(FootballTeamDraft()) }
+        addAll(DefaultFootballTeamDrafts)
     } }
     var pendingPhotoIndex by remember { mutableIntStateOf(-1) }
     var creating by remember { mutableStateOf(false) }
