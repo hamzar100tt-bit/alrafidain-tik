@@ -742,7 +742,7 @@ class SupabaseRepository(private val context: Context) {
         val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
         val rows = fetchAuthedRows("videos?id=in.(${ids.joinToString(",")})&select=$fields&limit=100")
         val byId = (0 until rows.length()).associateBy { rows.getJSONObject(it).optString("id") }
-        return ids.mapNotNull { id -> byId[id]?.let { parseVideoRows(JSONArray().put(it))[0] } }
+        return attachVideoViewCounts(ids.mapNotNull { id -> byId[id]?.let { parseVideoRows(JSONArray().put(it))[0] } })
     }
 
     private fun attachVideoViewCounts(posts: List<TikVideo>): List<TikVideo> {
@@ -1156,7 +1156,7 @@ class SupabaseRepository(private val context: Context) {
 
     fun loadPublicUserVideos(userId: String): List<TikVideo> {
         val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
-        return parseVideoRows(publicRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=60"))
+        return attachVideoViewCounts(parseVideoRows(publicRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=60")))
     }
     fun searchProfiles(term: String): List<DiscoverProfile> {
         val cleaned = term.trim()
