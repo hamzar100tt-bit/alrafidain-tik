@@ -4564,43 +4564,7 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
             Text("إنشاء منشور", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
             Text("التقط صورة أو فيديو أو اختر من الاستديو", color = Color.LightGray, fontSize = 16.sp,
                 textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-            Spacer(Modifier.height(26.dp))
-            Text("فلتر الصورة", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("طبيعي", "دافئ", "أبيض وأسود", "زاهي").forEach { filter ->
-                    FilterChip(
-                        selected = selectedFilter == filter,
-                        onClick = { selectedFilter = filter },
-                        label = { Text(filter, fontSize = 11.sp, maxLines = 1) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Brand,
-                            selectedLabelColor = Color.White,
-                            containerColor = Color.Black,
-                            labelColor = Color.White
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selectedFilter == filter,
-                            borderColor = Color.Gray,
-                            selectedBorderColor = Brand
-                        )
-                    )
-                }
-            }
-            Spacer(Modifier.height(24.dp))
-            OutlinedTextField(
-                value = caption, onValueChange = { caption = it },
-                placeholder = { Text("اكتب وصفاً (اختياري)", color = Color.LightGray) },
-                modifier = Modifier.fillMaxWidth().height(112.dp),
-                minLines = 2,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                    focusedBorderColor = Color.Gray, unfocusedBorderColor = Color.Gray,
-                    focusedContainerColor = Color.Black, unfocusedContainerColor = Color.Black,
-                    cursorColor = Brand
-                )
-            )
+            Spacer(Modifier.height(16.dp))
             selectedVideo?.let { selectedUri ->
                 Spacer(Modifier.height(16.dp))
                 Text("معاينة الفيديو قبل النشر", color = Brand, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -4677,6 +4641,43 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
                     ) { Text(if (uploading) "جاري التجهيز..." else "تأكيد النشر") }
                 }
             }
+            Spacer(Modifier.height(26.dp))
+            Text("فلتر الصورة", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("طبيعي", "دافئ", "أبيض وأسود", "زاهي").forEach { filter ->
+                    FilterChip(
+                        selected = selectedFilter == filter,
+                        onClick = { selectedFilter = filter },
+                        label = { Text(filter, fontSize = 11.sp, maxLines = 1) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Brand,
+                            selectedLabelColor = Color.White,
+                            containerColor = Color.Black,
+                            labelColor = Color.White
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selectedFilter == filter,
+                            borderColor = Color.Gray,
+                            selectedBorderColor = Brand
+                        )
+                    )
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+            OutlinedTextField(
+                value = caption, onValueChange = { caption = it },
+                placeholder = { Text("اكتب وصفاً (اختياري)", color = Color.LightGray) },
+                modifier = Modifier.fillMaxWidth().height(112.dp),
+                minLines = 2,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color.Gray, unfocusedBorderColor = Color.Gray,
+                    focusedContainerColor = Color.Black, unfocusedContainerColor = Color.Black,
+                    cursorColor = Brand
+                )
+            )
             Spacer(Modifier.height(24.dp))
             Button(
                 onClick = { cameraPhoto.launch(null) }, enabled = !uploading,
