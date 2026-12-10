@@ -5492,7 +5492,7 @@ private fun AdminGamePointsDialog(repository: SupabaseRepository, onDismiss: () 
                 }
                 message?.let { Text(it, color = if (it.contains("تم")) Color(0xFF167A4B) else MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                 if (busy) CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally), color = Brand)
-                Text("رصيد YUMMY فقط؛ لا يتحول إلى ماسات دعم ولا يُستخدم لإرسال الهدايا. كل عملية تُسجّل في سجل الإدارة.", color = Muted, fontSize = 10.sp)
+                Text("رصيد ألعاب موحّد لكل الألعاب، ومنفصل تماماً عن ماسات الدعم والهدايا. لا يوجد سحب أو تحويل أموال، وكل تعديل يُسجّل في سجل الإدارة.", color = Muted, fontSize = 10.sp)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("إغلاق") } }
