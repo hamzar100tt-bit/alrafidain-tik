@@ -4,7 +4,7 @@ create or replace function public.get_video_view_counts(p_video_ids uuid[])
 returns table(video_id uuid, view_count bigint)
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select
