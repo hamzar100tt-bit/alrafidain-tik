@@ -95,6 +95,20 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.MediaItem
+import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.text.Spanned
+import android.text.SpannableString
+import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.effect.TextOverlay
+import androidx.media3.effect.StaticOverlaySettings
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
@@ -4371,6 +4385,70 @@ private fun CommentDialog(videoId: String, repository: SupabaseRepository, signe
     }
 }
 
+
+@OptIn(UnstableApi::class)
+private suspend fun exportEditedVideo(
+    context: Context,
+    source: Uri,
+    startMs: Long,
+    endMs: Long,
+    overlayText: String
+): java.io.File = suspendCancellableCoroutine { continuation ->
+    val output = java.io.File.createTempFile("alrafidain_edit_", ".mp4", context.cacheDir)
+    var transformer: Transformer? = null
+    try {
+        val clipping = MediaItem.ClippingConfiguration.Builder()
+            .setStartPositionMs(startMs.coerceAtLeast(0L))
+            .setEndPositionMs(endMs.coerceAtLeast(startMs + 500L))
+            .build()
+        val mediaItem = MediaItem.Builder()
+            .setUri(source)
+            .setClippingConfiguration(clipping)
+            .build()
+        val videoEffects = if (overlayText.isBlank()) {
+            emptyList()
+        } else {
+            val styledText = SpannableString(overlayText.trim()).apply {
+                setSpan(ForegroundColorSpan(android.graphics.Color.WHITE), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(BackgroundColorSpan(android.graphics.Color.argb(170, 0, 0, 0)), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            val settings = StaticOverlaySettings.Builder()
+                .setOverlayFrameAnchor(0f, -0.72f)
+                .setBackgroundFrameAnchor(0f, -0.72f)
+                .build()
+            listOf(OverlayEffect(listOf(TextOverlay.createStaticTextOverlay(styledText, settings))))
+        }
+        val editedItem = EditedMediaItem.Builder(mediaItem)
+            .setEffects(Effects(emptyList(), videoEffects))
+            .build()
+        transformer = Transformer.Builder(context)
+            .addListener(object : Transformer.Listener {
+                override fun onCompleted(
+                    composition: androidx.media3.transformer.Composition,
+                    exportResult: androidx.media3.transformer.ExportResult
+                ) {
+                    if (continuation.isActive) continuation.resume(output)
+                }
+                override fun onError(
+                    composition: androidx.media3.transformer.Composition,
+                    exportResult: androidx.media3.transformer.ExportResult,
+                    exportException: androidx.media3.transformer.ExportException
+                ) {
+                    output.delete()
+                    if (continuation.isActive) continuation.resumeWithException(exportException)
+                }
+            })
+            .build()
+        continuation.invokeOnCancellation {
+            runCatching { transformer?.cancel() }
+            output.delete()
+        }
+        transformer?.start(editedItem, output.absolutePath)
+    } catch (error: Throwable) {
+        output.delete()
+        if (continuation.isActive) continuation.resumeWithException(error)
+    }
+}
 @Composable
 private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onUploaded: () -> Unit) {
     val scope = rememberCoroutineScope()
