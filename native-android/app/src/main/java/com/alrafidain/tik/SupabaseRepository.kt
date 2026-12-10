@@ -1456,6 +1456,9 @@ class SupabaseRepository(private val context: Context) {
     fun closeFootballPredictionPicks(): JSONObject =
         footballRpc("admin_close_football_prediction_picks", JSONObject())
 
+    fun finalizeFootballPredictionRound(): JSONObject =
+        footballRpc("admin_finalize_football_prediction_round", JSONObject())
+
     fun setFootballTeamResult(teamId: String, result: String): JSONObject {
         if (result !in setOf("pending", "won", "lost", "draw")) throw IOException("نتيجة الفريق غير صحيحة")
         return footballRpc("admin_set_football_team_result",
