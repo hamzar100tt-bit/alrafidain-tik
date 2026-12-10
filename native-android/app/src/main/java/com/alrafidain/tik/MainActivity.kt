@@ -4502,14 +4502,7 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
         message = "تم اختيار الفيديو. راجعه واقصه وأضف الكتابة قبل النشر."
     }
 
-    fun openDeviceStudio(mimeType: String) {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = mimeType
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }
-        if (mimeType.startsWith("video/")) videoPicker.launch(intent) else photoPicker.launch(intent)
-    }
+
 
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val uri = result.data?.data
@@ -4518,6 +4511,14 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val uri = result.data?.data
         if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) upload(uri, true)
+    }
+    fun openDeviceStudio(mimeType: String) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mimeType
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        if (mimeType.startsWith("video/")) videoPicker.launch(intent) else photoPicker.launch(intent)
     }
     val cameraPhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
