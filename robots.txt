@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://hamzar100tt-bit.github.io/alrafidain-tik/sitemap.xml
