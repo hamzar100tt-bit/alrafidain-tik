@@ -2,6 +2,11 @@ name: Build Native Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      version_code:
+        description: 'Android versionCode for the official release'
+        required: true
+        default: '607'
   pull_request:
     branches: [main, feature/short-id-compact-levels-admin-wallet]
     paths:
@@ -34,7 +39,7 @@ jobs:
       - name: Build preview APK
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-        run: gradle -p native-android -PAPP_VERSION_CODE=${{ github.run_number }} :app:assembleDebug
+        run: gradle -p native-android -PAPP_VERSION_CODE=${{ inputs.version_code || github.run_number }} :app:assembleDebug
 
       - name: Upload preview APK
         uses: actions/upload-artifact@v4
@@ -59,7 +64,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle -p native-android -PAPP_VERSION_CODE=${{ github.run_number }} :app:assembleRelease
+        run: gradle -p native-android -PAPP_VERSION_CODE=${{ inputs.version_code || github.run_number }} :app:assembleRelease
 
       - name: Upload official APK
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
@@ -74,8 +79,8 @@ jobs:
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-release-${{ github.run_number }}
-          name: Alrafidain Tik official release ${{ github.run_number }}
+          tag_name: android-release-${{ inputs.version_code || github.run_number }}
+          name: Alrafidain Tik official release ${{ inputs.version_code || github.run_number }}
           prerelease: false
           files: native-android/app/build/outputs/apk/release/app-release.apk
 
