@@ -5509,12 +5509,14 @@ private fun AdminFootballWalletDialog(repository: SupabaseRepository, onDismiss:
                         Text("رصيد محفظة كرة القدم: ${formatSupportDiamonds(target.footballPoints)} ⚽", color = Color(0xFF167A4B), fontWeight = FontWeight.Bold)
                     }
                     Box {
-                        OutlinedTextField(
-                            value = "%,d".format(java.util.Locale.US, amount.toInt()),
-                            onValueChange = {}, readOnly = true, label = { Text("اختر مبلغ الفيش") },
-                            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
-                            modifier = Modifier.fillMaxWidth().clickable { amountMenu = true }
-                        )
+                        OutlinedButton(
+                            onClick = { amountMenu = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("المبلغ: %,d فيشة".format(java.util.Locale.US, amount.toInt()))
+                            Spacer(Modifier.weight(1f))
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
                         DropdownMenu(expanded = amountMenu, onDismissRequest = { amountMenu = false }) {
                             allowedAmounts.forEach { value ->
                                 DropdownMenuItem(
