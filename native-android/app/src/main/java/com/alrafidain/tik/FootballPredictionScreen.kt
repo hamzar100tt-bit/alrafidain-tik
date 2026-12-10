@@ -459,6 +459,29 @@ private fun FootballAdminPanel(
         Text("لوحة مدير توقعات كرة القدم", color = FootballGold, fontSize = 18.sp, fontWeight = FontWeight.Black)
         Text("سعر الوصل ثابت 5,000 فيشة، والجائزة 25,000 فيشة عند صحة الفرق الخمسة كلها. أدخل 20 فريقاً كل يوم.", color = FootballMuted, fontSize = 11.sp)
         if (round == null || round.optString("status") == "settled") {
+            if (round != null) {
+                Text("نتائج الجولة السابقة: ${round.optString("title")}", color = Color.White, fontWeight = FontWeight.Bold)
+                teams.forEach { team ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(FootballCard).padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(team.name, color = Color.White, fontSize = 12.sp)
+                        Text(predictionStatusLabel(team.result), color = if (team.result == "won") FootballGreen else FootballGold, fontSize = 11.sp)
+                    }
+                }
+                Text("الوصولات النهائية: ${tickets.length()}", color = FootballGold, fontWeight = FontWeight.Bold)
+                (0 until tickets.length()).forEach { index ->
+                    val item = tickets.optJSONObject(index) ?: JSONObject()
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(FootballCard).padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item.optString("display_name", "مستخدم"), color = Color.White, fontSize = 12.sp)
+                            Text(item.optString("receipt_code"), color = FootballMuted, fontSize = 10.sp)
+                        }
+                        Text(predictionStatusLabel(item.optString("status")), color = if (item.optString("status") == "won") FootballGreen else FootballGold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                }
+            }
+            if (round == null || round.optString("round_date") != java.time.LocalDate.now().toString()) {
             Text("إنشاء مسابقة اليوم", color = Color.White, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 value = title, onValueChange = { title = it.take(100) },
@@ -517,6 +540,9 @@ private fun FootballAdminPanel(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = FootballGold)
             ) { Text(if (creating) "جارٍ نشر الجولة..." else "نشر فرق اليوم الـ20", color = FootballNavy, fontWeight = FontWeight.Black) }
+            } else {
+                Text("تم إكمال نتائج مسابقة اليوم. يمكنك نشر الجولة الجديدة في اليوم التالي.", color = FootballMuted, fontSize = 12.sp)
+            }
         } else {
             val roundStatus = round.optString("status")
             Text("${round.optString("title")} • ${round.optString("round_date")}", color = Color.White, fontWeight = FontWeight.Bold)
