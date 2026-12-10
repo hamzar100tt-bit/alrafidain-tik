@@ -1,6 +1,7 @@
 package com.alrafidain.tik
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -57,7 +58,7 @@ fun GamesHubScreen(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("ألعاب الرافدين", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-            Text("رجوع ←", color = NeonBlue, modifier = Modifier.padding(8.dp))
+            Text("رجوع ←", color = NeonBlue, modifier = Modifier.padding(8.dp).clickable { onBack() })
         }
         Column(Modifier.fillMaxWidth().background(Color(0xFF171C29), RoundedCornerShape(18.dp)).padding(16.dp)) {
             Text("رصيد فيش الألعاب", color = Color.LightGray, fontSize = 13.sp)
@@ -78,7 +79,6 @@ fun GamesHubScreen(
 
 @Composable
 private fun GameChoiceCard(emoji: String, title: String, subtitle: String, accent: Color, onClick: () -> Unit) {
-    androidx.compose.foundation.clickable
     Column(
         Modifier.fillMaxWidth().border(1.dp, accent.copy(alpha = .65f), RoundedCornerShape(20.dp))
             .background(Color(0xFF111722), RoundedCornerShape(20.dp))
@@ -142,7 +142,7 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
 
             // Fast reactive opponent with a small reaction delay and bounded movement.
             val aiTarget = ballX.coerceIn(.12f, .88f)
-            val aiSpeed = .78f
+            val aiSpeed = .49f
             aiX += (aiTarget - aiX).coerceIn(-aiSpeed * step, aiSpeed * step)
 
             if (vy < 0f && ballY < .13f && abs(ballX - aiX) < .18f) {
@@ -174,7 +174,7 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(Color(0xFF050608)).padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("← رجوع", color = Color.White, modifier = Modifier.weight(1f))
+            Text("← رجوع", color = Color.White, modifier = Modifier.weight(1f).clickable { onBack() })
             Text("مواجهة النيون", color = NeonGreen, fontSize = 20.sp, fontWeight = FontWeight.Black)
             Text("⏸", color = Color.White, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
         }
