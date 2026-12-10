@@ -106,7 +106,6 @@ import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.effect.TextOverlay
-import androidx.media3.effect.StaticOverlaySettings
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -4412,11 +4411,7 @@ private suspend fun exportEditedVideo(
                 setSpan(ForegroundColorSpan(android.graphics.Color.WHITE), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 setSpan(BackgroundColorSpan(android.graphics.Color.argb(170, 0, 0, 0)), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
-            val settings = StaticOverlaySettings.Builder()
-                .setOverlayFrameAnchor(0f, -0.72f)
-                .setBackgroundFrameAnchor(0f, -0.72f)
-                .build()
-            listOf(OverlayEffect(listOf(TextOverlay.createStaticTextOverlay(styledText, settings))))
+            listOf(OverlayEffect(listOf(TextOverlay.createStaticTextOverlay(styledText))))
         }
         val editedItem = EditedMediaItem.Builder(mediaItem)
             .setEffects(Effects(emptyList(), videoEffects))
