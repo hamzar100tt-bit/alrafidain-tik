@@ -131,7 +131,7 @@ fun FootballPredictionScreen(onBack: () -> Unit) {
                     val adminAllowed = runCatching { repository.isSuperAdmin() }.getOrDefault(false)
                     val active = runCatching { repository.loadActiveFootballPredictionRound() }.getOrDefault(JSONObject())
                     val mine = runCatching { repository.loadMyFootballPredictionTickets() }.getOrDefault(JSONArray())
-                    val points = runCatching { repository.loadMyGamePoints() }.getOrDefault(0L)
+                    val points = runCatching { repository.loadMyFootballWallet() }.getOrDefault(0L)
                     val manager = if (adminAllowed) runCatching {
                         repository.loadAdminFootballPredictionRound()
                     }.getOrDefault(JSONObject()) else JSONObject()
@@ -175,12 +175,12 @@ fun FootballPredictionScreen(onBack: () -> Unit) {
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FootballStatCard("رصيد الألعاب", "%,d".format(Locale.US, gamePoints), Modifier.weight(1f))
+            FootballStatCard("محفظة كرة القدم", "%,d".format(Locale.US, gamePoints), Modifier.weight(1f))
             FootballStatCard("سعر الوصل", "5,000", Modifier.weight(1f))
             FootballStatCard("الجائزة", "25,000", Modifier.weight(1f))
         }
         Text(
-            "رصيد الألعاب موحّد لكل الألعاب ومنفصل عن ماسات الدعم والهدايا. لا يوجد سحب أو تحويل أموال.",
+            "محفظة كرة القدم موحّد لكل الألعاب ومنفصل عن ماسات الدعم والهدايا. لا يوجد سحب أو تحويل أموال.",
             color = FootballMuted, fontSize = 11.sp, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
@@ -271,7 +271,7 @@ fun FootballPredictionScreen(onBack: () -> Unit) {
                         )
                     }
                     if (gamePoints < 5000L) {
-                        Text("رصيدك الحالي لا يكفي. اطلب شحن فيش الألعاب من المدير.", color = Color(0xFFFFB5A5), fontSize = 12.sp)
+                        Text("رصيدك الحالي لا يكفي. اطلب شحن فيش كرة القدم من المدير.", color = Color(0xFFFFB5A5), fontSize = 12.sp)
                     }
                     receiptCode?.let {
                         FootballInfo("تم إصدار وصل اختيارك بنجاح. رقم الوصل: $it")
@@ -294,7 +294,7 @@ fun FootballPredictionScreen(onBack: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("الفرق المختارة:")
                     teams.filter { selectedIds.contains(it.id) }.forEach { Text("• ${it.name}") }
-                    Text("سيتم خصم 5,000 فيشة من رصيد الألعاب.")
+                    Text("سيتم خصم 5,000 فيشة من محفظة كرة القدم.")
                     Text("إذا فازت الفرق الخمسة كلها، تحصل على 25,000 فيشة.")
                     Text("النقاط افتراضية ولا يمكن سحبها أو تحويلها إلى أموال.")
                 }
@@ -416,7 +416,7 @@ private fun FootballTicketCard(ticket: FootballTicketUi) {
                 Text(predictionStatusLabel(pick.result), color = if (pick.result == "won") FootballGreen else FootballGold, fontSize = 11.sp)
             }
         }
-        if (ticket.status == "won") Text("مبروك! تمت إضافة 25,000 فيشة إلى رصيد ألعابك.", color = FootballGreen, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        if (ticket.status == "won") Text("مبروك! تمت إضافة 25,000 فيشة إلى محفظة كرة القدم.", color = FootballGreen, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         if (ticket.status == "lost") Text("لم تكتمل التوقعات الخمسة. حظاً أوفر في المرة القادمة.", color = Color(0xFFFFB5A5), fontSize = 12.sp)
     }
 }
@@ -630,7 +630,7 @@ private fun FootballAdminPanel(
             onDismissRequest = { if (!busy) confirmFinalization = false },
             title = { Text("اعتماد نتائج المسابقة؟") },
             text = {
-                Text("بعد الاعتماد سيتم إغلاق الجولة نهائياً، وإصدار وصولات الفوز والخسارة. من اختار خمسة فرق فائزة يحصل على 25,000 فيشة ألعاب. لن تستطيع تعديل النتائج بعد ذلك.")
+                Text("بعد الاعتماد سيتم إغلاق الجولة نهائياً، وإصدار وصولات الفوز والخسارة. من اختار خمسة فرق فائزة يحصل على 25,000 فيشة كرة قدم. لن تستطيع تعديل النتائج بعد ذلك.")
             },
             confirmButton = {
                 TextButton(
