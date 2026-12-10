@@ -39,7 +39,14 @@ jobs:
       - name: Build preview APK
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-        run: gradle -p native-android -PAPP_VERSION_CODE=${{ inputs.version_code || github.run_number }} :app:assembleDebug
+          VERSION_CODE_INPUT: ${{ inputs.version_code || github.run_number }}
+        run: |
+          VERSION_CODE="$(printf '%s' "$VERSION_CODE_INPUT" | grep -oE '^[0-9]+')"
+          if [ -z "$VERSION_CODE" ]; then
+            echo "version_code must start with a number, for example 607."
+            exit 1
+          fi
+          gradle -p native-android -PAPP_VERSION_CODE="$VERSION_CODE" :app:assembleDebug
 
       - name: Upload preview APK
         uses: actions/upload-artifact@v4
@@ -64,7 +71,14 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle -p native-android -PAPP_VERSION_CODE=${{ inputs.version_code || github.run_number }} :app:assembleRelease
+          VERSION_CODE_INPUT: ${{ inputs.version_code || github.run_number }}
+        run: |
+          VERSION_CODE="$(printf '%s' "$VERSION_CODE_INPUT" | grep -oE '^[0-9]+')"
+          if [ -z "$VERSION_CODE" ]; then
+            echo "version_code must start with a number, for example 607."
+            exit 1
+          fi
+          gradle -p native-android -PAPP_VERSION_CODE="$VERSION_CODE" :app:assembleRelease
 
       - name: Upload official APK
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
