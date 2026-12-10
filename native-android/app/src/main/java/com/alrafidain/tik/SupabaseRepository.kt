@@ -1312,15 +1312,24 @@ class SupabaseRepository(private val context: Context) {
     fun uploadVideo(uri: Uri, caption: String): String {
         val token = accessToken ?: throw IOException("سجّل الدخول أولاً")
         val userId = currentUserId() ?: throw IOException("تعذر تحديد الحساب الحالي")
-        val mime = context.contentResolver.getType(uri) ?: "video/mp4"
+        val mime = if (uri.scheme == "file") {
+            android.webkit.MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase().orEmpty())
+                ?: "video/mp4"
+        } else {
+            context.contentResolver.getType(uri) ?: "video/mp4"
+        }
         if (!mime.startsWith("video/")) throw IOException("الملف المحدد ليس فيديو")
 
         // Stream the selected content into a temporary cache file instead of
         // readBytes(), which could hold a video of up to 100 MB in RAM.
         val tempVideo = java.io.File.createTempFile("alrafidain_upload_", ".video", context.cacheDir)
         try {
-            val input = context.contentResolver.openInputStream(uri)
-                ?: throw IOException("تعذر قراءة الفيديو من الجهاز")
+            val input = if (uri.scheme == "file") {
+                java.io.FileInputStream(java.io.File(requireNotNull(uri.path)))
+            } else {
+                context.contentResolver.openInputStream(uri)
+            } ?: throw IOException("تعذر قراءة الفيديو من الجهاز")
             input.use { source ->
                 tempVideo.outputStream().buffered().use { destination ->
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
