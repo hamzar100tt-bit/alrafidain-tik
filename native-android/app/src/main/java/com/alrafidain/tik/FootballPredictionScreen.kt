@@ -687,8 +687,8 @@ private fun saveFootballResult(
         onBusy(true)
         try {
             val response = withContext(Dispatchers.IO) { repository.setFootballTeamResult(teamId, result) }
-            onMessage(if (response.optBoolean("round_settled")) {
-                "اكتملت النتائج وتم إصدار وصولات الفوز والخسارة."
+            onMessage(if (response.optBoolean("ready_to_finalize")) {
+                "اكتملت نتائج الفرق العشرين. راجعها ثم اضغط اعتماد النتائج النهائية."
             } else "تم حفظ النتيجة.")
             onChanged()
         } catch (e: Exception) {
