@@ -72,11 +72,11 @@ fun GamesHubScreen(onBack: () -> Unit) {
             Text("رصيد مستقل عن المجوهرات والهدايا", color = Color(0xFF9CA8B8), fontSize = 11.sp)
         }
         Text("اختر لعبتك", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        GameChoiceCard("⚡", "مواجهة النيون", "لاعب ضد جهاز ذكي • أول من يسجل 7 أهداف", NeonGreen) { selectedGame = "neon" }
+        GameChoiceCard("⚽", "توقع الفائز - كرة القدم", "اختر 5 فرق من 20 • جائزة افتراضية 25,000 فيشة", NeonYellow) { selectedGame = "football" }\n        GameChoiceCard("⚡", "مواجهة النيون", "لاعب ضد جهاز ذكي • أول من يسجل 7 أهداف", NeonGreen) { selectedGame = "neon" }
         GameChoiceCard("🍒", "YUMMY", "لعبة الفواكه الحالية", Color(0xFFFF8CC8)) { selectedGame = "yummy" }
         message?.let { Text(it, color = Color(0xFFFFA0A0), fontSize = 12.sp) }
         Spacer(Modifier.weight(1f))
-        Text("رسوم اللعب والجوائز ستُفعّل بعد اعتماد طريقة توزيع الجائزة.", color = Color(0xFF9CA8B8), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text("رصيد افتراضي موحّد للألعاب، منفصل عن ماسات الدعم والهدايا ولا يمكن سحبه أو تحويله.", color = Color(0xFF9CA8B8), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Button(onClick = onBack, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF252D3D))) {
             Text("العودة إلى التطبيق")
         }
