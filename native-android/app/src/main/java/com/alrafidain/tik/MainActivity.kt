@@ -4635,6 +4635,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var supportLevelsOpen by remember { mutableStateOf(false) }
     var adminWalletOpen by remember { mutableStateOf(false) }
     var adminGamePointsOpen by remember { mutableStateOf(false) }
+    var adminFootballWalletOpen by remember { mutableStateOf(false) }
     var adminAccess by remember { mutableStateOf(false) }
     var selectedProfilePost by remember { mutableStateOf<TikVideo?>(null) }
 
@@ -4705,6 +4706,8 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                             onClick = { menuOpen = false; adminWalletOpen = true })
                         if (adminAccess) DropdownMenuItem(text = { Text("إدارة فيش الألعاب") }, leadingIcon = { Icon(Icons.Default.SportsEsports, null) },
                             onClick = { menuOpen = false; adminGamePointsOpen = true })
+                        if (adminAccess) DropdownMenuItem(text = { Text("محفظة كرة القدم") }, leadingIcon = { Icon(Icons.Default.SportsSoccer, null) },
+                            onClick = { menuOpen = false; adminFootballWalletOpen = true })
                         DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
                             onClick = { menuOpen = false; settingsOpen = true })
                         DropdownMenuItem(text = { Text("تبديل الحساب") }, leadingIcon = { Icon(Icons.Default.SwitchAccount, null) },
@@ -4950,6 +4953,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     }
     if (adminWalletOpen && adminAccess) AdminWalletDialog(repository, onDismiss = { adminWalletOpen = false })
     if (adminGamePointsOpen && adminAccess) AdminGamePointsDialog(repository, onDismiss = { adminGamePointsOpen = false })
+    if (adminFootballWalletOpen && adminAccess) AdminFootballWalletDialog(repository, onDismiss = { adminFootballWalletOpen = false })
     if (settingsOpen) AlertDialog(
         onDismissRequest = { settingsOpen = false },
         title = { Text("الإعدادات والحساب") },
@@ -5424,6 +5428,124 @@ private fun AdminWalletDialog(repository: SupabaseRepository, onDismiss: () -> U
                 if (busy) CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally), color = Brand)
                 Text("كل شحن أو سحب يُسجَّل في سجل الإدارة، والسحب لا يتجاوز رصيد الحساب.",
                     color = Muted, fontSize = 10.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("إغلاق") } }
+    )
+}
+
+@Composable
+private fun AdminFootballWalletDialog(repository: SupabaseRepository, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val allowedAmounts = listOf(5000,10000,15000,20000,25000,30000,35000,40000,45000,50000)
+    var publicId by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf(allowedAmounts.first().toString()) }
+    var amountMenu by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf("") }
+    var account by remember { mutableStateOf<SupabaseRepository.AdminFootballWalletAccount?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    fun searchAccount() {
+        val id = publicId.toLongOrNull()
+        if (publicId.length != 8 || id == null) { message = "اكتب ID صحيح من 8 أرقام"; return }
+        scope.launch {
+            busy = true; message = null
+            try {
+                account = withContext(Dispatchers.IO) { repository.loadAdminFootballWalletByPublicId(id) }
+                message = "تم العثور على الحساب"
+            } catch (e: Exception) { account = null; message = e.message ?: "تعذر العثور على الحساب" }
+            finally { busy = false }
+        }
+    }
+
+    fun changeBalance(action: String) {
+        val target = account ?: return
+        val quantity = amount.toLongOrNull() ?: return
+        scope.launch {
+            busy = true; message = null
+            try {
+                val balance = withContext(Dispatchers.IO) {
+                    repository.adjustAdminFootballWalletByPublicId(target.publicId, quantity, action, note)
+                }
+                account = target.copy(footballPoints = balance)
+                message = if (action == "add") "تمت إضافة الفيش إلى محفظة كرة القدم" else "تم سحب الفيش من محفظة كرة القدم"
+                note = ""
+            } catch (e: Exception) { message = e.message ?: "تعذر تعديل محفظة كرة القدم" }
+            finally { busy = false }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.SportsSoccer, contentDescription = null, tint = Color(0xFF16834B))
+                Text("محفظة كرة القدم", fontWeight = FontWeight.Black)
+            }
+        },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Text("محفظة مستقلة عن رصيد الألعاب العام والماسات والدعم والهدايا. الإدارة فقط تستطيع الإضافة والسحب بواسطة ID الحساب.", color = Muted, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = publicId,
+                    onValueChange = { publicId = it.filter(Char::isDigit).take(8); account = null },
+                    label = { Text("ID الحساب") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = { searchAccount() }, enabled = !busy && publicId.length == 8,
+                    modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Brand)
+                ) { Text("بحث عن الحساب") }
+                account?.let { target ->
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFF1F3F7)).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(target.displayName.ifBlank { target.username }, color = Ink, fontWeight = FontWeight.Bold)
+                        Text("@${target.username} • ID: ${target.publicId}", color = Muted, fontSize = 11.sp)
+                        Text("رصيد محفظة كرة القدم: ${formatSupportDiamonds(target.footballPoints)} ⚽", color = Color(0xFF167A4B), fontWeight = FontWeight.Bold)
+                    }
+                    Box {
+                        OutlinedTextField(
+                            value = "%,d".format(java.util.Locale.US, amount.toInt()),
+                            onValueChange = {}, readOnly = true, label = { Text("اختر مبلغ الفيش") },
+                            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
+                            modifier = Modifier.fillMaxWidth().clickable { amountMenu = true }
+                        )
+                        DropdownMenu(expanded = amountMenu, onDismissRequest = { amountMenu = false }) {
+                            allowedAmounts.forEach { value ->
+                                DropdownMenuItem(
+                                    text = { Text("%,d فيشة".format(java.util.Locale.US, value)) },
+                                    onClick = { amount = value.toString(); amountMenu = false }
+                                )
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = note, onValueChange = { note = it.take(200) },
+                        label = { Text("ملاحظة (اختياري)") }, minLines = 1, maxLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { changeBalance("add") }, enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18834B))
+                        ) { Text("إضافة +") }
+                        OutlinedButton(
+                            onClick = { changeBalance("withdraw") }, enabled = !busy,
+                            modifier = Modifier.weight(1f)
+                        ) { Text("سحب −", color = Color(0xFFB42318)) }
+                    }
+                }
+                message?.let {
+                    Text(it, color = if (it.contains("تم")) Color(0xFF167A4B) else MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                }
+                if (busy) CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally), color = Brand)
+                Text("مبالغ محددة من 5,000 إلى 50,000 بزيادة 5,000 فقط. السحب والإضافة محصوران بحساب المدير.", color = Muted, fontSize = 10.sp)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("إغلاق") } }
