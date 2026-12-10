@@ -1459,6 +1459,53 @@ class SupabaseRepository(private val context: Context) {
     fun finalizeFootballPredictionRound(): JSONObject =
         footballRpc("admin_finalize_football_prediction_round", JSONObject())
 
+    fun loadMyFootballWallet(): Long {
+        val request = authedRequest("$base/rest/v1/rpc/get_my_football_wallet")
+            .addHeader("Content-Type", "application/json")
+            .post("{}" .toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحميل محفظة كرة القدم: $body")
+            return body.trim().trim('"').toLongOrNull() ?: 0L
+        }
+    }
+
+    data class AdminFootballWalletAccount(
+        val publicId: Long, val username: String, val displayName: String, val footballPoints: Long
+    )
+
+    fun loadAdminFootballWalletByPublicId(publicId: Long): AdminFootballWalletAccount {
+        val payload = JSONObject().put("p_public_id", publicId)
+        val request = authedRequest("$base/rest/v1/rpc/admin_get_football_wallet_by_public_id")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر العثور على الحساب: $body")
+            val row = JSONObject(body)
+            return AdminFootballWalletAccount(
+                row.optLong("public_id", publicId), row.optString("username"),
+                row.optString("display_name"), row.optLong("football_points", 0L)
+            )
+        }
+    }
+
+    fun adjustAdminFootballWalletByPublicId(publicId: Long, amount: Long, action: String, note: String): Long {
+        if (amount !in listOf(5000L,10000L,15000L,20000L,25000L,30000L,35000L,40000L,45000L,50000L))
+            throw IOException("اختَر مبلغاً من فئات 5,000 إلى 50,000")
+        if (action !in setOf("add","withdraw")) throw IOException("نوع العملية غير صحيح")
+        val payload = JSONObject().put("p_public_id",publicId).put("p_amount",amount)
+            .put("p_action",action).put("p_note",note)
+        val request = authedRequest("$base/rest/v1/rpc/admin_adjust_football_wallet_by_public_id")
+            .addHeader("Content-Type","application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تعديل محفظة كرة القدم: $body")
+            return body.trim().trim('"').toLongOrNull() ?: throw IOException("تعذر قراءة الرصيد الجديد")
+        }
+    }
+
     fun setFootballTeamResult(teamId: String, result: String): JSONObject {
         if (result !in setOf("pending", "won", "lost", "draw")) throw IOException("نتيجة الفريق غير صحيحة")
         return footballRpc("admin_set_football_team_result",
