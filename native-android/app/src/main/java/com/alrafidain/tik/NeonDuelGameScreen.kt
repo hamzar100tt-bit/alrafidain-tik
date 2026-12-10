@@ -112,11 +112,12 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
     var entryFee by remember { mutableIntStateOf(100) }
     var playerX by remember { mutableFloatStateOf(.5f) }
+    var playerY by remember { mutableFloatStateOf(.82f) }
     var aiX by remember { mutableFloatStateOf(.5f) }
     var ballX by remember { mutableFloatStateOf(.5f) }
     var ballY by remember { mutableFloatStateOf(.5f) }
-    var vx by remember { mutableFloatStateOf(.24f) }
-    var vy by remember { mutableFloatStateOf(.36f) }
+    var vx by remember { mutableFloatStateOf(.72f) }
+    var vy by remember { mutableFloatStateOf(1.05f) }
     var playerScore by remember { mutableIntStateOf(0) }
     var aiScore by remember { mutableIntStateOf(0) }
     var running by remember { mutableStateOf(false) }
@@ -136,8 +137,8 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
     fun resetBall(towardPlayer: Boolean) {
         ballX = .5f
         ballY = .5f
-        vx = if (Random.nextBoolean()) .20f else -.20f
-        vy = if (towardPlayer) .34f else -.34f
+        vx = if (Random.nextBoolean()) .58f else -.58f
+        vy = if (towardPlayer) .92f else -.92f
     }
 
 
@@ -179,13 +180,13 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
                 vx += (ballX - aiX) * .55f
                 ballY = .13f
             }
-            if (vy > 0f && ballY > .87f && abs(ballX - playerX) < .19f) {
-                vy = -abs(vy) * 1.025f
-                vx += (ballX - playerX) * .62f
-                ballY = .87f
+            if (vy > 0f && ballY >= playerY - .075f && ballY <= playerY + .10f && abs(ballX - playerX) < .145f) {
+                vy = -abs(vy) * 1.08f
+                vx += (ballX - playerX) * 1.15f
+                ballY = playerY - .075f
             }
-            vx = vx.coerceIn(-.58f, .58f)
-            vy = vy.coerceIn(-.70f, .70f)
+            vx = vx.coerceIn(-1.35f, 1.35f)
+            vy = vy.coerceIn(-1.75f, 1.75f)
 
             if (ballY < .015f) {
                 playerScore++
@@ -203,23 +204,26 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(Color(0xFF050608)).padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("← رجوع", color = Color.White, modifier = Modifier.weight(1f).clickable { onBack() })
+            Text("‹", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onBack() }.padding(horizontal = 10.dp))
             Text("مواجهة النيون", color = NeonGreen, fontSize = 20.sp, fontWeight = FontWeight.Black)
             Text("⏸", color = Color.White, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
         }
         Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth().background(Color(0xFF11151C), RoundedCornerShape(14.dp)).padding(10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Text("الجهاز  $aiScore", color = NeonRed, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Text("أول إلى 7", color = Color.White, fontSize = 14.sp)
-            Text("$playerScore  أنت", color = NeonGreen, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        if (running || finished) {
+            Row(Modifier.fillMaxWidth().background(Color(0xFF11151C), RoundedCornerShape(14.dp)).padding(10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Text("الجهاز  $aiScore", color = NeonRed, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("أول إلى 7", color = Color.White, fontSize = 14.sp)
+                Text("$playerScore  أنت", color = NeonGreen, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
+            Spacer(Modifier.height(8.dp))
         }
-        Spacer(Modifier.height(8.dp))
-        Canvas(
+        if (running || finished) Canvas(
             Modifier.weight(1f).fillMaxWidth().border(2.dp, Color(0xFF252A32))
                 .pointerInput(running, finished) {
                     detectDragGestures { change, drag ->
                         change.consume()
-                        playerX = (playerX + drag.x / size.width).coerceIn(.10f, .90f)
+                        playerX = (playerX + drag.x / size.width).coerceIn(.055f, .945f)
+                        playerY = (playerY + drag.y / size.height).coerceIn(.53f, .945f)
                     }
                 }
         ) {
@@ -239,15 +243,15 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
             // AI paddle, player paddle and glowing puck
             drawCircle(NeonRed.copy(alpha=.22f), w*.075f, Offset(aiX*w,h*.105f))
             drawCircle(NeonRed, w*.052f, Offset(aiX*w,h*.105f), style=Stroke(7.dp.toPx()))
-            drawCircle(NeonGreen.copy(alpha=.22f), w*.075f, Offset(playerX*w,h*.895f))
-            drawCircle(NeonGreen, w*.052f, Offset(playerX*w,h*.895f), style=Stroke(7.dp.toPx()))
+            drawCircle(NeonGreen.copy(alpha=.22f), w*.075f, Offset(playerX*w,playerY*h))
+            drawCircle(NeonGreen, w*.052f, Offset(playerX*w,playerY*h), style=Stroke(7.dp.toPx()))
             drawCircle(Color.White.copy(alpha=.18f), w*.043f, Offset(ballX*w,ballY*h))
             drawCircle(Color.White, w*.025f, Offset(ballX*w,ballY*h))
         }
         Spacer(Modifier.height(8.dp))
         Text(note, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
         if (!running && !finished) {
-            Text("رسوم دخول الجولة:", color = Color.LightGray, fontSize = 12.sp)
+            Text("اختر مبلغ الدخول", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(100,250,500,1000).forEach { amount ->
                     Button(onClick = { entryFee = amount }, colors = ButtonDefaults.buttonColors(containerColor = if (entryFee == amount) NeonGreen.copy(alpha=.25f) else Color(0xFF202630))) {
@@ -256,7 +260,7 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
                 }
             }
             Text(if (loading) "جارٍ تحميل الرصيد..." else "رصيدك: %,d فيشة".format(gamePoints), color = NeonYellow, fontSize = 13.sp)
-            Text("الفائز يحصل على ضعف رسوم الدخول • الخاسر لا يسترد رسومه", color = Color(0xFFFFC66D), fontSize = 11.sp)
+            Text("الفائز يحصل على ضعف رسوم الدخول • الخاسر يخسر رسوم الدخول", color = Color(0xFFFFC66D), fontSize = 11.sp)
             Button(onClick = {
                 if (!busy && !loading) {
                     busy = true
