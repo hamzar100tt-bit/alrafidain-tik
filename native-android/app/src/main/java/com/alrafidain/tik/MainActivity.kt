@@ -200,7 +200,8 @@ private fun AlrafidainApp() {
             5 -> if (signedIn) NativeCameraScreen(repository, onBack = { selected = 2 }, onUploaded = { refreshFeed(); selected = 0 }) else GuestGate { showAuth = true }
             6 -> UploadScreen(repository, onBack = { selected = 0 }, onUploaded = { refreshFeed(); selected = 0 })
             7 -> if (signedIn) BilliardScreen(repository, onBack = { selected = 0 }) else GuestGate { showAuth = true }
-            8 -> if (signedIn) YummyGameScreen(onBack = { selected = 0 }) else GuestGate { showAuth = true }
+            8 -> GamesHubScreen(onBack = { selected = 0 }, onPlayFruit = { selected = 9 })
+            9 -> if (signedIn) YummyGameScreen(onBack = { selected = 8 }) else GuestGate { showAuth = true }
         }
 
         if (selected == 0) {
@@ -246,12 +247,12 @@ private fun AlrafidainApp() {
 
         AppUpdatePrompt()
 
-        if (selected != 6 && selected != 8 && !(selected == 2 && liveRoomExpanded)) {
+        if (selected != 6 && selected != 9 && !(selected == 2 && liveRoomExpanded)) {
             NavigationBar(
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .fillMaxWidth(),
-                containerColor = if (selected == 5 || selected == 7) Color.White else Color.Transparent,
+                containerColor = when (selected) { 5, 7 -> Color.White; 8 -> Color(0xFF08162D); else -> Color.Transparent },
                 tonalElevation = 0.dp,
                 windowInsets = WindowInsets(0)
             ) {
