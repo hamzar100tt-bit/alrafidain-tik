@@ -1405,4 +1405,77 @@ class SupabaseRepository(private val context: Context) {
             return JSONObject(body)
         }
     }
+    private fun footballRpc(name: String, payload: JSONObject): JSONObject {
+        val request = authedRequest("$base/rest/v1/rpc/$name")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر تنفيذ طلب توقعات كرة القدم (${response.code})")
+            }
+            return JSONObject(body)
+        }
+    }
+
+    fun loadActiveFootballPredictionRound(): JSONObject =
+        footballRpc("get_active_football_prediction_round", JSONObject())
+
+    fun loadMyFootballPredictionTickets(): JSONArray {
+        val request = authedRequest("$base/rest/v1/rpc/get_my_football_prediction_tickets")
+            .addHeader("Content-Type", "application/json")
+            .post("{}".toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحميل وصولات التوقعات")
+            return JSONArray(body)
+        }
+    }
+
+    fun submitFootballPrediction(teamIds: List<String>): JSONObject {
+        if (teamIds.size != 5 || teamIds.distinct().size != 5) throw IOException("اختَر خمسة فرق مختلفة بالضبط")
+        val ids = JSONArray().apply { teamIds.forEach { put(it) } }
+        return footballRpc("submit_football_prediction", JSONObject().put("p_team_ids", ids))
+    }
+
+    fun loadAdminFootballPredictionRound(): JSONObject =
+        footballRpc("admin_get_football_prediction_round", JSONObject())
+
+    fun createFootballPredictionRound(title: String, teams: List<Pair<String, String?>>): JSONObject {
+        if (teams.size != 20) throw IOException("يجب إدخال 20 فريقاً بالضبط")
+        val rows = JSONArray()
+        teams.forEach { (name, logoUrl) ->
+            rows.put(JSONObject().put("name", name.trim()).put("logo_url", logoUrl?.takeIf { it.isNotBlank() }))
+        }
+        return footballRpc("admin_create_football_prediction_round",
+            JSONObject().put("p_title", title.trim()).put("p_teams", rows))
+    }
+
+    fun setFootballTeamResult(teamId: String, result: String): JSONObject {
+        if (result !in setOf("pending", "won", "lost", "draw")) throw IOException("نتيجة الفريق غير صحيحة")
+        return footballRpc("admin_set_football_team_result",
+            JSONObject().put("p_team_id", teamId).put("p_result", result))
+    }
+
+    fun uploadFootballTeamLogo(uri: Uri): String {
+        val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val token = accessToken ?: throw IOException("سجّل الدخول أولاً")
+        val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+        if (!mime.startsWith("image/")) throw IOException("اختَر صورة صالحة للفريق")
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw IOException("تعذرت قراءة صورة الفريق")
+        if (bytes.size > 8 * 1024 * 1024) throw IOException("حجم صورة الفريق أكبر من 8 ميغابايت")
+        val extension = when (mime.substringAfter("/", "jpeg")) { "png" -> "png"; "webp" -> "webp"; else -> "jpg" }
+        val path = "$userId/football/${UUID.randomUUID()}.$extension"
+        val upload = Request.Builder().url("$base/storage/v1/object/videos/$path")
+            .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
+            .addHeader("Content-Type", mime).addHeader("x-upsert", "false")
+            .put(bytes.toRequestBody(mime.toMediaType())).build()
+        client.newCall(upload).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("فشل رفع صورة الفريق (${response.code})")
+        }
+        return "$base/storage/v1/object/public/videos/$path"
+    }
 }
