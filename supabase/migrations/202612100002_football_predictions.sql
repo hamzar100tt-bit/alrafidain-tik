@@ -80,18 +80,18 @@ grant select on public.football_points_wallet,public.football_points_ledger to a
 
 create or replace function public.get_my_football_wallet()
 returns bigint language plpgsql stable security definer set search_path = ''
-as $
+as $$
 declare v_user uuid := auth.uid(); v_balance bigint;
 begin
   if v_user is null then raise exception 'سجّل الدخول أولاً'; end if;
   select balance into v_balance from public.football_points_wallet where user_id=v_user;
   return coalesce(v_balance,0);
 end;
-$;
+$$;
 
 create or replace function public.admin_get_football_wallet_by_public_id(p_public_id bigint)
 returns jsonb language plpgsql security definer set search_path = ''
-as $
+as $$
 declare v_row record;
 begin
   if auth.uid() is null or not public.is_super_admin() then raise exception 'غير مخوّل'; end if;
@@ -104,13 +104,13 @@ begin
   return jsonb_build_object('public_id',v_row.public_id,'username',v_row.username,
     'display_name',v_row.display_name,'football_points',v_row.football_points);
 end;
-$;
+$$;
 
 create or replace function public.admin_adjust_football_wallet_by_public_id(
   p_public_id bigint,p_amount bigint,p_action text,p_note text default ''
 )
 returns bigint language plpgsql security definer set search_path = ''
-as $
+as $$
 declare
   v_admin uuid := auth.uid();
   v_user uuid;
@@ -136,7 +136,7 @@ begin
     values(v_user,v_delta,coalesce(nullif(trim(p_note),''),'تعديل محفظة كرة القدم من المدير'),v_admin);
   return v_balance;
 end;
-$;
+$$;
 
 
 alter table public.football_prediction_rounds enable row level security;
