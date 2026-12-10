@@ -724,7 +724,8 @@ class SupabaseRepository(private val context: Context) {
                 creator?.optString("avatar_url")?.takeIf { it.isNotBlank() },
                 item.optString("media_type", "video"),
                 item.optString("visibility", "public"),
-                creator?.optString("username").orEmpty()
+                creator?.optString("username").orEmpty(),
+                item.optLong("view_count", 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
             )
         }
     }
@@ -744,11 +745,34 @@ class SupabaseRepository(private val context: Context) {
         return ids.mapNotNull { id -> byId[id]?.let { parseVideoRows(JSONArray().put(it))[0] } }
     }
 
+    private fun attachVideoViewCounts(posts: List<TikVideo>): List<TikVideo> {
+        if (posts.isEmpty()) return posts
+        val ids = posts.map { it.id }.distinct()
+        val payload = JSONObject().put("p_video_ids", JSONArray(ids))
+        val request = Request.Builder().url("$base/rest/v1/rpc/get_video_view_counts")
+            .addHeader("apikey", key)
+            .addHeader("Authorization", "Bearer ${accessToken ?: key}")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        val counts = client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحميل مشاهدات المنشورات (${response.code})")
+            val rows = JSONArray(body)
+            (0 until rows.length()).associate { index ->
+                val row = rows.getJSONObject(index)
+                row.optString("video_id") to row.optLong("view_count", 0L)
+            }
+        }
+        return posts.map { post ->
+            post.copy(viewCount = counts[post.id]?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt() ?: 0)
+        }
+    }
+
     fun loadMyProfileStats(): TikProfileStats {
         val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
         val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
         val videoRows = fetchAuthedRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=100")
-        val posts = parseVideoRows(videoRows)
+        val posts = attachVideoViewCounts(parseVideoRows(videoRows))
         val following = fetchAuthedRows("follows?follower_id=eq.$userId&select=followed_id").length()
         val followers = fetchAuthedRows("follows?followed_id=eq.$userId&select=follower_id").length()
         val likes = if (posts.isEmpty()) 0 else {
@@ -1120,7 +1144,7 @@ class SupabaseRepository(private val context: Context) {
 
     fun loadPublicProfileStats(userId: String): TikProfileStats {
         val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
-        val posts = parseVideoRows(publicRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=100"))
+        val posts = attachVideoViewCounts(parseVideoRows(publicRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=100")))
         val following = runCatching { fetchAuthedRows("follows?follower_id=eq.$userId&select=followed_id").length() }.getOrDefault(0)
         val followers = runCatching { fetchAuthedRows("follows?followed_id=eq.$userId&select=follower_id").length() }.getOrDefault(0)
         val likes = if (posts.isEmpty()) 0 else runCatching {
