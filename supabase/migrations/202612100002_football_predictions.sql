@@ -330,7 +330,7 @@ $$;
 
 create or replace function public.admin_close_football_prediction_picks()
 returns jsonb language plpgsql security definer set search_path = ''
-as $
+as $$
 declare v_admin uuid := auth.uid(); v_round_id uuid;
 begin
   if v_admin is null or not public.is_super_admin() then raise exception 'غير مخوّل لإدارة المسابقة'; end if;
@@ -342,7 +342,7 @@ begin
     where id=v_round_id;
   return jsonb_build_object('closed',true,'round_id',v_round_id);
 end;
-$;
+$$;
 
 revoke all on function public.get_active_football_prediction_round() from public,anon;
 revoke all on function public.get_my_football_prediction_tickets() from public,anon;
