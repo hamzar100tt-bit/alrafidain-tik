@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "preview/games-bottom-tab-606"
+      - "preview/profile-video-views-607"
     paths:
       - "native-android/**"
       - ".github/workflows/preview-games-tab.yml"
