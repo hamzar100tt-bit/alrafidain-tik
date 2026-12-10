@@ -4874,6 +4874,40 @@ private fun AnimatedWingedProfileAvatar(
 }
 
 @Composable
+private fun ProfilePostsGrid(posts: List<TikVideo>, onPostClick: (TikVideo) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        posts.chunked(3).forEach { rowPosts ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                rowPosts.forEach { post ->
+                    Box(
+                        Modifier.weight(1f).aspectRatio(0.72f)
+                            .background(Color(0xFF211B24))
+                            .clickable { onPostClick(post) }
+                    ) {
+                        if (post.mediaType == "image") {
+                            AsyncImage(model = post.videoUrl, contentDescription = post.caption,
+                                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        } else {
+                            VideoPostThumbnail(videoUrl = post.videoUrl, contentDescription = post.caption, modifier = Modifier.fillMaxSize())
+                            Box(Modifier.align(Alignment.Center).size(32.dp).background(Color.Black.copy(alpha = 0.38f), CircleShape),
+                                contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(23.dp))
+                            }
+                        }
+                        Row(Modifier.align(Alignment.BottomEnd).padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                            Text(post.viewCount.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                repeat((3 - rowPosts.size).coerceAtLeast(0)) {
+                    Spacer(Modifier.weight(1f).aspectRatio(0.72f))
+                }
+            }
+        }
+    }
+}
+@Composable
 private fun ProfileScreen(repository: SupabaseRepository, onSignOut: () -> Unit) {
     var editing by remember { mutableStateOf(false) }
     if (editing) {
@@ -4956,7 +4990,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     val isDesignatedAgentAccount = repository.currentUserId() == DESIGNATED_OWNER_PROFILE_ID
     var avatarLoadFailed by remember(avatar) { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(Color.White).padding(bottom = 82.dp)) {
+    Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState()).padding(bottom = 82.dp)) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 1.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -4992,7 +5026,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
         }
 
         if (loading && profile == null) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Brand)
             }
         } else {
@@ -5132,78 +5166,28 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                         TextButton(onClick = { load() }) { Text("إعادة المحاولة", color = Brand) }
                     }
                 }
-                selectedTab == 1 || selectedTab == 2 -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                selectedTab == 1 || selectedTab == 2 -> Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                     Text(if (selectedTab == 1) "المحتوى الخاص يظهر لك وحدك" else "إعادات النشر ستظهر هنا", color = Color(0xFF777777))
                 }
                 selectedTab == 3 || selectedTab == 4 -> {
                     when {
-                        extraLoading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        extraLoading -> Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(color = Brand)
                         }
-                        extraPosts.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        extraPosts.isEmpty() -> Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                             Text(if (selectedTab == 3) "ماكو فيديوهات محفوظة" else "ماكو إعجابات لحد الآن", color = Muted)
                         }
-                        else -> LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentPadding = PaddingValues(bottom = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            items(extraPosts.size, key = { index -> extraPosts[index].id }) { index ->
-                                val post = extraPosts[index]
-                                Box(Modifier.fillMaxWidth().aspectRatio(0.72f).background(Color(0xFF211B24))) {
-                                    if (post.mediaType == "image") {
-                                        AsyncImage(model = post.videoUrl, contentDescription = post.caption,
-                                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                    } else {
-                                        VideoPostThumbnail(videoUrl = post.videoUrl, contentDescription = post.caption, modifier = Modifier.fillMaxSize())
-                                        Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(28.dp))
-                                    }
-                                }
-                            }
-                        }
+                        else -> ProfilePostsGrid(posts = extraPosts, onPostClick = { selectedProfilePost = it })
                     }
                 }
-                stats?.posts.isNullOrEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                stats?.posts.isNullOrEmpty() -> Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.VideoLibrary, null, tint = Muted, modifier = Modifier.size(42.dp))
                         Spacer(Modifier.height(8.dp))
                         Text("ما نشرت أي فيديو أو صورة لحد الآن", color = Muted)
                     }
                 }
-                else -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    items(stats!!.posts.size, key = { index -> stats!!.posts[index].id }) { index ->
-                        val post = stats!!.posts[index]
-                        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).background(Color(0xFF211B24)).clickable { selectedProfilePost = post }) {
-                            if (post.mediaType == "image") {
-                                AsyncImage(model = post.videoUrl, contentDescription = post.caption,
-                                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            } else {
-                                VideoPostThumbnail(
-                                    videoUrl = post.videoUrl,
-                                    contentDescription = post.caption,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Box(Modifier.align(Alignment.Center).size(34.dp)
-                                    .background(Color.Black.copy(alpha = 0.42f), CircleShape),
-                                    contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.PlayArrow, null, tint = Color(0xFF222222), modifier = Modifier.size(24.dp))
-                                }
-                            }
-                            Row(Modifier.align(Alignment.BottomEnd).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                Text("0", color = Color.White, fontSize = 11.sp)
-                            }
-                        }
-                    }
-                }
+                else -> ProfilePostsGrid(posts = stats!!.posts, onPostClick = { selectedProfilePost = it })
             }
             if (error == null && stats != null) {
                 Text("لقد اطلعت على جميع المنشورات", color = Muted, fontSize = 12.sp,
@@ -5431,51 +5415,26 @@ private fun formatSupportDiamonds(value: Long): String =
     java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(value.coerceAtLeast(0L))
 
 @Composable
-private fun SupportLevelCard(
-    supportPoints: Long,
-    accountLevel: Int,
-    onClick: () -> Unit
-) {
+private fun SupportLevelCard(supportPoints: Long, accountLevel: Int, onClick: () -> Unit) {
     val level = accountLevel.coerceIn(1, 40)
     val currentStart = supportLevelStart(level)
     val nextStart = if (level < 40) supportLevelStart(level + 1) else SUPPORT_LEVEL_40_TARGET
-    val progress = if (level >= 40) 1f else {
-        ((supportPoints - currentStart).toFloat() /
-            (nextStart - currentStart).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-    }
+    val progress = if (level >= 40) 1f else ((supportPoints - currentStart).toFloat() / (nextStart - currentStart).coerceAtLeast(1L)).coerceIn(0f, 1f)
     val remaining = (nextStart - supportPoints).coerceAtLeast(0L)
-    val tierBrush = when (level) {
-        in 1..10 -> Brush.horizontalGradient(listOf(Color(0xFF323C55), Color(0xFF59657C)))
-        in 11..20 -> Brush.horizontalGradient(listOf(Color(0xFF566276), Color(0xFF929EAF)))
-        in 21..30 -> Brush.horizontalGradient(listOf(Color(0xFF94601F), Color(0xFFE1AD43)))
-        in 31..39 -> Brush.horizontalGradient(listOf(Color(0xFF3C287A), Color(0xFF8C65E8)))
-        else -> Brush.horizontalGradient(listOf(Color(0xFF7A4A08), Color(0xFFFFD66B)))
-    }
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(13.dp)).background(tierBrush)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text("الداعم الصاعد", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1)
-                Text("💎 ${formatSupportDiamonds(supportPoints)} دعم", color = Color.White.copy(alpha = .94f), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
-            Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = .18f))
-                .border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp, vertical = 2.dp)) {
-                Text("LV. $level", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.Black.copy(alpha = .22f))) {
-            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color.White))
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("الداعم الصاعد", color = Color(0xFF31394A), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(5.dp))
+            Text("LV. $level", color = Color(0xFF8A6A22), fontSize = 9.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.weight(1f))
+            Text("💎 ${formatSupportDiamonds(supportPoints)}", color = Color(0xFF555B66), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(8.dp))
             Text(if (level >= 40) "أعلى مستوى" else "باقي ${formatSupportDiamonds(remaining)} للفل ${level + 1}",
-                color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text("كل المستويات ›", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                color = Color(0xFF777D87), fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+        Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(Color(0xFFE8EAF0))) {
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color(0xFFD3A849)))
         }
     }
 }
@@ -5485,36 +5444,21 @@ private fun CreatorLevelCard(receivedSupportPoints: Long, creatorLevel: Int) {
     val level = creatorLevel.coerceIn(1, 40)
     val currentStart = supportLevelStart(level)
     val nextStart = if (level < 40) supportLevelStart(level + 1) else SUPPORT_LEVEL_40_TARGET
-    val progress = if (level >= 40) 1f else {
-        ((receivedSupportPoints - currentStart).toFloat() /
-            (nextStart - currentStart).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-    }
+    val progress = if (level >= 40) 1f else ((receivedSupportPoints - currentStart).toFloat() / (nextStart - currentStart).coerceAtLeast(1L)).coerceIn(0f, 1f)
     val remaining = (nextStart - receivedSupportPoints).coerceAtLeast(0L)
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(13.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF17384B), Color(0xFF28788A))))
-            .padding(horizontal = 11.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text("المضيف الصاعد", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1)
-                Text("💎 ${formatSupportDiamonds(receivedSupportPoints)} صافي المستلم", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
-            Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = .17f))
-                .border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp, vertical = 2.dp)) {
-                Text("LV. $level", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
-            }
+            Text("المضيف الصاعد", color = Color(0xFF245869), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(5.dp))
+            Text("LV. $level", color = Color(0xFF28788A), fontSize = 9.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.weight(1f))
+            Text("💎 ${formatSupportDiamonds(receivedSupportPoints)} مستلم", color = Color(0xFF555B66), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(8.dp))
+            Text(if (level >= 40) "أعلى مستوى" else "باقي ${formatSupportDiamonds(remaining)} للفل ${level + 1}",
+                color = Color(0xFF777D87), fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
-        Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.Black.copy(alpha = .22f))) {
-            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color.White))
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (level >= 40) "أعلى مستوى كمضيف" else "باقي ${formatSupportDiamonds(remaining)} للفل ${level + 1}",
-                color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text("مستوى المضيف", color = Color.White.copy(alpha = .9f), fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(Color(0xFFE8EAF0))) {
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color(0xFF35899A)))
         }
     }
 }
