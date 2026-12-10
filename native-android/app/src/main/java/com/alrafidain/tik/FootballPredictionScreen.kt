@@ -440,6 +440,7 @@ private fun FootballAdminPanel(
     var pendingPhotoIndex by remember { mutableIntStateOf(-1) }
     var creating by remember { mutableStateOf(false) }
     var confirmFinalization by remember { mutableStateOf(false) }
+    var confirmCancelEmptyRound by remember { mutableStateOf(false) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         val index = pendingPhotoIndex
         if (uri != null && index in drafts.indices) {
@@ -597,6 +598,15 @@ private fun FootballAdminPanel(
                 }
             }
             val allResultsEntered = teams.size == 15 && teams.all { it.result != "pending" }
+            if (roundStatus == "open" && tickets.length() == 0) {
+                OutlinedButton(
+                    onClick = { confirmCancelEmptyRound = true },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFFA49A))
+                ) { Text("إلغاء الجولة التجريبية وإنشاء جولة جديدة") }
+                Text("يمكن إلغاء الجولة لأنها لا تحتوي على أي وصولات مشاركة.", color = FootballMuted, fontSize = 11.sp)
+            }
             if (roundStatus == "open") {
                 Text(
                     if (allResultsEntered) "اكتملت نتائج الفرق الخمسة عشر. راجعها ثم اعتمدها."
@@ -624,6 +634,34 @@ private fun FootballAdminPanel(
                 }
             }
         }
+    }
+    if (confirmCancelEmptyRound) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) confirmCancelEmptyRound = false },
+            title = { Text("إلغاء الجولة التجريبية؟") },
+            text = { Text("سيتم حذف الجولة الحالية وفرقها فقط لأنها لا تحتوي على أي وصولات مشاركة. لن تتغير أي محفظة أو وصولات سابقة، وبعدها يمكنك إنشاء جولة جديدة من 15 فريقاً.") },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        confirmCancelEmptyRound = false
+                        scope.launch {
+                            onBusy(true)
+                            try {
+                                withContext(Dispatchers.IO) { repository.cancelEmptyFootballPredictionRound() }
+                                onMessage("تم إلغاء الجولة التجريبية. يمكنك الآن إنشاء جولة جديدة من 15 فريقاً.")
+                                onChanged()
+                            } catch (e: Exception) {
+                                onMessage(e.message ?: "تعذر إلغاء الجولة")
+                            } finally { onBusy(false) }
+                        }
+                    }
+                ) { Text("تأكيد الإلغاء", color = Color(0xFFFF8A8A)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmCancelEmptyRound = false }, enabled = !busy) { Text("رجوع") }
+            }
+        )
     }
     if (confirmFinalization) {
         AlertDialog(
