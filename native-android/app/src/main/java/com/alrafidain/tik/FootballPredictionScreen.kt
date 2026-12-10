@@ -216,7 +216,7 @@ fun FootballPredictionScreen(onBack: () -> Unit) {
             }
             else -> {
                 Text("اختر خمسة فرق تتوقع فوزها", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("المتاح 20 فريقاً يومياً. لازم تختار 5 فرق بالضبط حتى يصدر الوصل.", color = FootballMuted, fontSize = 12.sp)
+                Text("المتاح 15 فريقاً يومياً. لازم تختار 5 فرق بالضبط حتى يصدر الوصل.", color = FootballMuted, fontSize = 12.sp)
                 val activeRound = round
                 if (loading) {
                     Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) {
@@ -228,7 +228,7 @@ fun FootballPredictionScreen(onBack: () -> Unit) {
                     Text(activeRound.optString("title"), color = FootballGold, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     val picksOpen = activeRound.optBoolean("picks_open", true)
                     Text(
-                        if (picksOpen) "التاريخ: ${activeRound.optString("round_date")} • اختر 5 من 20"
+                        if (picksOpen) "التاريخ: ${activeRound.optString("round_date")} • اختر 5 من 15"
                         else "باب التوقعات مغلق • بانتظار اكتمال نتائج المباريات",
                         color = if (picksOpen) FootballMuted else FootballGold, fontSize = 11.sp
                     )
@@ -435,7 +435,7 @@ private fun FootballAdminPanel(
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf("توقعات كرة القدم اليومية") }
     val drafts = remember { mutableStateListOf<FootballTeamDraft>().apply {
-        repeat(20) { add(FootballTeamDraft()) }
+        repeat(15) { add(FootballTeamDraft()) }
     } }
     var pendingPhotoIndex by remember { mutableIntStateOf(-1) }
     var creating by remember { mutableStateOf(false) }
@@ -458,7 +458,7 @@ private fun FootballAdminPanel(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("لوحة مدير توقعات كرة القدم", color = FootballGold, fontSize = 18.sp, fontWeight = FontWeight.Black)
-        Text("سعر الوصل ثابت 5,000 فيشة، والجائزة 25,000 فيشة عند صحة الفرق الخمسة كلها. أدخل 20 فريقاً كل يوم.", color = FootballMuted, fontSize = 11.sp)
+        Text("سعر الوصل ثابت 5,000 فيشة، والجائزة 25,000 فيشة عند صحة الفرق الخمسة كلها. أدخل 15 فريقاً كل يوم.", color = FootballMuted, fontSize = 11.sp)
         if (round == null || round.optString("status") == "settled") {
             if (round != null) {
                 Text("نتائج الجولة السابقة: ${round.optString("title")}", color = Color.White, fontWeight = FontWeight.Bold)
@@ -516,8 +516,8 @@ private fun FootballAdminPanel(
             Button(
                 onClick = {
                     val names = drafts.map { it.name.trim() }
-                    if (names.any { it.length < 2 } || names.map { it.lowercase(Locale.ROOT) }.distinct().size != 20) {
-                        onMessage("أدخل 20 اسماً مختلفاً وصحيحاً.")
+                    if (names.any { it.length < 2 } || names.map { it.lowercase(Locale.ROOT) }.distinct().size != 15) {
+                        onMessage("أدخل 15 اسماً مختلفاً وصحيحاً.")
                         return@Button
                     }
                     scope.launch {
@@ -527,7 +527,7 @@ private fun FootballAdminPanel(
                             withContext(Dispatchers.IO) {
                                 repository.createFootballPredictionRound(title, drafts.map { it.name to it.logoUrl })
                             }
-                            onMessage("تم نشر مسابقة اليوم مع 20 فريقاً.")
+                            onMessage("تم نشر مسابقة اليوم مع 15 فريقاً.")
                             onChanged()
                         } catch (e: Exception) {
                             onMessage(e.message ?: "تعذر إنشاء المسابقة")
@@ -540,7 +540,7 @@ private fun FootballAdminPanel(
                 enabled = !busy && !creating,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = FootballGold)
-            ) { Text(if (creating) "جارٍ نشر الجولة..." else "نشر فرق اليوم الـ20", color = FootballNavy, fontWeight = FontWeight.Black) }
+            ) { Text(if (creating) "جارٍ نشر الجولة..." else "نشر فرق اليوم الـ15", color = FootballNavy, fontWeight = FontWeight.Black) }
             } else {
                 Text("تم إكمال نتائج مسابقة اليوم. يمكنك نشر الجولة الجديدة في اليوم التالي.", color = FootballMuted, fontSize = 12.sp)
             }
@@ -596,11 +596,11 @@ private fun FootballAdminPanel(
                     }
                 }
             }
-            val allResultsEntered = teams.size == 20 && teams.all { it.result != "pending" }
+            val allResultsEntered = teams.size == 15 && teams.all { it.result != "pending" }
             if (roundStatus == "open") {
                 Text(
                     if (allResultsEntered) "اكتملت نتائج الفرق العشرين. راجعها ثم اعتمدها."
-                    else "النتائج المسجلة: ${teams.count { it.result != "pending" }} / 20",
+                    else "النتائج المسجلة: ${teams.count { it.result != "pending" }} / 15",
                     color = if (allResultsEntered) FootballGreen else FootballMuted,
                     fontWeight = FontWeight.Bold, fontSize = 12.sp
                 )
