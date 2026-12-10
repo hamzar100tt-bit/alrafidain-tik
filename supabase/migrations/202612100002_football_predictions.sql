@@ -2,7 +2,7 @@
 -- No cash-out, transfers, or support-diamond access exist in this feature.
 create table if not exists public.football_prediction_rounds (
   id uuid primary key default gen_random_uuid(),
-  round_date date not null unique default current_date,
+  round_date date not null unique default (timezone('Asia/Baghdad', now())::date),
   title text not null check (char_length(trim(title)) between 3 and 100),
   entry_fee bigint not null default 5000 check (entry_fee = 5000),
   prize_amount bigint not null default 25000 check (prize_amount = 25000),
@@ -156,7 +156,7 @@ begin
   update public.game_points_wallet set balance=balance-v_round.entry_fee,updated_at=now()
     where user_id=v_user returning balance into v_balance;
 
-  v_code := 'FT-' || to_char(current_date,'YYYYMMDD') || '-' ||
+  v_code := 'FT-' || to_char(timezone('Asia/Baghdad',now())::date,'YYYYMMDD') || '-' ||
     upper(substr(replace(gen_random_uuid()::text,'-',''),1,8));
   insert into public.football_prediction_tickets(round_id,user_id,receipt_code,entry_fee,prize_amount)
     values(v_round.id,v_user,v_code,v_round.entry_fee,v_round.prize_amount)
@@ -181,7 +181,7 @@ declare
   v_round uuid;
   v_item jsonb;
   v_index integer := 0;
-  v_date date := current_date;
+  v_date date := timezone('Asia/Baghdad', now())::date;
 begin
   if v_admin is null or not public.is_super_admin() then raise exception 'غير مخوّل لإدارة المسابقة'; end if;
   if p_title is null or char_length(trim(p_title)) not between 3 and 100 then
