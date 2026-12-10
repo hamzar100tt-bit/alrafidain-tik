@@ -226,7 +226,12 @@ fun FootballPredictionScreen(onBack: () -> Unit) {
                     FootballInfo("ماكو مسابقة مفتوحة حالياً. انتظر إعلان الفرق اليومية من المدير.")
                 } else {
                     Text(activeRound.optString("title"), color = FootballGold, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("التاريخ: ${activeRound.optString("round_date")}  •  اختر 5 من 20", color = FootballMuted, fontSize = 11.sp)
+                    val picksOpen = activeRound.optBoolean("picks_open", true)
+                    Text(
+                        if (picksOpen) "التاريخ: ${activeRound.optString("round_date")} • اختر 5 من 20"
+                        else "باب التوقعات مغلق • بانتظار اكتمال نتائج المباريات",
+                        color = if (picksOpen) FootballMuted else FootballGold, fontSize = 11.sp
+                    )
                     teams.chunked(2).forEach { pair ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             pair.forEach { team ->
@@ -234,7 +239,7 @@ fun FootballPredictionScreen(onBack: () -> Unit) {
                                     team = team,
                                     selected = selectedIds.contains(team.id),
                                     modifier = Modifier.weight(1f),
-                                    enabled = team.result == "pending" && (selectedIds.size < 5 || selectedIds.contains(team.id))
+                                    enabled = picksOpen && team.result == "pending" && (selectedIds.size < 5 || selectedIds.contains(team.id))
                                 ) {
                                     if (selectedIds.contains(team.id)) selectedIds.remove(team.id)
                                     else if (selectedIds.size < 5) selectedIds.add(team.id)
@@ -249,7 +254,7 @@ fun FootballPredictionScreen(onBack: () -> Unit) {
                     }
                     Button(
                         onClick = { confirmSubmit = true },
-                        enabled = selectedIds.size == 5 && !busy && gamePoints >= 5000L && tickets.none {
+                        enabled = picksOpen && selectedIds.size == 5 && !busy && gamePoints >= 5000L && tickets.none {
                             it.roundDate == activeRound.optString("round_date")
                         },
                         modifier = Modifier.fillMaxWidth().height(54.dp),
@@ -257,6 +262,7 @@ fun FootballPredictionScreen(onBack: () -> Unit) {
                     ) {
                         Text(
                             when {
+                                !picksOpen -> "انتهى وقت التوقعات"
                                 tickets.any { it.roundDate == activeRound.optString("round_date") } -> "تم تسجيل اختيارك لهذا اليوم"
                                 gamePoints < 5000L -> "رصيدك غير كافٍ"
                                 else -> "تأكيد الاختيار • 5,000 فيشة"
@@ -429,7 +435,7 @@ private fun FootballAdminPanel(
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf("توقعات كرة القدم اليومية") }
     val drafts = remember { mutableStateListOf<FootballTeamDraft>().apply {
-        repeat(20) { add(FootballTeamDraft(name = "فريق ${it + 1}")) }
+        repeat(20) { add(FootballTeamDraft()) }
     } }
     var pendingPhotoIndex by remember { mutableIntStateOf(-1) }
     var creating by remember { mutableStateOf(false) }
@@ -452,7 +458,7 @@ private fun FootballAdminPanel(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("لوحة مدير توقعات كرة القدم", color = FootballGold, fontSize = 18.sp, fontWeight = FontWeight.Black)
         Text("سعر الوصل ثابت 5,000 فيشة، والجائزة 25,000 فيشة عند صحة الفرق الخمسة كلها. أدخل 20 فريقاً كل يوم.", color = FootballMuted, fontSize = 11.sp)
-        if (round == null) {
+        if (round == null || round.optString("status") == "settled") {
             Text("إنشاء مسابقة اليوم", color = Color.White, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 value = title, onValueChange = { title = it.take(100) },
@@ -514,7 +520,26 @@ private fun FootballAdminPanel(
         } else {
             val roundStatus = round.optString("status")
             Text("${round.optString("title")} • ${round.optString("round_date")}", color = Color.White, fontWeight = FontWeight.Bold)
-            Text(if (roundStatus == "open") "سجّل نتيجة كل فريق بعد انتهاء مباراته. عند اكتمال النتائج، تُحسم الوصولات تلقائياً." else "اكتملت نتائج الجولة وتم حسم الوصولات.", color = FootballMuted, fontSize = 12.sp)
+            Text(if (roundStatus == "open") "أغلق باب التوقعات عند بداية المباريات، ثم سجّل نتيجة كل فريق. عند اكتمال النتائج، تُحسم الوصولات تلقائياً." else "اكتملت نتائج الجولة وتم حسم الوصولات.", color = FootballMuted, fontSize = 12.sp)
+            if (roundStatus == "open" && round.optBoolean("picks_open", true)) {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            onBusy(true)
+                            try {
+                                withContext(Dispatchers.IO) { repository.closeFootballPredictionPicks() }
+                                onMessage("تم إغلاق باب التوقعات. لا يمكن تسجيل وصولات جديدة.")
+                                onChanged()
+                            } catch (e: Exception) {
+                                onMessage(e.message ?: "تعذر إغلاق باب التوقعات")
+                            } finally { onBusy(false) }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB85C43))
+                ) { Text("إغلاق باب التوقعات", color = Color.White, fontWeight = FontWeight.Bold) }
+            }
             if (roundStatus == "open") {
                 teams.forEach { team ->
                     Column(
