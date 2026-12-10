@@ -12,7 +12,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.UUID
 
-data class TikVideo(val id: String, val caption: String, val videoUrl: String, val userId: String, val creatorName: String = "", val creatorAvatar: String? = null, val mediaType: String = "video", val visibility: String = "public", val creatorUsername: String = "")
+data class TikVideo(val id: String, val caption: String, val videoUrl: String, val userId: String, val creatorName: String = "", val creatorAvatar: String? = null, val mediaType: String = "video", val visibility: String = "public", val creatorUsername: String = "", val viewCount: Int = 0)
 data class TikComment(val body: String, val displayName: String, val username: String, val avatarUrl: String?, val userId: String = "")
 data class TikProfileStats(val posts: List<TikVideo>, val following: Int, val followers: Int, val likes: Int)
 data class TikNotification(
@@ -634,12 +634,17 @@ class SupabaseRepository(private val context: Context) {
         val token = accessToken ?: key
         val safeLimit = limit.coerceIn(1, 20)
         val safeOffset = offset.coerceAtLeast(0)
+        val payload = JSONObject().put("p_limit", safeLimit).put("p_offset", safeOffset)
         val request = Request.Builder()
-            .url("$base/rest/v1/videos?select=id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)&order=created_at.desc&limit=$safeLimit&offset=$safeOffset")
-            .addHeader("apikey", key).addHeader("Authorization", "Bearer $token").get().build()
+            .url("$base/rest/v1/rpc/get_ranked_videos_feed")
+            .addHeader("apikey", key)
+            .addHeader("Authorization", "Bearer $token")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IOException("تعذر تحميل الفيديوهات (${response.code})")
+            if (!response.isSuccessful) throw IOException("تعذر تحميل الفيديوهات (${response.code}): $body")
             val array = JSONArray(body)
             return (0 until array.length()).map { index ->
                 val item = array.getJSONObject(index)
@@ -647,12 +652,19 @@ class SupabaseRepository(private val context: Context) {
                 val path = item.optString("storage_path")
                 val encodedPath = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8") }
                 val url = if (stored.isNotBlank()) stored else "$base/storage/v1/object/public/videos/$encodedPath"
-                TikVideo(item.optString("id"), item.optString("caption"), url, item.optString("user_id"),
-                    item.optJSONObject("profiles")?.optString("display_name")?.takeIf { it.isNotBlank() }
-                        ?: item.optJSONObject("profiles")?.optString("username").orEmpty(),
-                    item.optJSONObject("profiles")?.optString("avatar_url")?.takeIf { it.isNotBlank() },
-                    item.optString("media_type", "video"), item.optString("visibility", "public"),
-                    item.optJSONObject("profiles")?.optString("username").orEmpty())
+                TikVideo(
+                    item.optString("id"),
+                    item.optString("caption"),
+                    url,
+                    item.optString("user_id"),
+                    item.optString("display_name").takeIf { it.isNotBlank() }
+                        ?: item.optString("username"),
+                    item.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" },
+                    item.optString("media_type", "video"),
+                    item.optString("visibility", "public"),
+                    item.optString("username"),
+                    item.optLong("view_count", 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                )
             }
         }
     }
