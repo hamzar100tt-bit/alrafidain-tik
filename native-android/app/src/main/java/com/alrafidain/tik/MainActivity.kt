@@ -576,12 +576,16 @@ private fun AlrafidainApp() {
             ) {
                 labels.forEachIndexed { index, label ->
                     NavigationBarItem(
-                        selected = selected == index,
+                        selected = if (index == 4) selected == 5 else if (index == 5) selected == 4 else selected == index,
                         onClick = {
-                            if (index == 5) {
-                                gameReturnTab = selected
-                                selected = 5
-                            } else selected = index
+                            when (index) {
+                                4 -> {
+                                    gameReturnTab = selected
+                                    selected = 5
+                                }
+                                5 -> selected = 4
+                                else -> selected = index
+                            }
                         },
                         icon = { Icon(icons[index], contentDescription = label, modifier = Modifier.size(20.dp)) },
                         label = { Text(label, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
