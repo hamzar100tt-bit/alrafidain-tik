@@ -235,67 +235,75 @@ declare
   v_round_id uuid;
   v_round public.football_prediction_rounds%rowtype;
   v_pending integer;
+  v_picks_closed boolean;
+begin
+  if v_admin is null or not public.is_super_admin() then raise exception 'غير مخوّل لإدارة النتائج'; end if;
+  if p_result is null or p_result not in ('pending','won','lost','draw') then raise exception 'نتيجة الفريق غير صحيحة'; end if;
+  select round_id into v_round_id from public.football_prediction_teams where id=p_team_id;
+  if v_round_id is null then raise exception 'الفريق غير موجود'; end if;
+  select * into v_round from public.football_prediction_rounds where id=v_round_id for update;
+  if v_round.status <> 'open' then raise exception 'هذه المسابقة أُغلقت نتائجها'; end if;
+  update public.football_prediction_teams set result=p_result where id=p_team_id;
+  if p_result <> 'pending' then
+    update public.football_prediction_rounds set picks_closed_at=coalesce(picks_closed_at,now()) where id=v_round_id;
+  end if;
+  select count(*) into v_pending from public.football_prediction_teams where round_id=v_round_id and result='pending';
+  select picks_closed_at is not null into v_picks_closed from public.football_prediction_rounds where id=v_round_id;
+  return jsonb_build_object('picks_closed',coalesce(v_picks_closed,false),
+    'pending_teams',v_pending,'ready_to_finalize',v_pending=0);
+end;
+$$;
+
+create or replace function public.admin_finalize_football_prediction_round()
+returns jsonb language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_admin uuid := auth.uid();
+  v_round public.football_prediction_rounds%rowtype;
+  v_pending integer;
   v_ticket record;
   v_won boolean;
   v_balance bigint;
   v_settled integer := 0;
 begin
-  if v_admin is null or not public.is_super_admin() then raise exception 'غير مخوّل لإدارة النتائج'; end if;
-  if p_result is null or p_result not in ('pending','won','lost','draw') then raise exception 'نتيجة الفريق غير صحيحة'; end if;
-  select round_id into v_round_id from public.football_prediction_teams
-    where id=p_team_id;
-  if v_round_id is null then raise exception 'الفريق غير موجود'; end if;
+  if v_admin is null or not public.is_super_admin() then raise exception 'غير مخوّل لاعتماد النتائج'; end if;
   select * into v_round from public.football_prediction_rounds
-    where id=v_round_id for update;
-  if v_round.status <> 'open' then raise exception 'هذه المسابقة أُغلقت نتائجها'; end if;
-  update public.football_prediction_teams set result=p_result where id=p_team_id;
-  if p_result <> 'pending' then
-    update public.football_prediction_rounds set picks_closed_at=coalesce(picks_closed_at,now())
-      where id=v_round_id;
-  end if;
-
+    where status='open' order by round_date desc limit 1 for update;
+  if not found then raise exception 'لا توجد جولة مفتوحة للاعتماد'; end if;
+  if v_round.picks_closed_at is null then raise exception 'أغلق باب التوقعات أولاً'; end if;
   select count(*) into v_pending from public.football_prediction_teams
-    where round_id=v_round_id and result='pending';
-  if v_pending=0 then
-    update public.football_prediction_rounds set status='settled',settled_at=now()
-      where id=v_round_id;
-    for v_ticket in
-      select t.id,t.user_id,t.receipt_code,t.prize_amount
-      from public.football_prediction_tickets t
-      where t.round_id=v_round_id and t.status='pending'
-      for update
-    loop
-      select count(*)=5 and bool_and(team.result='won') into v_won
-      from public.football_prediction_ticket_picks p
-      join public.football_prediction_teams team on team.id=p.team_id
-      where p.ticket_id=v_ticket.id;
-      if coalesce(v_won,false) then
-        update public.football_prediction_tickets
-          set status='won',settled_at=now() where id=v_ticket.id;
-        insert into public.game_points_wallet(user_id,balance)
-          values(v_ticket.user_id,0) on conflict(user_id) do nothing;
-        update public.game_points_wallet set balance=balance+v_ticket.prize_amount,updated_at=now()
-          where user_id=v_ticket.user_id returning balance into v_balance;
-        insert into public.notifications(recipient_id,kind,title,body,reference_id)
-          values(v_ticket.user_id,'football_ticket_result','مبروك! فاز وصل التوقعات',
-            'وصل '||v_ticket.receipt_code||' فائز. تمت إضافة 25,000 فيشة إلى رصيد الألعاب.',
-            v_ticket.id);
-      else
-        update public.football_prediction_tickets
-          set status='lost',settled_at=now() where id=v_ticket.id;
-        insert into public.notifications(recipient_id,kind,title,body,reference_id)
-          values(v_ticket.user_id,'football_ticket_result','نتيجة وصل التوقعات',
-            'انتهى وصل '||v_ticket.receipt_code||' بخسارة. حظاً أوفر في المسابقة القادمة.',
-            v_ticket.id);
-      end if;
-      v_settled := v_settled + 1;
-    end loop;
-  end if;
-  return jsonb_build_object('round_settled',v_pending=0,'pending_teams',v_pending,
-    'tickets_settled',v_settled);
+    where round_id=v_round.id and result='pending';
+  if v_pending <> 0 then raise exception 'لا يمكن اعتماد الجولة قبل تسجيل نتائج الفرق العشرين'; end if;
+  update public.football_prediction_rounds set status='settled',settled_at=now() where id=v_round.id;
+  for v_ticket in
+    select t.id,t.user_id,t.receipt_code,t.prize_amount
+    from public.football_prediction_tickets t
+    where t.round_id=v_round.id and t.status='pending'
+    for update
+  loop
+    select count(*)=5 and bool_and(team.result='won') into v_won
+    from public.football_prediction_ticket_picks p
+    join public.football_prediction_teams team on team.id=p.team_id
+    where p.ticket_id=v_ticket.id;
+    if coalesce(v_won,false) then
+      update public.football_prediction_tickets set status='won',settled_at=now() where id=v_ticket.id;
+      insert into public.game_points_wallet(user_id,balance) values(v_ticket.user_id,0) on conflict(user_id) do nothing;
+      update public.game_points_wallet set balance=balance+v_ticket.prize_amount,updated_at=now()
+        where user_id=v_ticket.user_id returning balance into v_balance;
+      insert into public.notifications(recipient_id,kind,title,body,reference_id)
+        values(v_ticket.user_id,'football_ticket_result','مبروك! فاز وصل التوقعات',
+          'وصل '||v_ticket.receipt_code||' فائز. تمت إضافة 25,000 فيشة إلى رصيد الألعاب.',v_ticket.id);
+    else
+      update public.football_prediction_tickets set status='lost',settled_at=now() where id=v_ticket.id;
+      insert into public.notifications(recipient_id,kind,title,body,reference_id)
+        values(v_ticket.user_id,'football_ticket_result','نتيجة وصل التوقعات',
+          'انتهى وصل '||v_ticket.receipt_code||' بخسارة. حظاً أوفر في المسابقة القادمة.',v_ticket.id);
+    end if;
+    v_settled := v_settled + 1;
+  end loop;
+  return jsonb_build_object('round_settled',true,'tickets_settled',v_settled);
 end;
 $$;
-
 create or replace function public.admin_get_football_prediction_round()
 returns jsonb language plpgsql stable security definer set search_path = ''
 as $$
@@ -351,6 +359,7 @@ revoke all on function public.admin_create_football_prediction_round(text,jsonb)
 revoke all on function public.admin_set_football_team_result(uuid,text) from public,anon;
 revoke all on function public.admin_get_football_prediction_round() from public,anon;
 revoke all on function public.admin_close_football_prediction_picks() from public,anon;
+revoke all on function public.admin_finalize_football_prediction_round() from public,anon;
 grant execute on function public.get_active_football_prediction_round() to authenticated;
 grant execute on function public.get_my_football_prediction_tickets() to authenticated;
 grant execute on function public.submit_football_prediction(uuid[]) to authenticated;
@@ -358,5 +367,6 @@ grant execute on function public.admin_create_football_prediction_round(text,jso
 grant execute on function public.admin_set_football_team_result(uuid,text) to authenticated;
 grant execute on function public.admin_get_football_prediction_round() to authenticated;
 grant execute on function public.admin_close_football_prediction_picks() to authenticated;
+grant execute on function public.admin_finalize_football_prediction_round() to authenticated;
 
 notify pgrst, 'reload schema';
