@@ -1,9 +1,4 @@
 -- Reduce the daily football prediction lineup to exactly 15 teams.
-alter table public.football_prediction_teams
-  drop constraint if exists football_prediction_teams_sort_order_check;
-alter table public.football_prediction_teams
-  add constraint football_prediction_teams_sort_order_check check (sort_order between 1 and 15);
-
 create or replace function public.admin_create_football_prediction_round(p_title text,p_teams jsonb)
 returns jsonb language plpgsql security definer set search_path = ''
 as $$
