@@ -4640,15 +4640,15 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
                 Text("بداية المقطع: ${trimStartMs / 1000} ثانية", color = Color.LightGray, fontSize = 13.sp)
                 Slider(
                     value = trimStartMs.toFloat(),
-                    onValueChange = { value -> trimStartMs = value.toLong().coerceAtMost((trimEndMs - 500L).coerceAtLeast(0L)) },
-                    valueRange = 0f..(videoDurationMs - 500L).coerceAtLeast(500L).toFloat(),
+                    onValueChange = { value -> trimStartMs = value.toLong().coerceAtMost((trimEndMs - 500L).coerceAtMost(videoDurationMs - 501L).coerceAtLeast(0L)) },
+                    valueRange = 0f..(videoDurationMs - 501L).coerceAtLeast(0L).toFloat(),
                     colors = SliderDefaults.colors(thumbColor = Brand, activeTrackColor = Brand)
                 )
                 Text("نهاية المقطع: ${trimEndMs / 1000} ثانية", color = Color.LightGray, fontSize = 13.sp)
                 Slider(
                     value = trimEndMs.toFloat(),
-                    onValueChange = { value -> trimEndMs = value.toLong().coerceIn((trimStartMs + 500L).coerceAtMost(videoDurationMs), videoDurationMs) },
-                    valueRange = (trimStartMs + 500L).coerceAtMost(videoDurationMs).toFloat()..videoDurationMs.toFloat(),
+                    onValueChange = { value -> trimEndMs = value.toLong().coerceIn((trimStartMs + 500L).coerceAtMost(videoDurationMs - 1L), videoDurationMs) },
+                    valueRange = (trimStartMs + 500L).coerceAtMost(videoDurationMs - 1L).toFloat()..videoDurationMs.toFloat(),
                     colors = SliderDefaults.colors(thumbColor = Brand, activeTrackColor = Brand)
                 )
                 OutlinedTextField(
