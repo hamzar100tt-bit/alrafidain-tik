@@ -482,7 +482,7 @@ private fun FootballAdminPanel(
                     }
                 }
             }
-            if (round == null || round.optString("round_date") != java.time.LocalDate.now().toString()) {
+            if (round == null || round.optString("status") == "settled") {
             Text("إنشاء مسابقة اليوم", color = Color.White, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 value = title, onValueChange = { title = it.take(100) },
@@ -547,7 +547,7 @@ private fun FootballAdminPanel(
         } else {
             val roundStatus = round.optString("status")
             Text("${round.optString("title")} • ${round.optString("round_date")}", color = Color.White, fontWeight = FontWeight.Bold)
-            Text(if (roundStatus == "open") "أغلق باب التوقعات عند بداية المباريات، ثم أدخل نتائج الفرق. بعد مراجعة الفرق العشرين اعتمد النتائج لإصدار وصولات الفوز والخسارة." else "اكتملت نتائج الجولة وتم حسم الوصولات.", color = FootballMuted, fontSize = 12.sp)
+            Text(if (roundStatus == "open") "أغلق باب التوقعات عند بداية المباريات، ثم أدخل نتائج الفرق. بعد مراجعة الفرق الخمسة عشر اعتمد النتائج لإصدار وصولات الفوز والخسارة." else "اكتملت نتائج الجولة وتم حسم الوصولات.", color = FootballMuted, fontSize = 12.sp)
             if (roundStatus == "open" && round.optBoolean("picks_open", true)) {
                 Button(
                     onClick = {
@@ -599,7 +599,7 @@ private fun FootballAdminPanel(
             val allResultsEntered = teams.size == 15 && teams.all { it.result != "pending" }
             if (roundStatus == "open") {
                 Text(
-                    if (allResultsEntered) "اكتملت نتائج الفرق العشرين. راجعها ثم اعتمدها."
+                    if (allResultsEntered) "اكتملت نتائج الفرق الخمسة عشر. راجعها ثم اعتمدها."
                     else "النتائج المسجلة: ${teams.count { it.result != "pending" }} / 15",
                     color = if (allResultsEntered) FootballGreen else FootballMuted,
                     fontWeight = FontWeight.Bold, fontSize = 12.sp
