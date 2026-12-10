@@ -8,6 +8,7 @@ create table if not exists public.football_prediction_rounds (
   prize_amount bigint not null default 25000 check (prize_amount = 25000),
   required_picks smallint not null default 5 check (required_picks = 5),
   status text not null default 'open' check (status in ('open','settled')),
+  picks_closed_at timestamptz,
   created_by uuid not null references auth.users(id),
   created_at timestamptz not null default now(),
   settled_at timestamptz
@@ -86,7 +87,7 @@ begin
   return jsonb_build_object(
     'round',jsonb_build_object('id',v_round.id,'round_date',v_round.round_date,
       'title',v_round.title,'entry_fee',v_round.entry_fee,'prize_amount',v_round.prize_amount,
-      'required_picks',v_round.required_picks,'status',v_round.status),
+      'required_picks',v_round.required_picks,'status',v_round.status,\n      'picks_open',v_round.picks_closed_at is null),
     'teams',coalesce(v_result,'[]'::jsonb)
   );
 end;
@@ -137,8 +138,7 @@ begin
   select * into v_round from public.football_prediction_rounds
    where status='open' order by round_date desc limit 1 for update;
   if not found then raise exception 'لا توجد مسابقة مفتوحة حالياً'; end if;
-  if exists (select 1 from public.football_prediction_tickets
-      where round_id=v_round.id and user_id=v_user) then
+  if v_round.picks_closed_at is not null then raise exception 'انتهى وقت التوقعات لهذه الجولة'; end if;\n  if exists (select 1 from public.football_prediction_tickets\n      where round_id=v_round.id and user_id=v_user) then
     raise exception 'لديك وصل مسجل لهذه المسابقة بالفعل';
   end if;
   select count(*) into v_count from public.football_prediction_teams
@@ -195,16 +195,16 @@ begin
   end if;
   if exists (
     select 1 from jsonb_array_elements(p_teams) x
-    where length(trim(coalesce(x->>'name',''))) not between 2 and 60
+    where length(trim(coalesce(x.value->>'name',''))) not between 2 and 60
   ) then raise exception 'تأكد من أسماء الفرق (2 إلى 60 حرفاً)'; end if;
   if exists (
-    select lower(trim(x->>'name')) from jsonb_array_elements(p_teams) x
+    select lower(trim(x.value->>'name')) from jsonb_array_elements(p_teams) as x(value)
     group by 1 having count(*) > 1
   ) then raise exception 'أسماء الفرق يجب أن تكون مختلفة'; end if;
   if exists (
     select 1 from jsonb_array_elements(p_teams) x
-    where nullif(trim(coalesce(x->>'logo_url','')),'') is not null
-      and trim(x->>'logo_url') !~ '^https://'
+    where nullif(trim(coalesce(x.value->>'logo_url','')),'') is not null
+      and trim(x.value->>'logo_url') !~ '^https://'
   ) then raise exception 'رابط صورة الفريق يجب أن يبدأ بـ https://'; end if;
 
   insert into public.football_prediction_rounds(round_date,title,created_by)
@@ -242,7 +242,7 @@ begin
   select * into v_round from public.football_prediction_rounds
     where id=v_round_id for update;
   if v_round.status <> 'open' then raise exception 'هذه المسابقة أُغلقت نتائجها'; end if;
-  update public.football_prediction_teams set result=p_result where id=p_team_id;
+  update public.football_prediction_teams set result=p_result where id=p_team_id;\n  if p_result <> 'pending' then\n    update public.football_prediction_rounds set picks_closed_at=coalesce(picks_closed_at,now())\n      where id=v_round_id;\n  end if;
 
   select count(*) into v_pending from public.football_prediction_teams
     where round_id=v_round_id and result='pending';
@@ -317,17 +317,33 @@ begin
 end;
 $$;
 
+create or replace function public.admin_close_football_prediction_picks()
+returns jsonb language plpgsql security definer set search_path = ''
+as $
+declare v_admin uuid := auth.uid(); v_round_id uuid;
+begin
+  if v_admin is null or not public.is_super_admin() then raise exception 'غير مخوّل لإدارة المسابقة'; end if;
+  select id into v_round_id from public.football_prediction_rounds
+    where status='open' order by round_date desc limit 1 for update;
+  if v_round_id is null then raise exception 'لا توجد جولة مفتوحة'; end if;
+  update public.football_prediction_rounds
+    set picks_closed_at=coalesce(picks_closed_at,now())
+    where id=v_round_id;
+  return jsonb_build_object('closed',true,'round_id',v_round_id);
+end;
+$;
+
 revoke all on function public.get_active_football_prediction_round() from public,anon;
 revoke all on function public.get_my_football_prediction_tickets() from public,anon;
 revoke all on function public.submit_football_prediction(uuid[]) from public,anon;
 revoke all on function public.admin_create_football_prediction_round(text,jsonb) from public,anon;
 revoke all on function public.admin_set_football_team_result(uuid,text) from public,anon;
-revoke all on function public.admin_get_football_prediction_round() from public,anon;
+revoke all on function public.admin_get_football_prediction_round() from public,anon;\nrevoke all on function public.admin_close_football_prediction_picks() from public,anon;
 grant execute on function public.get_active_football_prediction_round() to authenticated;
 grant execute on function public.get_my_football_prediction_tickets() to authenticated;
 grant execute on function public.submit_football_prediction(uuid[]) to authenticated;
 grant execute on function public.admin_create_football_prediction_round(text,jsonb) to authenticated;
 grant execute on function public.admin_set_football_team_result(uuid,text) to authenticated;
-grant execute on function public.admin_get_football_prediction_round() to authenticated;
+grant execute on function public.admin_get_football_prediction_round() to authenticated;\ngrant execute on function public.admin_close_football_prediction_picks() to authenticated;
 
 notify pgrst, 'reload schema';
