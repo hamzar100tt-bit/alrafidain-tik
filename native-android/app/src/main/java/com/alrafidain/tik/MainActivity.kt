@@ -185,9 +185,9 @@ private fun AlrafidainApp() {
         return
     }
 
-    val labels = listOf("الرئيسية", "اكتشف", "لايف", "الرسائل", "حسابي", "بليارد")
-    val destinations = listOf(0, 1, 2, 3, 4, 7)
-    val icons = listOf(Icons.Default.Home, Icons.Default.Explore, Icons.Default.Videocam, Icons.Default.ChatBubble, Icons.Default.Person, Icons.Default.SportsEsports)
+    val labels = listOf("الرئيسية", "اكتشف", "لايف", "الرسائل", "حسابي", "بليارد", "ألعاب")
+    val destinations = listOf(0, 1, 2, 3, 4, 7, 8)
+    val icons = listOf(Icons.Default.Home, Icons.Default.Explore, Icons.Default.Videocam, Icons.Default.ChatBubble, Icons.Default.Person, Icons.Default.SportsEsports, Icons.Default.SportsEsports)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (showNotifications) {
             NotificationsScreen(repository, onBack = { showNotifications = false })
@@ -200,6 +200,7 @@ private fun AlrafidainApp() {
             5 -> if (signedIn) NativeCameraScreen(repository, onBack = { selected = 2 }, onUploaded = { refreshFeed(); selected = 0 }) else GuestGate { showAuth = true }
             6 -> UploadScreen(repository, onBack = { selected = 0 }, onUploaded = { refreshFeed(); selected = 0 })
             7 -> if (signedIn) BilliardScreen(repository, onBack = { selected = 0 }) else GuestGate { showAuth = true }
+            8 -> if (signedIn) YummyGameScreen(onBack = { selected = 0 }) else GuestGate { showAuth = true }
         }
 
         if (selected == 0) {
@@ -245,7 +246,7 @@ private fun AlrafidainApp() {
 
         AppUpdatePrompt()
 
-        if (selected != 6 && !(selected == 2 && liveRoomExpanded)) {
+        if (selected != 6 && selected != 8 && !(selected == 2 && liveRoomExpanded)) {
             NavigationBar(
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .navigationBarsPadding()
