@@ -48,6 +48,97 @@ create table if not exists public.football_prediction_ticket_picks (
   primary key(ticket_id,team_id)
 );
 
+-- Dedicated football-only virtual balance. It is isolated from game_points_wallet,
+-- support diamonds, gifts, and the general coin wallet.
+create table if not exists public.football_points_wallet (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  balance bigint not null default 0 check (balance >= 0),
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.football_points_ledger (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  delta bigint not null check (delta <> 0),
+  reason text not null,
+  actor_admin_id uuid references auth.users(id),
+  ticket_id uuid references public.football_prediction_tickets(id),
+  created_at timestamptz not null default now()
+);
+create index if not exists football_points_ledger_user_created_idx
+  on public.football_points_ledger(user_id,created_at desc);
+alter table public.football_points_wallet enable row level security;
+alter table public.football_points_ledger enable row level security;
+drop policy if exists "Users read own football wallet" on public.football_points_wallet;
+create policy "Users read own football wallet" on public.football_points_wallet
+  for select to authenticated using (user_id=(select auth.uid()));
+drop policy if exists "Users read own football ledger" on public.football_points_ledger;
+create policy "Users read own football ledger" on public.football_points_ledger
+  for select to authenticated using (user_id=(select auth.uid()));
+revoke all on public.football_points_wallet from anon,authenticated;
+revoke all on public.football_points_ledger from anon,authenticated;
+grant select on public.football_points_wallet,public.football_points_ledger to authenticated;
+
+create or replace function public.get_my_football_wallet()
+returns bigint language plpgsql stable security definer set search_path = ''
+as $
+declare v_user uuid := auth.uid(); v_balance bigint;
+begin
+  if v_user is null then raise exception 'سجّل الدخول أولاً'; end if;
+  select balance into v_balance from public.football_points_wallet where user_id=v_user;
+  return coalesce(v_balance,0);
+end;
+$;
+
+create or replace function public.admin_get_football_wallet_by_public_id(p_public_id bigint)
+returns jsonb language plpgsql security definer set search_path = ''
+as $
+declare v_row record;
+begin
+  if auth.uid() is null or not public.is_super_admin() then raise exception 'غير مخوّل'; end if;
+  select p.public_id,p.username,p.display_name,coalesce(w.balance,0) as football_points
+    into v_row
+    from public.profiles p
+    left join public.football_points_wallet w on w.user_id=p.id
+    where p.public_id=p_public_id;
+  if not found then raise exception 'لا يوجد حساب بهذا الـ ID'; end if;
+  return jsonb_build_object('public_id',v_row.public_id,'username',v_row.username,
+    'display_name',v_row.display_name,'football_points',v_row.football_points);
+end;
+$;
+
+create or replace function public.admin_adjust_football_wallet_by_public_id(
+  p_public_id bigint,p_amount bigint,p_action text,p_note text default ''
+)
+returns bigint language plpgsql security definer set search_path = ''
+as $
+declare
+  v_admin uuid := auth.uid();
+  v_user uuid;
+  v_delta bigint;
+  v_balance bigint;
+begin
+  if v_admin is null or not public.is_super_admin() then raise exception 'غير مخوّل'; end if;
+  if p_amount not in (5000,10000,15000,20000,25000,30000,35000,40000,45000,50000) then
+    raise exception 'المبلغ يجب أن يكون من فئات 5,000 إلى 50,000 فقط';
+  end if;
+  if p_action not in ('add','withdraw') then raise exception 'نوع العملية غير صحيح'; end if;
+  select id into v_user from public.profiles where public_id=p_public_id;
+  if v_user is null then raise exception 'لا يوجد حساب بهذا الـ ID'; end if;
+  v_delta := case when p_action='add' then p_amount else -p_amount end;
+  insert into public.football_points_wallet(user_id,balance)
+    values(v_user,0) on conflict(user_id) do nothing;
+  update public.football_points_wallet
+    set balance=balance+v_delta,updated_at=now()
+    where user_id=v_user and balance+v_delta>=0
+    returning balance into v_balance;
+  if v_balance is null then raise exception 'رصيد محفظة كرة القدم غير كافٍ للسحب'; end if;
+  insert into public.football_points_ledger(user_id,delta,reason,actor_admin_id)
+    values(v_user,v_delta,coalesce(nullif(trim(p_note),''),'تعديل محفظة كرة القدم من المدير'),v_admin);
+  return v_balance;
+end;
+$;
+
+
 alter table public.football_prediction_rounds enable row level security;
 alter table public.football_prediction_teams enable row level security;
 alter table public.football_prediction_tickets enable row level security;
@@ -148,13 +239,15 @@ begin
     where round_id=v_round.id and id=any(p_team_ids) and result='pending';
   if v_count <> 5 then raise exception 'بعض الفرق غير متاحة للاختيار'; end if;
 
-  insert into public.game_points_wallet(user_id,balance)
+  insert into public.football_points_wallet(user_id,balance)
     values(v_user,0) on conflict(user_id) do nothing;
-  select balance into v_balance from public.game_points_wallet
+  select balance into v_balance from public.football_points_wallet
     where user_id=v_user for update;
-  if v_balance < v_round.entry_fee then raise exception 'رصيد فيش الألعاب غير كافٍ'; end if;
-  update public.game_points_wallet set balance=balance-v_round.entry_fee,updated_at=now()
+  if v_balance < v_round.entry_fee then raise exception 'رصيد محفظة كرة القدم غير كافٍ'; end if;
+  update public.football_points_wallet set balance=balance-v_round.entry_fee,updated_at=now()
     where user_id=v_user returning balance into v_balance;
+  insert into public.football_points_ledger(user_id,delta,reason)
+    values(v_user,-v_round.entry_fee,'رسوم وصل توقعات كرة القدم');
 
   v_code := 'FT-' || to_char(timezone('Asia/Baghdad',now())::date,'YYYYMMDD') || '-' ||
     upper(substr(replace(gen_random_uuid()::text,'-',''),1,8));
@@ -287,12 +380,14 @@ begin
     where p.ticket_id=v_ticket.id;
     if coalesce(v_won,false) then
       update public.football_prediction_tickets set status='won',settled_at=now() where id=v_ticket.id;
-      insert into public.game_points_wallet(user_id,balance) values(v_ticket.user_id,0) on conflict(user_id) do nothing;
-      update public.game_points_wallet set balance=balance+v_ticket.prize_amount,updated_at=now()
+      insert into public.football_points_wallet(user_id,balance) values(v_ticket.user_id,0) on conflict(user_id) do nothing;
+      update public.football_points_wallet set balance=balance+v_ticket.prize_amount,updated_at=now()
         where user_id=v_ticket.user_id returning balance into v_balance;
+      insert into public.football_points_ledger(user_id,delta,reason,ticket_id)
+        values(v_ticket.user_id,v_ticket.prize_amount,'جائزة وصل كرة القدم الفائز',v_ticket.id);
       insert into public.notifications(recipient_id,kind,title,body,reference_id)
         values(v_ticket.user_id,'football_ticket_result','مبروك! فاز وصل التوقعات',
-          'وصل '||v_ticket.receipt_code||' فائز. تمت إضافة 25,000 فيشة إلى رصيد الألعاب.',v_ticket.id);
+          'وصل '||v_ticket.receipt_code||' فائز. تمت إضافة 25,000 فيشة إلى محفظة كرة القدم.',v_ticket.id);
     else
       update public.football_prediction_tickets set status='lost',settled_at=now() where id=v_ticket.id;
       insert into public.notifications(recipient_id,kind,title,body,reference_id)
@@ -360,6 +455,9 @@ revoke all on function public.admin_set_football_team_result(uuid,text) from pub
 revoke all on function public.admin_get_football_prediction_round() from public,anon;
 revoke all on function public.admin_close_football_prediction_picks() from public,anon;
 revoke all on function public.admin_finalize_football_prediction_round() from public,anon;
+revoke all on function public.get_my_football_wallet() from public,anon;
+revoke all on function public.admin_get_football_wallet_by_public_id(bigint) from public,anon;
+revoke all on function public.admin_adjust_football_wallet_by_public_id(bigint,bigint,text,text) from public,anon;
 grant execute on function public.get_active_football_prediction_round() to authenticated;
 grant execute on function public.get_my_football_prediction_tickets() to authenticated;
 grant execute on function public.submit_football_prediction(uuid[]) to authenticated;
@@ -368,5 +466,8 @@ grant execute on function public.admin_set_football_team_result(uuid,text) to au
 grant execute on function public.admin_get_football_prediction_round() to authenticated;
 grant execute on function public.admin_close_football_prediction_picks() to authenticated;
 grant execute on function public.admin_finalize_football_prediction_round() to authenticated;
+grant execute on function public.get_my_football_wallet() to authenticated;
+grant execute on function public.admin_get_football_wallet_by_public_id(bigint) to authenticated;
+grant execute on function public.admin_adjust_football_wallet_by_public_id(bigint,bigint,text,text) to authenticated;
 
 notify pgrst, 'reload schema';
