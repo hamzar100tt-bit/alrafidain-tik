@@ -180,7 +180,7 @@ fun FootballPredictionScreen(onBack: () -> Unit) {
             FootballStatCard("الجائزة", "25,000", Modifier.weight(1f))
         }
         Text(
-            "محفظة كرة القدم موحّد لكل الألعاب ومنفصل عن ماسات الدعم والهدايا. لا يوجد سحب أو تحويل أموال.",
+            "محفظة كرة القدم مستقلة عن رصيد الألعاب العام وعن ماسات الدعم والهدايا. الإضافة والسحب للمدير فقط.",
             color = FootballMuted, fontSize = 11.sp, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
