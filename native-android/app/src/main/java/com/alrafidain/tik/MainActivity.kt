@@ -511,7 +511,7 @@ private fun AlrafidainApp() {
                     selected = 0
                 }
             }) else GuestGate { showAuth = true }
-            5 -> YummyGameScreen(onBack = { selected = gameReturnTab })
+            5 -> GamesHubScreen(onBack = { selected = gameReturnTab })
             7 -> if (signedIn) NativeCameraScreen(repository, onBack = { selected = 2 }, onUploaded = { refreshFeed(); selected = 0 }) else GuestGate { showAuth = true }
             6 -> UploadScreen(repository, onBack = { selected = 0 }, onUploaded = { refreshFeed(); selected = 0 })
         }
