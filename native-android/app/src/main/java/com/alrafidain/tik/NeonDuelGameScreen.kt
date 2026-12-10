@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -122,6 +123,9 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
     var paused by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("حرّك المضرب أسفل الملعب بإصبعك") }
+    var matchId by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(repository) {
         runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { repository.loadMyGamePoints() } }
@@ -134,6 +138,26 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
         ballY = .5f
         vx = if (Random.nextBoolean()) .20f else -.20f
         vy = if (towardPlayer) .34f else -.34f
+    }
+
+
+    LaunchedEffect(finished, matchId) {
+        val id = matchId
+        if (finished && id != null) {
+            busy = true
+            runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    repository.finishNeonDuel(id, playerScore, aiScore)
+                }
+            }.onSuccess { result ->
+                gamePoints = result.optLong("balance", gamePoints)
+                val payout = result.optLong("payout", 0L)
+                note = if (payout > 0) "فزت! جائزتك %,d فيشة (ضعف الدخول) 🏆".format(payout)
+                       else "انتهت المباراة. لم تحصل على جائزة."
+                matchId = null
+            }.onFailure { note = "تعذر تأكيد النتيجة: ${it.message}" }
+            busy = false
+        }
     }
 
     LaunchedEffect(running, paused, finished) {
@@ -223,7 +247,7 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(note, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
         if (!running && !finished) {
-            Text("رسوم الجولة (معاينة):", color = Color.LightGray, fontSize = 12.sp)
+            Text("رسوم دخول الجولة:", color = Color.LightGray, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(100,250,500,1000).forEach { amount ->
                     Button(onClick = { entryFee = amount }, colors = ButtonDefaults.buttonColors(containerColor = if (entryFee == amount) NeonGreen.copy(alpha=.25f) else Color(0xFF202630))) {
@@ -232,9 +256,26 @@ fun NeonDuelGameScreen(onBack: () -> Unit) {
                 }
             }
             Text(if (loading) "جارٍ تحميل الرصيد..." else "رصيدك: %,d فيشة".format(gamePoints), color = NeonYellow, fontSize = 13.sp)
-            Text("المعاينة لا تخصم الفيش ولا تمنح جوائز حالياً", color = Color(0xFFFFC66D), fontSize = 11.sp)
-            Button(onClick = { playerScore=0; aiScore=0; finished=false; paused=false; resetBall(false); running=true; note="المباراة بدأت!" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = NeonGreen)) {
-                Text("ابدأ مباراة تجريبية", color = Color.Black, fontWeight = FontWeight.Bold)
+            Text("الفائز يحصل على ضعف رسوم الدخول • الخاسر لا يسترد رسومه", color = Color(0xFFFFC66D), fontSize = 11.sp)
+            Button(onClick = {
+                if (!busy && !loading) {
+                    busy = true
+                    scope.launch {
+                        runCatching {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                repository.startNeonDuel(entryFee)
+                            }
+                        }.onSuccess { result ->
+                            matchId = result.optString("match_id")
+                            gamePoints = result.optLong("balance", gamePoints)
+                            playerScore=0; aiScore=0; finished=false; paused=false
+                            resetBall(false); running=true; note="المباراة بدأت!"
+                        }.onFailure { note = it.message ?: "تعذر بدء المباراة" }
+                        busy = false
+                    }
+                }
+            }, enabled = !busy && !loading, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = NeonGreen)) {
+                Text(if (busy) "جارٍ التجهيز..." else "ابدأ المباراة", color = Color.Black, fontWeight = FontWeight.Bold)
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
