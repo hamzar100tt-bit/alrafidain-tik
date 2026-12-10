@@ -1,4 +1,4 @@
--- Virtual football predictions, paid only with the shared game-points wallet.
+-- Virtual football predictions using a dedicated football-only wallet.
 -- No cash-out, transfers, or support-diamond access exist in this feature.
 create table if not exists public.football_prediction_rounds (
   id uuid primary key default gen_random_uuid(),
