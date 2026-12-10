@@ -34,11 +34,16 @@ private val NeonBlue = Color(0xFF19BFFF)
 private val NeonYellow = Color(0xFFFFE600)
 
 @Composable
-fun GamesHubScreen(
-    onBack: () -> Unit,
-    onYummy: () -> Unit,
-    onNeonDuel: () -> Unit
-) {
+fun GamesHubScreen(onBack: () -> Unit) {
+    var selectedGame by remember { mutableStateOf("hub") }
+    if (selectedGame == "yummy") {
+        YummyGameScreen(onBack = { selectedGame = "hub" })
+        return
+    }
+    if (selectedGame == "neon") {
+        NeonDuelGameScreen(onBack = { selectedGame = "hub" })
+        return
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     val repository = remember(context) { SupabaseRepository(context) }
     var points by remember { mutableLongStateOf(0L) }
@@ -66,8 +71,8 @@ fun GamesHubScreen(
             Text("رصيد مستقل عن المجوهرات والهدايا", color = Color(0xFF9CA8B8), fontSize = 11.sp)
         }
         Text("اختر لعبتك", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        GameChoiceCard("⚡", "مواجهة النيون", "لاعب ضد جهاز ذكي • أول من يسجل 7 أهداف", NeonGreen, onNeonDuel)
-        GameChoiceCard("🍒", "YUMMY", "لعبة الفواكه الحالية", Color(0xFFFF8CC8), onYummy)
+        GameChoiceCard("⚡", "مواجهة النيون", "لاعب ضد جهاز ذكي • أول من يسجل 7 أهداف", NeonGreen) { selectedGame = "neon" }
+        GameChoiceCard("🍒", "YUMMY", "لعبة الفواكه الحالية", Color(0xFFFF8CC8)) { selectedGame = "yummy" }
         message?.let { Text(it, color = Color(0xFFFFA0A0), fontSize = 12.sp) }
         Spacer(Modifier.weight(1f))
         Text("رسوم اللعب والجوائز ستُفعّل بعد اعتماد طريقة توزيع الجائزة.", color = Color(0xFF9CA8B8), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
