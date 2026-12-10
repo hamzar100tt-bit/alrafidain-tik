@@ -439,6 +439,7 @@ private fun FootballAdminPanel(
     } }
     var pendingPhotoIndex by remember { mutableIntStateOf(-1) }
     var creating by remember { mutableStateOf(false) }
+    var confirmFinalization by remember { mutableStateOf(false) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         val index = pendingPhotoIndex
         if (uri != null && index in drafts.indices) {
@@ -546,7 +547,7 @@ private fun FootballAdminPanel(
         } else {
             val roundStatus = round.optString("status")
             Text("${round.optString("title")} • ${round.optString("round_date")}", color = Color.White, fontWeight = FontWeight.Bold)
-            Text(if (roundStatus == "open") "أغلق باب التوقعات عند بداية المباريات، ثم سجّل نتيجة كل فريق. عند اكتمال النتائج، تُحسم الوصولات تلقائياً." else "اكتملت نتائج الجولة وتم حسم الوصولات.", color = FootballMuted, fontSize = 12.sp)
+            Text(if (roundStatus == "open") "أغلق باب التوقعات عند بداية المباريات، ثم أدخل نتائج الفرق. بعد مراجعة الفرق العشرين اعتمد النتائج لإصدار وصولات الفوز والخسارة." else "اكتملت نتائج الجولة وتم حسم الوصولات.", color = FootballMuted, fontSize = 12.sp)
             if (roundStatus == "open" && round.optBoolean("picks_open", true)) {
                 Button(
                     onClick = {
@@ -595,6 +596,24 @@ private fun FootballAdminPanel(
                     }
                 }
             }
+            val allResultsEntered = teams.size == 20 && teams.all { it.result != "pending" }
+            if (roundStatus == "open") {
+                Text(
+                    if (allResultsEntered) "اكتملت نتائج الفرق العشرين. راجعها ثم اعتمدها."
+                    else "النتائج المسجلة: ${teams.count { it.result != "pending" }} / 20",
+                    color = if (allResultsEntered) FootballGreen else FootballMuted,
+                    fontWeight = FontWeight.Bold, fontSize = 12.sp
+                )
+                Button(
+                    onClick = { confirmFinalization = true },
+                    enabled = allResultsEntered && !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = FootballGreen,
+                        disabledContainerColor = Color(0xFF394651)
+                    )
+                ) { Text("اعتماد النتائج وإصدار الوصولات النهائية", color = FootballNavy, fontWeight = FontWeight.Black) }
+            }
             Text("الوصولات المسجلة: ${tickets.length()}", color = FootballGold, fontWeight = FontWeight.Bold)
             (0 until tickets.length()).forEach { index ->
                 val item = tickets.optJSONObject(index) ?: JSONObject()
@@ -605,6 +624,36 @@ private fun FootballAdminPanel(
                 }
             }
         }
+    }
+    if (confirmFinalization) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) confirmFinalization = false },
+            title = { Text("اعتماد نتائج المسابقة؟") },
+            text = {
+                Text("بعد الاعتماد سيتم إغلاق الجولة نهائياً، وإصدار وصولات الفوز والخسارة. من اختار خمسة فرق فائزة يحصل على 25,000 فيشة ألعاب. لن تستطيع تعديل النتائج بعد ذلك.")
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        confirmFinalization = false
+                        scope.launch {
+                            onBusy(true)
+                            try {
+                                val result = withContext(Dispatchers.IO) {
+                                    repository.finalizeFootballPredictionRound()
+                                }
+                                onMessage("تم اعتماد النتائج وإصدار ${result.optInt("tickets_settled")} وصل نهائي.")
+                                onChanged()
+                            } catch (e: Exception) {
+                                onMessage(e.message ?: "تعذر اعتماد النتائج النهائية")
+                            } finally { onBusy(false) }
+                        }
+                    }
+                ) { Text("اعتماد نهائي") }
+            },
+            dismissButton = { TextButton(onClick = { confirmFinalization = false }, enabled = !busy) { Text("مراجعة لاحقاً") } }
+        )
     }
 }
 
