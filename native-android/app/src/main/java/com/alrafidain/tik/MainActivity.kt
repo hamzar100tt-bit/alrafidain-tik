@@ -15,6 +15,8 @@ import android.content.pm.PackageManager
 import android.widget.Toast
 import android.content.Context
 import android.net.Uri
+import android.provider.MediaStore
+import android.content.ContentUris
 import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.graphics.Bitmap
@@ -76,6 +78,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -90,6 +93,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -4444,6 +4449,144 @@ private suspend fun exportEditedVideo(
         if (continuation.isActive) continuation.resumeWithException(error)
     }
 }
+
+private data class DeviceVideoItem(
+    val id: Long,
+    val uri: Uri,
+    val name: String,
+    val durationMs: Long
+)
+
+private fun queryDeviceVideos(context: Context): List<DeviceVideoItem> {
+    val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+    val projection = arrayOf(
+        MediaStore.Video.Media._ID,
+        MediaStore.Video.Media.DISPLAY_NAME,
+        MediaStore.Video.Media.DURATION
+    )
+    val results = mutableListOf<DeviceVideoItem>()
+    context.contentResolver.query(
+        collection,
+        projection,
+        null,
+        null,
+        "${MediaStore.Video.Media.DATE_ADDED} DESC"
+    )?.use { cursor ->
+        val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+        val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+        val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+        while (cursor.moveToNext()) {
+            val id = cursor.getLong(idColumn)
+            val uri = ContentUris.withAppendedId(collection, id)
+            results += DeviceVideoItem(
+                id = id,
+                uri = uri,
+                name = cursor.getString(nameColumn).orEmpty(),
+                durationMs = cursor.getLong(durationColumn).coerceAtLeast(0L)
+            )
+        }
+    }
+    return results
+}
+
+@Composable
+private fun DeviceVideoStudioDialog(
+    videos: List<DeviceVideoItem>,
+    loading: Boolean,
+    onClose: () -> Unit,
+    onRefresh: () -> Unit,
+    onSelect: (Uri) -> Unit
+) {
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(Modifier.fillMaxSize(), color = Color(0xFF08090D)) {
+            Column(
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Default.Close, contentDescription = "إغلاق الاستديو", tint = Color.White)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("استديو الجهاز", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        Text("فيديوهات محفوظة على هاتفك", color = Color.LightGray, fontSize = 11.sp)
+                    }
+                    TextButton(onClick = onRefresh) { Text("تحديث", color = Brand) }
+                }
+                Text(
+                    "اختر فيديو حتى يفتح محرر القص والكتابة. ما راح يننشر إلا بعد تأكيدك.",
+                    color = Color(0xFFBBC2CC), fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                )
+                when {
+                    loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Brand)
+                    }
+                    videos.isEmpty() -> Column(
+                        Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Default.VideoLibrary, null, tint = Brand, modifier = Modifier.size(52.dp))
+                        Spacer(Modifier.height(12.dp))
+                        Text("ما لقينا فيديوهات في الجهاز", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("نزّل فيديو أو صوّر واحد، ثم اضغط تحديث.", color = Color.LightGray, fontSize = 12.sp)
+                        TextButton(onClick = onRefresh) { Text("إعادة تحميل الفيديوهات", color = Brand) }
+                    }
+                    else -> LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(videos, key = { it.id }) { video ->
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF171A22))
+                                    .clickable { onSelect(video.uri) }
+                            ) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(.78f)) {
+                                    AsyncImage(
+                                        model = video.uri,
+                                        contentDescription = video.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Box(
+                                        Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                                            .clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = .75f))
+                                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                                    ) {
+                                        val seconds = (video.durationMs / 1000L).coerceAtLeast(0L)
+                                        Text(
+                                            "%d:%02d".format(seconds / 60L, seconds % 60L),
+                                            color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Icon(
+                                        Icons.Default.PlayCircle, contentDescription = null,
+                                        tint = Color.White.copy(alpha = .9f),
+                                        modifier = Modifier.align(Alignment.Center).size(30.dp)
+                                    )
+                                }
+                                Text(
+                                    video.name.ifBlank { "فيديو" },
+                                    color = Color.White, fontSize = 10.sp, maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onUploaded: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -4457,6 +4600,13 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
     var trimStartMs by remember { mutableLongStateOf(0L) }
     var trimEndMs by remember { mutableLongStateOf(1000L) }
     var overlayText by remember { mutableStateOf("") }
+    var showVideoStudio by remember { mutableStateOf(false) }
+    var deviceVideos by remember { mutableStateOf<List<DeviceVideoItem>>(emptyList()) }
+    var studioLoading by remember { mutableStateOf(false) }
+    val videoReadPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
+    var hasVideoReadPermission by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, videoReadPermission) == PackageManager.PERMISSION_GRANTED)
+    }
 
     fun upload(uri: Uri, isPhoto: Boolean) {
         if (!repository.hasSession()) {
@@ -4508,6 +4658,32 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
     fun openDeviceStudio(mimeType: String) {
         if (mimeType.startsWith("video/")) videoPicker.launch(arrayOf("video/*")) else photoPicker.launch(arrayOf("image/*"))
     }
+    val videoPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasVideoReadPermission = granted
+        if (granted) {
+            showVideoStudio = true
+            message = "تم السماح بفتح استديو الفيديو"
+        } else {
+            message = "لازم تسمح للتطبيق بالوصول إلى فيديوهات الجهاز حتى يفتح الاستديو."
+        }
+    }
+    fun openVideoStudio() {
+        val granted = ContextCompat.checkSelfPermission(context, videoReadPermission) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            hasVideoReadPermission = true
+            showVideoStudio = true
+        } else {
+            videoPermissionLauncher.launch(videoReadPermission)
+        }
+    }
+    LaunchedEffect(showVideoStudio, hasVideoReadPermission) {
+        if (showVideoStudio && hasVideoReadPermission) {
+            studioLoading = true
+            deviceVideos = withContext(Dispatchers.IO) { queryDeviceVideos(context) }
+            studioLoading = false
+        }
+    }
+
     val cameraPhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
             scope.launch {
@@ -4535,6 +4711,25 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
         if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) prepareVideo(uri)
     }
 
+    if (showVideoStudio) {
+        DeviceVideoStudioDialog(
+            videos = deviceVideos,
+            loading = studioLoading,
+            onClose = { showVideoStudio = false },
+            onRefresh = {
+                scope.launch {
+                    studioLoading = true
+                    deviceVideos = withContext(Dispatchers.IO) { queryDeviceVideos(context) }
+                    studioLoading = false
+                }
+            },
+            onSelect = { uri ->
+                prepareVideo(uri)
+                showVideoStudio = false
+            }
+        )
+    }
+
     Column(
         Modifier.fillMaxSize().background(Color.Black).imePadding()
     ) {
@@ -4555,7 +4750,7 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
         ) {
             Spacer(Modifier.height(52.dp))
             Box(
-                Modifier.size(82.dp).background(Brand, CircleShape).clickable { openDeviceStudio("video/*") },
+                Modifier.size(82.dp).background(Brand, CircleShape).clickable { openVideoStudio() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Default.Add, contentDescription = "إنشاء منشور", tint = Color.Black, modifier = Modifier.size(52.dp))
