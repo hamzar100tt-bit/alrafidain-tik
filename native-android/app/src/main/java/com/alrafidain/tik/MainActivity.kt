@@ -4703,7 +4703,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         if (adminAccess) DropdownMenuItem(text = { Text("إدارة الماسات") }, leadingIcon = { Icon(Icons.Default.Diamond, null) },
                             onClick = { menuOpen = false; adminWalletOpen = true })
-                        if (adminAccess) DropdownMenuItem(text = { Text("إدارة ماسات الألعاب") }, leadingIcon = { Icon(Icons.Default.SportsEsports, null) },
+                        if (adminAccess) DropdownMenuItem(text = { Text("إدارة فيش الألعاب") }, leadingIcon = { Icon(Icons.Default.SportsEsports, null) },
                             onClick = { menuOpen = false; adminGamePointsOpen = true })
                         DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
                             onClick = { menuOpen = false; settingsOpen = true })
@@ -5456,14 +5456,14 @@ private fun AdminGamePointsDialog(repository: SupabaseRepository, onDismiss: () 
     fun changeBalance(direction: Int) {
         val target = account ?: return
         val quantity = amount.toLongOrNull()
-        if (quantity == null || quantity !in 1L..1_000_000L) { message = "أدخل كمية من 1 إلى 1,000,000 ماسة ألعاب"; return }
+        if (quantity == null || quantity !in 1L..1_000_000L) { message = "أدخل كمية فيش من 1 إلى 1,000,000"; return }
         scope.launch {
             busy = true; message = null
             try {
                 val newBalance = withContext(Dispatchers.IO) { repository.adjustAdminGamePointsByPublicId(target.publicId, direction * quantity, note) }
                 account = target.copy(gamePoints = newBalance)
                 amount = ""
-                message = if (direction > 0) "تمت إضافة ماسات الألعاب بنجاح" else "تم سحب ماسات الألعاب بنجاح"
+                message = if (direction > 0) "تمت إضافة فيش الألعاب بنجاح" else "تم سحب فيش الألعاب بنجاح"
             } catch (e: Exception) { message = e.message ?: "تعذر تعديل رصيد الألعاب" }
             finally { busy = false }
         }
@@ -5471,7 +5471,7 @@ private fun AdminGamePointsDialog(repository: SupabaseRepository, onDismiss: () 
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("لوحة إدارة ماسات الألعاب", fontWeight = FontWeight.Black) },
+        title = { Text("لوحة إدارة فيش الألعاب", fontWeight = FontWeight.Black) },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("لوحة مستقلة عن ماسات الدعم والهدايا. ابحث عن الحساب بواسطة الـ ID العام.", color = Muted, fontSize = 12.sp)
@@ -5483,7 +5483,7 @@ private fun AdminGamePointsDialog(repository: SupabaseRepository, onDismiss: () 
                         Text("@${target.username}  •  ID: ${target.publicId}", color = Muted, fontSize = 11.sp)
                         Text("رصيد الألعاب الحالي: ${formatSupportDiamonds(target.gamePoints)} 🎮", color = Color(0xFF167A4B), fontWeight = FontWeight.Bold)
                     }
-                    OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit).take(7) }, label = { Text("كمية ماسات الألعاب") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit).take(7) }, label = { Text("كمية الفيش") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = note, onValueChange = { note = it.take(200) }, label = { Text("ملاحظة (اختياري)") }, minLines = 1, maxLines = 2, modifier = Modifier.fillMaxWidth())
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { changeBalance(1) }, enabled = !busy && amount.isNotBlank(), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18834B))) { Text("إضافة +") }
