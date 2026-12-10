@@ -46,3 +46,5 @@ jobs:
           retention-days: 14
 
 # Rebuild preview after dedicated football wallet admin UI changes.
+
+# Rebuild preview artifact for the verified profile view-count RPC migration.
