@@ -184,7 +184,10 @@ begin
   if p_title is null or char_length(trim(p_title)) not between 3 and 100 then
     raise exception 'عنوان المسابقة غير صحيح';
   end if;
-  if jsonb_typeof(p_teams) <> 'array' or jsonb_array_length(p_teams) <> 20 then
+  if jsonb_typeof(p_teams) is distinct from 'array' then
+    raise exception 'يجب إدخال قائمة من 20 فريقاً';
+  end if;
+  if jsonb_array_length(p_teams) <> 20 then
     raise exception 'يجب إدخال 20 فريقاً بالضبط';
   end if;
   if exists(select 1 from public.football_prediction_rounds where status='open') then
@@ -194,7 +197,7 @@ begin
     raise exception 'تم إنشاء مسابقة لهذا اليوم بالفعل';
   end if;
   if exists (
-    select 1 from jsonb_array_elements(p_teams) x
+    select 1 from jsonb_array_elements(p_teams) as x(value)
     where length(trim(coalesce(x.value->>'name',''))) not between 2 and 60
   ) then raise exception 'تأكد من أسماء الفرق (2 إلى 60 حرفاً)'; end if;
   if exists (
@@ -311,8 +314,7 @@ begin
   return jsonb_build_object(
     'round',jsonb_build_object('id',v_round.id,'round_date',v_round.round_date,
       'title',v_round.title,'entry_fee',v_round.entry_fee,'prize_amount',v_round.prize_amount,
-      'required_picks',v_round.required_picks,'status',v_round.status),
-    'teams',v_teams,'tickets',v_tickets
+      'required_picks',v_round.required_picks,'status',v_round.status,\n      'picks_open',v_round.picks_closed_at is null),\n    'teams',v_teams,'tickets',v_tickets
   );
 end;
 $$;
