@@ -4457,6 +4457,11 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
     var uploading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var selectedFilter by remember { mutableStateOf("طبيعي") }
+    var selectedVideo by remember { mutableStateOf<Uri?>(null) }
+    var videoDurationMs by remember { mutableLongStateOf(1000L) }
+    var trimStartMs by remember { mutableLongStateOf(0L) }
+    var trimEndMs by remember { mutableLongStateOf(1000L) }
+    var overlayText by remember { mutableStateOf("") }
 
     fun upload(uri: Uri, isPhoto: Boolean) {
         if (!repository.hasSession()) {
@@ -4478,12 +4483,41 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
             } finally { uploading = false }
         }
     }
-
-    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) upload(uri, false)
+    fun prepareVideo(uri: Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        videoDurationMs = runCatching {
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, uri)
+                retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull()?.coerceAtLeast(1000L) ?: 1000L
+            } finally { retriever.release() }
+        }.getOrDefault(1000L)
+        trimStartMs = 0L
+        trimEndMs = videoDurationMs
+        overlayText = ""
+        selectedVideo = uri
+        message = "تم اختيار الفيديو. راجعه واقصه وأضف الكتابة قبل النشر."
     }
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) upload(uri, true)
+
+    fun openDeviceStudio(mimeType: String) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mimeType
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        if (mimeType.startsWith("video/")) videoPicker.launch(intent) else photoPicker.launch(intent)
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) prepareVideo(uri)
+    }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) upload(uri, true)
     }
     val cameraPhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
@@ -4509,7 +4543,7 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
     }
     val cameraVideo = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val uri = result.data?.data
-        if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) upload(uri, false)
+        if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) prepareVideo(uri)
     }
 
     Column(
@@ -4532,7 +4566,7 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
         ) {
             Spacer(Modifier.height(52.dp))
             Box(
-                Modifier.size(82.dp).background(Brand, CircleShape),
+                Modifier.size(82.dp).background(Brand, CircleShape).clickable { openDeviceStudio("video/*") },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Default.Add, contentDescription = "إنشاء منشور", tint = Color.Black, modifier = Modifier.size(52.dp))
@@ -4578,6 +4612,82 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
                     cursorColor = Brand
                 )
             )
+            selectedVideo?.let { selectedUri ->
+                Spacer(Modifier.height(16.dp))
+                Text("معاينة الفيديو قبل النشر", color = Brand, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                val editorPlayer = remember(selectedUri) {
+                    ExoPlayer.Builder(context).build().apply {
+                        setMediaItem(MediaItem.fromUri(selectedUri))
+                        prepare()
+                        playWhenReady = false
+                    }
+                }
+                DisposableEffect(editorPlayer) { onDispose { editorPlayer.release() } }
+                Box(Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF17171B))) {
+                    AndroidView(
+                        factory = { viewContext -> PlayerView(viewContext).apply { player = editorPlayer; useController = true } },
+                        update = { it.player = editorPlayer },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (overlayText.isNotBlank()) {
+                        Text(overlayText, color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(18.dp)
+                                .background(Color(0x99000000), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 7.dp))
+                    }
+                }
+                Text("قص الفيديو — المدة الكاملة ${videoDurationMs / 1000} ثانية", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+                Text("بداية المقطع: ${trimStartMs / 1000} ثانية", color = Color.LightGray, fontSize = 13.sp)
+                Slider(
+                    value = trimStartMs.toFloat(),
+                    onValueChange = { value -> trimStartMs = value.toLong().coerceAtMost((trimEndMs - 500L).coerceAtLeast(0L)) },
+                    valueRange = 0f..(videoDurationMs - 500L).coerceAtLeast(500L).toFloat(),
+                    colors = SliderDefaults.colors(thumbColor = Brand, activeTrackColor = Brand)
+                )
+                Text("نهاية المقطع: ${trimEndMs / 1000} ثانية", color = Color.LightGray, fontSize = 13.sp)
+                Slider(
+                    value = trimEndMs.toFloat(),
+                    onValueChange = { value -> trimEndMs = value.toLong().coerceIn((trimStartMs + 500L).coerceAtMost(videoDurationMs), videoDurationMs) },
+                    valueRange = (trimStartMs + 500L).coerceAtMost(videoDurationMs).toFloat()..videoDurationMs.toFloat(),
+                    colors = SliderDefaults.colors(thumbColor = Brand, activeTrackColor = Brand)
+                )
+                OutlinedTextField(
+                    value = overlayText, onValueChange = { overlayText = it.take(120) },
+                    placeholder = { Text("اكتب عبارة تظهر فوق الفيديو (اختياري)", color = Color.LightGray) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp), minLines = 1, maxLines = 2,
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = Brand, unfocusedBorderColor = Color.Gray, cursorColor = Brand)
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { selectedVideo = null; overlayText = "" }, enabled = !uploading, modifier = Modifier.weight(1f)) { Text("اختيار فيديو آخر") }
+                    Button(
+                        onClick = {
+                            if (trimEndMs <= trimStartMs) { message = "حدد بداية ونهاية صحيحتين للفيديو" }
+                            else if (!repository.hasSession()) { message = "سجّل الدخول أولاً" }
+                            else scope.launch {
+                                uploading = true
+                                message = "جاري تجهيز الفيديو والقص والكتابة..."
+                                var editedFile: java.io.File? = null
+                                try {
+                                    editedFile = exportEditedVideo(context, selectedUri, trimStartMs, trimEndMs, overlayText)
+                                    message = "اكتمل التحرير، جاري رفع الفيديو..."
+                                    val result = withContext(Dispatchers.IO) { repository.uploadVideo(Uri.fromFile(editedFile), caption.trim()) }
+                                    message = result
+                                    selectedVideo = null
+                                    overlayText = ""
+                                    onUploaded()
+                                } catch (error: Exception) {
+                                    message = error.message ?: "تعذر تجهيز الفيديو أو نشره"
+                                } finally {
+                                    editedFile?.delete()
+                                    uploading = false
+                                }
+                            }
+                        },
+                        enabled = !uploading, modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand)
+                    ) { Text(if (uploading) "جاري التجهيز..." else "تأكيد النشر") }
+                }
+            }
             Spacer(Modifier.height(24.dp))
             Button(
                 onClick = { cameraPhoto.launch(null) }, enabled = !uploading,
@@ -4602,7 +4712,7 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
             }
             Spacer(Modifier.height(10.dp))
             OutlinedButton(
-                onClick = { photoPicker.launch("image/*") }, enabled = !uploading,
+                onClick = { openDeviceStudio("image/*") }, enabled = !uploading,
                 modifier = Modifier.fillMaxWidth().height(58.dp),
                 shape = RoundedCornerShape(30.dp),
                 border = BorderStroke(1.dp, Color.Gray)
@@ -4613,7 +4723,7 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
             }
             Spacer(Modifier.height(10.dp))
             OutlinedButton(
-                onClick = { videoPicker.launch("video/*") }, enabled = !uploading,
+                onClick = { openDeviceStudio("video/*") }, enabled = !uploading,
                 modifier = Modifier.fillMaxWidth().height(58.dp),
                 shape = RoundedCornerShape(30.dp),
                 border = BorderStroke(1.dp, Color.Gray)
