@@ -4908,7 +4908,7 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
             }
             Spacer(Modifier.height(10.dp))
             OutlinedButton(
-                onClick = { openDeviceStudio("video/*") }, enabled = !uploading,
+                onClick = { openVideoStudio() }, enabled = !uploading,
                 modifier = Modifier.fillMaxWidth().height(58.dp),
                 shape = RoundedCornerShape(30.dp),
                 border = BorderStroke(1.dp, Color.Gray)
