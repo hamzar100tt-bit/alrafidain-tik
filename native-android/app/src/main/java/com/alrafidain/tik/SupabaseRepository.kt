@@ -1444,7 +1444,7 @@ class SupabaseRepository(private val context: Context) {
         footballRpc("admin_get_football_prediction_round", JSONObject())
 
     fun createFootballPredictionRound(title: String, teams: List<Pair<String, String?>>): JSONObject {
-        if (teams.size != 20) throw IOException("يجب إدخال 20 فريقاً بالضبط")
+        if (teams.size != 15) throw IOException("يجب إدخال 15 فريقاً بالضبط")
         val rows = JSONArray()
         teams.forEach { (name, logoUrl) ->
             rows.put(JSONObject().put("name", name.trim()).put("logo_url", logoUrl?.takeIf { it.isNotBlank() }))
@@ -1458,6 +1458,9 @@ class SupabaseRepository(private val context: Context) {
 
     fun finalizeFootballPredictionRound(): JSONObject =
         footballRpc("admin_finalize_football_prediction_round", JSONObject())
+
+    fun cancelEmptyFootballPredictionRound(): JSONObject =
+        footballRpc("admin_cancel_empty_football_prediction_round", JSONObject())
 
     fun loadMyFootballWallet(): Long {
         val request = authedRequest("$base/rest/v1/rpc/get_my_football_wallet")
