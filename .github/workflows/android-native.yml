@@ -6,7 +6,7 @@ on:
       version_code:
         description: 'Android versionCode for the official release'
         required: true
-        default: '607'
+        default: '700'
   pull_request:
     branches: [main, feature/short-id-compact-levels-admin-wallet]
     paths:
@@ -36,7 +36,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build preview APK
+      - name: Build debug preview APK
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
           VERSION_CODE_INPUT: ${{ inputs.version_code || github.run_number }}
