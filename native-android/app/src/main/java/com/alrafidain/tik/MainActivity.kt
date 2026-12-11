@@ -1002,6 +1002,7 @@ private fun LiveRoomDirectoryScreen(
 
 @Composable
 private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, onClick: () -> Unit) {
+    var showTrendingSamples by remember(room.id) { mutableStateOf(false) }
     val cardColors = listOf(Color(0xFF573C67), Color(0xFF17456A), Color(0xFF70483E))
     Column(
         Modifier.clip(RoundedCornerShape(16.dp))
@@ -1037,6 +1038,28 @@ private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, onClick: () ->
             )
         }
         Text(room.title, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
+        if (room.isTrending && room.trendingNumber != null) {
+            Text(
+                "🔥 رقم الترند: ${room.trendingNumber}  •  حسابات تجريبية",
+                color = Color(0xFFFFD36B),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 8.dp, bottom = 6.dp).clickable { showTrendingSamples = true }
+            )
+            if (showTrendingSamples) AlertDialog(
+                onDismissRequest = { showTrendingSamples = false },
+                title = { Text("حسابات تجريبية") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("هذه أسماء وبيانات افتراضية للعرض فقط، وليست مشاهدين حقيقيين ولا تدخل في عدّاد البث.")
+                        listOf("ضيف تجريبي 01", "ضيف تجريبي 02", "ضيف تجريبي 03", "ضيف تجريبي 04", "ضيف تجريبي 05").forEach {
+                            Text("• $it", color = Color.DarkGray)
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showTrendingSamples = false }) { Text("إغلاق") } }
+            )
+        }
         Text(if (room.roomType == "private_video") "💎 150 ماسة للدخول" else "دخول مجاني", color = if (room.roomType == "private_video") Color(0xFFFFD36B) else Color(0xFF54D69A), fontSize = 12.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
         Text(
             "المضيف: ${room.ownerName}",
@@ -5362,6 +5385,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var adminGamePointsOpen by remember { mutableStateOf(false) }
     var adminFootballWalletOpen by remember { mutableStateOf(false) }
     var adminVerificationOpen by remember { mutableStateOf(false) }
+    var adminLiveTrendingOpen by remember { mutableStateOf(false) }
     var adminAccess by remember { mutableStateOf(false) }
     var selectedProfilePost by remember { mutableStateOf<TikVideo?>(null) }
 
@@ -5437,6 +5461,8 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                             onClick = { menuOpen = false; adminFootballWalletOpen = true })
                         if (adminAccess) DropdownMenuItem(text = { Text("توثيق الحسابات") }, leadingIcon = { Icon(Icons.Default.Verified, null, tint = Color(0xFF168BFA)) },
                             onClick = { menuOpen = false; adminVerificationOpen = true })
+                        if (adminAccess) DropdownMenuItem(text = { Text("رفع بث إلى الترند") }, leadingIcon = { Icon(Icons.Default.TrendingUp, null, tint = Color(0xFFFFC857)) },
+                            onClick = { menuOpen = false; adminLiveTrendingOpen = true })
                         DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
                             onClick = { menuOpen = false; settingsOpen = true })
                         DropdownMenuItem(text = { Text("تبديل الحساب") }, leadingIcon = { Icon(Icons.Default.SwitchAccount, null) },
@@ -5634,6 +5660,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     if (adminGamePointsOpen && adminAccess) AdminGamePointsDialog(repository, onDismiss = { adminGamePointsOpen = false })
     if (adminFootballWalletOpen && adminAccess) AdminFootballWalletDialog(repository, onDismiss = { adminFootballWalletOpen = false })
     if (adminVerificationOpen && adminAccess) AdminVerificationDialog(repository, onDismiss = { adminVerificationOpen = false })
+    if (adminLiveTrendingOpen && adminAccess) AdminLiveTrendingDialog(repository, onDismiss = { adminLiveTrendingOpen = false })
     if (settingsOpen) AlertDialog(
         onDismissRequest = { settingsOpen = false },
         title = { Text("الإعدادات والحساب") },
@@ -7263,3 +7290,64 @@ private fun LiveBroadcastSetupScreen(
 // Beauty levels are selected before broadcast and applied when the LiveKit camera track starts.
 
 // Rebuild after WebP gift decoding fix.
+ 
+@Composable
+private fun AdminLiveTrendingDialog(repository: SupabaseRepository, onDismiss: () -> Unit) {
+    var publicId by remember { mutableStateOf("") }
+    var trendingNumber by remember { mutableStateOf("963") }
+    var enabled by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("رفع بث إلى الترند", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("أدخل Public ID لصاحب البث ورقم الترند الثابت. الرقم لا يزيد عند دخول المشاهدين.")
+                OutlinedTextField(
+                    value = publicId,
+                    onValueChange = { publicId = it.filter(Char::isDigit).take(12); message = null },
+                    label = { Text("Public ID") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = trendingNumber,
+                    onValueChange = { trendingNumber = it.filter(Char::isDigit).take(8); message = null },
+                    label = { Text("رقم الترند الثابت") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = enabled, onClick = { enabled = true })
+                    Text("تفعيل الترند")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = !enabled, onClick = { enabled = false })
+                    Text("إيقاف الترند")
+                }
+                message?.let { Text(it, color = if (it.startsWith("تم")) Color(0xFF168B57) else Color(0xFFD32F2F)) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && publicId.isNotBlank(), onClick = {
+                val id = publicId.toLongOrNull()
+                val number = trendingNumber.toIntOrNull() ?: 0
+                if (id == null || id <= 0L) { message = "أدخل Public ID صحيح"; return@TextButton }
+                if (enabled && number <= 0) { message = "أدخل رقم ترند أكبر من صفر"; return@TextButton }
+                busy = true
+                message = null
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { repository.setLiveRoomTrending(id, number, enabled) }
+                        message = if (enabled) "تم رفع بث الحساب $id إلى الترند بالرقم $number" else "تم إيقاف ترند بث الحساب $id"
+                    } catch (e: Exception) {
+                        message = e.message ?: "تعذر تنفيذ العملية"
+                    } finally { busy = false }
+                }
+            }) { Text(if (busy) "جارٍ الحفظ..." else "حفظ") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("إغلاق") } }
+    )
+}
