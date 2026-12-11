@@ -3096,7 +3096,7 @@ private fun VideoLiveRoomScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Keep challenger on the left and opponent on the right on both devices.
         if (liveBattleState?.status == "active" && battleOpponentRoom != null) {
-            val mainTrack = if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack
+            val mainTrack = if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack
             val isChallengerRoom = roomName == liveBattleState?.challengerRoomKey
             // Match the TikTok battle canvas: two portrait feeds side-by-side in a
             // centered landscape frame, leaving black space above and below for live UI.
@@ -3110,7 +3110,7 @@ private fun VideoLiveRoomScreen(
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     if (isChallengerRoom) {
                         LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
-                            mirror = isHost && cameraEnabled)
+                            mirror = (isHost || credentials?.role == "guest") && cameraEnabled)
                     } else {
                         LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
                     }
@@ -3121,16 +3121,16 @@ private fun VideoLiveRoomScreen(
                         LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
                     } else {
                         LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
-                            mirror = isHost && cameraEnabled)
+                            mirror = (isHost || credentials?.role == "guest") && cameraEnabled)
                     }
                 }
             }
         } else {
             LiveKitRemoteVideo(
                 liveRoom,
-                if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack,
+                if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack,
                 Modifier.fillMaxSize(),
-                mirror = isHost && cameraEnabled
+                mirror = (isHost || credentials?.role == "guest") && cameraEnabled
             )
         }
         Box(Modifier.fillMaxSize().background(
@@ -3541,7 +3541,7 @@ private fun VideoLiveRoomScreen(
             LiveGiftCelebrationOverlay(
                 gift = it,
                 recipientRoom = liveRoom,
-                recipientTrack = if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack,
+                recipientTrack = if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack,
                 recipientMirror = isHost && cameraEnabled
             )
         }
