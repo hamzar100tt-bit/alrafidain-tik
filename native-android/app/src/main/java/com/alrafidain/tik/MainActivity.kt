@@ -3834,13 +3834,12 @@ private fun PublicCommentProfileScreen(
                             .background(Color.White)
                     )
                     val avatar = profile?.avatarUrl
-                    if (publicOwnerStyle) {
-                        Box(Modifier.offset(y = 38.dp)) {
-                            AnimatedWingedProfileAvatar(
+                    if (!publicOwnerStyle) {
+                        Box(Modifier.offset(y = 32.dp)) {
+                            FireProfileAvatar(
                                 avatarUrl = avatar,
                                 frameWidth = 174.dp,
-                                contentDescription = profile?.displayName,
-                                onClick = null
+                                contentDescription = profile?.displayName
                             )
                         }
                     } else if (!avatar.isNullOrBlank()) {
@@ -4868,6 +4867,40 @@ private fun RechargePackagesScreen(onBack: () -> Unit) {
 
 
 @Composable
+private fun FireProfileAvatar(
+    avatarUrl: String?,
+    frameWidth: androidx.compose.ui.unit.Dp,
+    contentDescription: String?,
+    onClick: (() -> Unit)? = null
+) {
+    val frameModifier = Modifier
+        .size(frameWidth)
+        .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+    Box(frameModifier, contentAlignment = Alignment.Center) {
+        if (!avatarUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = avatarUrl,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(frameWidth * 0.53f)
+                    .clip(CircleShape).background(Color(0xFF171A20))
+            )
+        } else {
+            Box(
+                Modifier.size(frameWidth * 0.53f).clip(CircleShape).background(Color(0xFF171A20)),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Default.Person, null, tint = Color.White) }
+        }
+        Image(
+            bitmap = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.profile_frame_fire_256),
+            contentDescription = "إطار ناري للحساب",
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
 private fun AnimatedWingedProfileAvatar(
     avatarUrl: String?,
     frameWidth: androidx.compose.ui.unit.Dp,
@@ -5105,9 +5138,9 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     // The virtual-character disclosure is kept inside the followers list, not under the profile stats.
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (isDesignatedAgentAccount && !avatar.isNullOrBlank() && !avatarLoadFailed) {
-                        AnimatedWingedProfileAvatar(
-                            avatarUrl = avatar,
+                    if (!isDesignatedAgentAccount) {
+                        FireProfileAvatar(
+                            avatarUrl = avatar.takeUnless { avatarLoadFailed },
                             frameWidth = 126.dp,
                             contentDescription = "الصورة الشخصية",
                             onClick = onEdit
