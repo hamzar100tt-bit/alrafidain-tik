@@ -13,7 +13,7 @@ import java.io.IOException
 import java.util.UUID
 
 data class TikVideo(val id: String, val caption: String, val videoUrl: String, val userId: String, val creatorName: String = "", val creatorAvatar: String? = null, val mediaType: String = "video", val visibility: String = "public", val creatorUsername: String = "", val viewCount: Int = 0, val creatorIsVerified: Boolean = false)
-data class TikComment(val body: String, val displayName: String, val username: String, val avatarUrl: String?, val userId: String = "")
+data class TikComment(val body: String, val displayName: String, val username: String, val avatarUrl: String?, val userId: String = "", val isVerified: Boolean = false)
 data class TikProfileStats(val posts: List<TikVideo>, val following: Int, val followers: Int, val likes: Int)
 data class TikNotification(
     val id: String, val actorName: String, val actorUsername: String,
@@ -1096,7 +1096,7 @@ class SupabaseRepository(private val context: Context) {
     fun loadComments(videoId: String): List<TikComment> {
         val token = accessToken ?: key
         val request = Request.Builder()
-            .url("$base/rest/v1/comments?video_id=eq.$videoId&select=body,user_id,profiles!comments_user_id_fkey(display_name,username,avatar_url)&order=created_at.desc&limit=100")
+            .url("$base/rest/v1/comments?video_id=eq.$videoId&select=body,user_id,profiles!comments_user_id_fkey(display_name,username,avatar_url,is_verified)&order=created_at.desc&limit=100")
             .addHeader("apikey", key).addHeader("Authorization", "Bearer $token").get().build()
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
@@ -1110,7 +1110,8 @@ class SupabaseRepository(private val context: Context) {
                     displayName = profile?.optString("display_name")?.takeIf { it.isNotBlank() } ?: "مستخدم",
                     username = profile?.optString("username").orEmpty(),
                     avatarUrl = profile?.optString("avatar_url")?.takeIf { it.isNotBlank() },
-                    userId = row.optString("user_id")
+                    userId = row.optString("user_id"),
+                    isVerified = profile?.optBoolean("is_verified", false) ?: false
                 )
             }
         }
