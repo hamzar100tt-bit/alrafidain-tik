@@ -2631,6 +2631,11 @@ private fun VideoLiveRoomScreen(
             liveVideoGuestState = null
         }
     }
+    LaunchedEffect(isHost, liveVideoGuestState?.pendingRequests?.size) {
+        if (isHost && !liveVideoGuestState?.pendingRequests.isNullOrEmpty()) {
+            showGuestRequestsDialog = true
+        }
+    }
     LaunchedEffect(roomName, connected) {
         if (connected) {
             while (true) {
