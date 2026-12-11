@@ -2332,6 +2332,7 @@ private fun VideoLiveRoomScreen(
     var connected by remember(roomName) { mutableStateOf(false) }
     var credentials by remember(roomName) { mutableStateOf<LiveKitCredentials?>(null) }
     var remoteVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
+    var remoteVideoTracks by remember(roomName) { mutableStateOf<Map<String, VideoTrack>>(emptyMap()) }
     var localVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
     var liveFilterProcessor by remember(roomName) { mutableStateOf<LiveYuvFilterProcessor?>(null) }
     var selectedLiveLook by remember(roomName) { mutableStateOf(initialLook) }
@@ -2445,10 +2446,24 @@ private fun VideoLiveRoomScreen(
             when (event) {
                 is RoomEvent.TrackSubscribed -> {
                     val track = event.track
-                    if (track is VideoTrack) remoteVideoTrack = track
+                    if (track is VideoTrack) {
+                        val participantKey = event.participant.identity.toString()
+                        remoteVideoTracks = remoteVideoTracks + (participantKey to track)
+                        if (remoteVideoTrack == null) remoteVideoTrack = track
+                    }
                 }
                 is RoomEvent.TrackUnsubscribed -> {
-                    if (event.track == remoteVideoTrack) remoteVideoTrack = null
+                    if (event.track is VideoTrack) {
+                        val participantKey = event.participant.identity.toString()
+                        remoteVideoTracks = remoteVideoTracks - participantKey
+                        if (event.track == remoteVideoTrack) {
+                            remoteVideoTrack = remoteVideoTracks.values.firstOrNull()
+                        }
+                    }
+                }
+                is RoomEvent.ParticipantDisconnected -> {
+                    remoteVideoTracks = remoteVideoTracks - event.participant.identity.toString()
+                    remoteVideoTrack = remoteVideoTracks.values.firstOrNull()
                 }
                 else -> Unit
             }
@@ -3126,12 +3141,47 @@ private fun VideoLiveRoomScreen(
                 }
             }
         } else {
-            LiveKitRemoteVideo(
-                liveRoom,
-                if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack,
-                Modifier.fillMaxSize(),
-                mirror = (isHost || credentials?.role == "guest") && cameraEnabled
-            )
+            val localIsBroadcastOwner = isHost && credentials?.role != "guest"
+            val ownerTrack = if (localIsBroadcastOwner) localVideoTrack else {
+                broadcastOwnerId?.let { remoteVideoTracks[it] } ?: remoteVideoTrack
+            }
+            val guestTracks = remoteVideoTracks.entries
+                .filter { it.value != ownerTrack && it.key != broadcastOwnerId }
+                .take(2)
+            Row(
+                Modifier.align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.70f)
+                    .padding(horizontal = 5.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    Modifier.weight(0.78f).fillMaxHeight()
+                        .clip(RoundedCornerShape(12.dp)).background(Color(0xFF101014))
+                ) {
+                    LiveKitRemoteVideo(
+                        liveRoom,
+                        ownerTrack,
+                        Modifier.fillMaxSize(),
+                        mirror = localIsBroadcastOwner && cameraEnabled
+                    )
+                }
+                if (guestTracks.isNotEmpty()) {
+                    Column(
+                        Modifier.weight(0.22f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        guestTracks.forEach { (_, guestTrack) ->
+                            Box(
+                                Modifier.weight(1f).fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp)).background(Color(0xFF101014))
+                            ) {
+                                LiveKitRemoteVideo(liveRoom, guestTrack, Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                }
+            }
         }
         Box(Modifier.fillMaxSize().background(
             Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent, Color(0xAA000000)))
