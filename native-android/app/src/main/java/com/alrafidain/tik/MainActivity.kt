@@ -2543,6 +2543,22 @@ private fun VideoLiveRoomScreen(
         }
         if (liveVideoGuestState?.myStatus != "approved") {
             guestCameraPermissionRequested = false
+            if (!isHost && connected && cameraEnabled) {
+                runCatching {
+                    liveRoom.localParticipant.setCameraEnabled(false)
+                    localVideoTrack = null
+                    cameraEnabled = false
+                    liveRoom.disconnect()
+                    val viewerAuth = withContext(Dispatchers.IO) {
+                        repository.requestLiveKitToken(roomName, "viewer")
+                    }
+                    credentials = viewerAuth
+                    liveRoom.connect(viewerAuth.serverUrl, viewerAuth.participantToken)
+                    connected = true
+                }.onFailure {
+                    connectionError = it.message ?: "تعذر إيقاف نشر كاميرا الضيف بعد انتهاء الموافقة"
+                }
+            }
         }
     }
     LaunchedEffect(roomName, connected) {
