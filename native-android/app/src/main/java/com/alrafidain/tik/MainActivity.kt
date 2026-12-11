@@ -2304,6 +2304,8 @@ private fun VideoLiveRoomScreen(
     val liveRoom = remember(roomName) { LiveKit.create(context.applicationContext) }
     val scope = rememberCoroutineScope()
     var cameraEnabled by remember(roomName) { mutableStateOf(false) }
+    var guestCameraPermissionRequested by remember(roomName) { mutableStateOf(false) }
+
     var micEnabled by remember(roomName) { mutableStateOf(false) }
     var connectionState by remember(roomName) { mutableStateOf("جارٍ الاتصال بالغرفة...") }
     var connectionError by remember(roomName) { mutableStateOf<String?>(null) }
@@ -2385,6 +2387,34 @@ private fun VideoLiveRoomScreen(
                         if (audioGranted) micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(!micEnabled)
                         else connectionError = "اسمح للتطبيق باستخدام المايك."
                     }
+                    "guest" -> {
+                        if (!cameraGranted) {
+                            connectionError = "لازم تسمح بالكاميرا حتى تصعد ضيف."
+                        } else {
+                            connectionState = "جارٍ تفعيل صلاحية الضيف..."
+                            liveRoom.disconnect()
+                            val guestAuth = withContext(Dispatchers.IO) {
+                                repository.requestLiveKitToken(roomName, "guest")
+                            }
+                            credentials = guestAuth
+                            liveRoom.connect(guestAuth.serverUrl, guestAuth.participantToken)
+                            connected = true
+                            cameraEnabled = liveRoom.localParticipant.setCameraEnabled(true)
+                            var publishedTrack: VideoTrack? = null
+                            for (attempt in 0 until 30) {
+                                publishedTrack = liveRoom.localParticipant
+                                    .getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                                if (publishedTrack != null) break
+                                delay(200)
+                            }
+                            localVideoTrack = publishedTrack
+                            connectionError = if (publishedTrack == null) {
+                                "تمت الموافقة لكن كاميرا الضيف لم تنشر الصورة."
+                            } else null
+                            connectionState = "متصل كضيف"
+                        }
+                    }
+
                 }
             } catch (e: Exception) {
                 CameraCrashDiagnostics.recordFailure(context, permissionPurpose, e)
@@ -2502,6 +2532,17 @@ private fun VideoLiveRoomScreen(
             } finally {
                 battleRoomsLoading = false
             }
+        }
+    }
+    LaunchedEffect(liveVideoGuestState?.myStatus, connected, isHost) {
+        if (!isHost && connected && liveVideoGuestState?.myStatus == "approved" &&
+            !guestCameraPermissionRequested && !cameraEnabled) {
+            guestCameraPermissionRequested = true
+            permissionPurpose = "guest"
+            permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA))
+        }
+        if (liveVideoGuestState?.myStatus != "approved") {
+            guestCameraPermissionRequested = false
         }
     }
     LaunchedEffect(roomName, connected) {
@@ -2795,7 +2836,7 @@ private fun VideoLiveRoomScreen(
                                 repository.respondLiveVideoGuestRequest(firstPendingGuest.requestId, true)
                             }
                             liveVideoGuestState = withContext(Dispatchers.IO) { repository.loadLiveVideoGuestState(roomName) }
-                            guestActionError = if (result == "approved") "تم قبول الطلب. يحتاج الضيف إعادة الاتصال حتى يبدأ إرسال الفيديو." else "حالة الطلب: $result"
+                            guestActionError = if (result == "approved") "تم قبول طلب الضيف." else "حالة الطلب: $result"
                         } catch (e: Exception) {
                             guestActionError = e.message ?: "تعذر قبول الضيف"
                         } finally { guestActionBusy = false }
@@ -3335,6 +3376,19 @@ private fun VideoLiveRoomScreen(
             }
         }
 
+        if (!isHost && liveVideoGuestState?.myStatus == "approved" && cameraEnabled && localVideoTrack != null) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = 180.dp, end = 12.dp)
+                    .size(width = 112.dp, height = 154.dp)
+                    .clip(RoundedCornerShape(14.dp)).border(2.dp, Color.White, RoundedCornerShape(14.dp))
+                    .background(Color.Black)
+            ) {
+                LiveKitRemoteVideo(liveRoom, localVideoTrack, Modifier.fillMaxSize(), mirror = true)
+                Text("أنت • ضيف", color = Color.White, fontSize = 10.sp,
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Color(0x88000000)).padding(4.dp), textAlign = TextAlign.Center)
+            }
+        }
         liveVideoGuestState?.activeGuest?.let { guest ->
             Row(
                 Modifier.align(Alignment.TopEnd).padding(top = 132.dp, end = 12.dp)
