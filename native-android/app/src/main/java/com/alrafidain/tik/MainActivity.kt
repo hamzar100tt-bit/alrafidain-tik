@@ -2304,6 +2304,8 @@ private fun VideoLiveRoomScreen(
     val liveRoom = remember(roomName) { LiveKit.create(context.applicationContext) }
     val scope = rememberCoroutineScope()
     var cameraEnabled by remember(roomName) { mutableStateOf(false) }
+    var guestCameraPermissionRequested by remember(roomName) { mutableStateOf(false) }
+
     var micEnabled by remember(roomName) { mutableStateOf(false) }
     var connectionState by remember(roomName) { mutableStateOf("جارٍ الاتصال بالغرفة...") }
     var connectionError by remember(roomName) { mutableStateOf<String?>(null) }
@@ -2385,6 +2387,34 @@ private fun VideoLiveRoomScreen(
                         if (audioGranted) micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(!micEnabled)
                         else connectionError = "اسمح للتطبيق باستخدام المايك."
                     }
+                    "guest" -> {
+                        if (!cameraGranted) {
+                            connectionError = "لازم تسمح بالكاميرا حتى تصعد ضيف."
+                        } else {
+                            connectionState = "جارٍ تفعيل صلاحية الضيف..."
+                            liveRoom.disconnect()
+                            val guestAuth = withContext(Dispatchers.IO) {
+                                repository.requestLiveKitToken(roomName, "guest")
+                            }
+                            credentials = guestAuth
+                            liveRoom.connect(guestAuth.serverUrl, guestAuth.participantToken)
+                            connected = true
+                            cameraEnabled = liveRoom.localParticipant.setCameraEnabled(true)
+                            var publishedTrack: VideoTrack? = null
+                            for (attempt in 0 until 30) {
+                                publishedTrack = liveRoom.localParticipant
+                                    .getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                                if (publishedTrack != null) break
+                                delay(200)
+                            }
+                            localVideoTrack = publishedTrack
+                            connectionError = if (publishedTrack == null) {
+                                "تمت الموافقة لكن كاميرا الضيف لم تنشر الصورة."
+                            } else null
+                            connectionState = "متصل كضيف"
+                        }
+                    }
+
                 }
             } catch (e: Exception) {
                 CameraCrashDiagnostics.recordFailure(context, permissionPurpose, e)
@@ -2481,6 +2511,11 @@ private fun VideoLiveRoomScreen(
     var showBattleResult by remember(roomName) { mutableStateOf(false) }
     var battleOpponentRoom by remember(roomName) { mutableStateOf<Room?>(null) }
     var battleOpponentVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
+    var liveVideoGuestState by remember(roomName) { mutableStateOf<LiveVideoGuestState?>(null) }
+    var guestActionBusy by remember(roomName) { mutableStateOf(false) }
+    var guestActionError by remember(roomName) { mutableStateOf<String?>(null) }
+    var showGuestRequestsDialog by remember(roomName) { mutableStateOf(false) }
+
 
     fun openBattleRoomPicker() {
         showBattleChooser = true
@@ -2497,6 +2532,46 @@ private fun VideoLiveRoomScreen(
             } finally {
                 battleRoomsLoading = false
             }
+        }
+    }
+    LaunchedEffect(liveVideoGuestState?.myStatus, connected, isHost) {
+        if (!isHost && connected && liveVideoGuestState?.myStatus == "approved" &&
+            !guestCameraPermissionRequested && !cameraEnabled) {
+            guestCameraPermissionRequested = true
+            permissionPurpose = "guest"
+            permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA))
+        }
+        if (liveVideoGuestState?.myStatus != "approved") {
+            guestCameraPermissionRequested = false
+            if (!isHost && connected && cameraEnabled) {
+                runCatching {
+                    liveRoom.localParticipant.setCameraEnabled(false)
+                    localVideoTrack = null
+                    cameraEnabled = false
+                    liveRoom.disconnect()
+                    val viewerAuth = withContext(Dispatchers.IO) {
+                        repository.requestLiveKitToken(roomName, "viewer")
+                    }
+                    credentials = viewerAuth
+                    liveRoom.connect(viewerAuth.serverUrl, viewerAuth.participantToken)
+                    connected = true
+                }.onFailure {
+                    connectionError = it.message ?: "تعذر إيقاف نشر كاميرا الضيف بعد انتهاء الموافقة"
+                }
+            }
+        }
+    }
+    LaunchedEffect(roomName, connected) {
+        if (connected) {
+            while (true) {
+                runCatching {
+                    withContext(Dispatchers.IO) { repository.loadLiveVideoGuestState(roomName) }
+                }.onSuccess { liveVideoGuestState = it }
+                 .onFailure { guestActionError = it.message ?: "تعذر تحديث طلبات الضيف" }
+                delay(2000)
+            }
+        } else {
+            liveVideoGuestState = null
         }
     }
     LaunchedEffect(roomName, connected) {
@@ -2751,6 +2826,52 @@ private fun VideoLiveRoomScreen(
                             liveBattleState = null
                         } catch (e: Exception) { battleError = e.message ?: "تعذر رفض التحدي" }
                         finally { battleResponding = false }
+                    }
+                }) { Text("رفض") }
+            }
+        )
+    }
+    val firstPendingGuest = liveVideoGuestState?.pendingRequests?.firstOrNull()
+    if (isHost && firstPendingGuest != null && showGuestRequestsDialog) {
+        AlertDialog(
+            onDismissRequest = { showGuestRequestsDialog = false },
+            title = { Text("طلب صعود ضيف") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${firstPendingGuest.displayName} يريد الصعود معك بالكاميرا.")
+                    Text("يسمح النظام بضيف واحد فقط في البث.", color = Muted, fontSize = 12.sp)
+                    guestActionError?.let { Text(it, color = Color(0xFFB3261E), fontSize = 12.sp) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !guestActionBusy, onClick = {
+                    guestActionBusy = true
+                    scope.launch {
+                        try {
+                            val result = withContext(Dispatchers.IO) {
+                                repository.respondLiveVideoGuestRequest(firstPendingGuest.requestId, true)
+                            }
+                            liveVideoGuestState = withContext(Dispatchers.IO) { repository.loadLiveVideoGuestState(roomName) }
+                            guestActionError = if (result == "approved") "تم قبول طلب الضيف." else "حالة الطلب: $result"
+                        } catch (e: Exception) {
+                            guestActionError = e.message ?: "تعذر قبول الضيف"
+                        } finally { guestActionBusy = false }
+                    }
+                }) { Text(if (guestActionBusy) "..." else "قبول") }
+            },
+            dismissButton = {
+                TextButton(enabled = !guestActionBusy, onClick = {
+                    guestActionBusy = true
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                repository.respondLiveVideoGuestRequest(firstPendingGuest.requestId, false)
+                            }
+                            liveVideoGuestState = withContext(Dispatchers.IO) { repository.loadLiveVideoGuestState(roomName) }
+                            if (liveVideoGuestState?.pendingRequests.isNullOrEmpty()) showGuestRequestsDialog = false
+                        } catch (e: Exception) {
+                            guestActionError = e.message ?: "تعذر رفض الطلب"
+                        } finally { guestActionBusy = false }
                     }
                 }) { Text("رفض") }
             }
@@ -3166,6 +3287,11 @@ private fun VideoLiveRoomScreen(
                                 onClick = { showMenu = false; showRoomDetailsDialog = true })
                             DropdownMenuItem(text = { Text("الهدايا") }, leadingIcon = { Icon(Icons.Default.CardGiftcard, null) },
                                 onClick = { showMenu = false; openLiveGiftShop() })
+                            DropdownMenuItem(
+                                text = { Text("طلبات الضيف (${liveVideoGuestState?.pendingRequests?.size ?: 0})") },
+                                leadingIcon = { Icon(Icons.Default.PersonAdd, null) },
+                                onClick = { showMenu = false; showGuestRequestsDialog = true }
+                            )
                             DropdownMenuItem(text = { Text("المشاهدون") }, leadingIcon = { Icon(Icons.Default.Groups, null) },
                                 onClick = { showMenu = false; showViewersDialog = true })
                             DropdownMenuItem(text = { Text("المضيف") }, leadingIcon = { Icon(Icons.Default.EmojiEvents, null) },
@@ -3237,9 +3363,105 @@ private fun VideoLiveRoomScreen(
                     .clickable { showViewersDialog = true }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
                     Text("👥 المشاهدون", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x883B2860))
+                    .clickable(enabled = !guestActionBusy && liveVideoGuestState?.myStatus != "pending" && liveVideoGuestState?.activeGuest?.userId != repository.currentUserId()) {
+                        guestActionBusy = true
+                        guestActionError = null
+                        scope.launch {
+                            try {
+                                val status = withContext(Dispatchers.IO) { repository.requestLiveVideoGuest(roomName) }
+                                liveVideoGuestState = withContext(Dispatchers.IO) { repository.loadLiveVideoGuestState(roomName) }
+                                guestActionError = if (status == "pending") "تم إرسال طلب الصعود إلى المضيف." else "حالة الطلب: $status"
+                            } catch (e: Exception) {
+                                guestActionError = e.message ?: "تعذر إرسال طلب الصعود"
+                            } finally { guestActionBusy = false }
+                        }
+                    }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    val guestStatus = liveVideoGuestState?.myStatus
+                    Text(
+                        when {
+                            guestActionBusy -> "..."
+                            liveVideoGuestState?.activeGuest?.userId == repository.currentUserId() -> "أنت ضيف"
+                            guestStatus == "pending" -> "الطلب قيد الانتظار"
+                            guestStatus == "approved" -> "تمت الموافقة"
+                            else -> "🎥 اطلب الصعود"
+                        },
+                        color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
 
+        if (!isHost && liveVideoGuestState?.myStatus == "approved" && cameraEnabled && localVideoTrack != null) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = 180.dp, end = 12.dp)
+                    .size(width = 112.dp, height = 154.dp)
+                    .clip(RoundedCornerShape(14.dp)).border(2.dp, Color.White, RoundedCornerShape(14.dp))
+                    .background(Color.Black)
+            ) {
+                LiveKitRemoteVideo(liveRoom, localVideoTrack, Modifier.fillMaxSize(), mirror = true)
+                Text("أنت • ضيف", color = Color.White, fontSize = 10.sp,
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Color(0x88000000)).padding(4.dp), textAlign = TextAlign.Center)
+            }
+        }
+        if (isHost) {
+            liveVideoGuestState?.activeGuest?.let { guest ->
+                val guestParticipant = liveRoom.remoteParticipants.values.firstOrNull {
+                    it.identity?.value == guest.userId
+                }
+                val guestTrack = guestParticipant?.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                if (guestTrack != null) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(top = 180.dp, end = 12.dp)
+                            .size(width = 112.dp, height = 154.dp)
+                            .clip(RoundedCornerShape(14.dp)).border(2.dp, Color.White, RoundedCornerShape(14.dp))
+                            .background(Color.Black)
+                    ) {
+                        LiveKitRemoteVideo(liveRoom, guestTrack, Modifier.fillMaxSize())
+                        Text(guest.displayName, color = Color.White, fontSize = 10.sp,
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                .background(Color(0x88000000)).padding(4.dp), textAlign = TextAlign.Center,
+                            maxLines = 1)
+                    }
+                }
+            }
+        }
+        liveVideoGuestState?.activeGuest?.let { guest ->
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(top = 132.dp, end = 12.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(Color(0xAA251A32))
+                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("ضيف: ${guest.displayName}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (isHost) {
+                    TextButton(enabled = !guestActionBusy, onClick = {
+                        guestActionBusy = true
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { repository.leaveLiveVideoGuest(roomName) }
+                                liveVideoGuestState = withContext(Dispatchers.IO) { repository.loadLiveVideoGuestState(roomName) }
+                                guestActionError = "تم إنزال الضيف من البث."
+                            } catch (e: Exception) {
+                                guestActionError = e.message ?: "تعذر إنزال الضيف"
+                            } finally { guestActionBusy = false }
+                        }
+                    }) { Text("إنزال", color = Color(0xFFFFA5B2), fontSize = 10.sp) }
+                } else if (guest.userId == repository.currentUserId()) {
+                    TextButton(enabled = !guestActionBusy, onClick = {
+                        guestActionBusy = true
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { repository.leaveLiveVideoGuest(roomName) }
+                                liveVideoGuestState = withContext(Dispatchers.IO) { repository.loadLiveVideoGuestState(roomName) }
+                            } catch (e: Exception) { guestActionError = e.message ?: "تعذر مغادرة مقعد الضيف" }
+                            finally { guestActionBusy = false }
+                        }
+                    }) { Text("مغادرة", color = Color.White, fontSize = 10.sp) }
+                }
+            }
+        }
         if (showHeart) {
             Text("♥", color = Color(0xFFFF3157), fontSize = 42.sp,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 30.dp, bottom = 150.dp))
@@ -3271,6 +3493,10 @@ private fun VideoLiveRoomScreen(
                         color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black
                     )
                 }
+            }
+            guestActionError?.takeIf { it.isNotBlank() }?.let {
+                Text(it, color = Color(0xFFFFD5A8), fontSize = 10.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
             }
             battleError?.takeIf { it.isNotBlank() }?.let {
                 Text(it, color = Color(0xFFFFC1CE), fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))

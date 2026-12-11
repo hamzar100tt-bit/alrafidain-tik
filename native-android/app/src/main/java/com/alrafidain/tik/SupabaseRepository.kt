@@ -64,6 +64,9 @@ data class LiveGiftRoomStats(
 )
 
 data class LiveKitCredentials(val serverUrl: String, val participantToken: String, val room: String, val role: String)
+data class LiveVideoGuest(val requestId: String, val userId: String, val displayName: String, val username: String, val avatarUrl: String?)
+data class LiveVideoGuestState(val myStatus: String?, val activeGuest: LiveVideoGuest?, val pendingRequests: List<LiveVideoGuest>)
+
 
 data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null)
 data class LiveBattleState(
@@ -169,6 +172,79 @@ class SupabaseRepository(private val context: Context) {
             return LiveKitCredentials(url, token, json.optString("room", room), json.optString("role", role))
         }
     }
+
+    fun requestLiveVideoGuest(roomKey: String): String {
+        val payload = JSONObject().put("p_room_key", roomKey)
+        val request = authedRequest("$base/rest/v1/rpc/request_live_video_guest")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
+            if (!response.isSuccessful) throw IOException(json.optString("message").ifBlank { "تعذر إرسال طلب الصعود (${response.code})" })
+            return json.optString("status").ifBlank { "pending" }
+        }
+    }
+
+    fun respondLiveVideoGuestRequest(requestId: String, accept: Boolean): String {
+        val payload = JSONObject().put("p_request_id", requestId).put("p_accept", accept)
+        val request = authedRequest("$base/rest/v1/rpc/respond_live_video_guest_request")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر الرد على طلب الضيف (${response.code})")
+            }
+            return body.trim().trim('"')
+        }
+    }
+
+    fun leaveLiveVideoGuest(roomKey: String): String {
+        val payload = JSONObject().put("p_room_key", roomKey)
+        val request = authedRequest("$base/rest/v1/rpc/leave_live_video_guest")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر إنزال الضيف (${response.code})")
+            }
+            return body.trim().trim('"')
+        }
+    }
+
+    fun loadLiveVideoGuestState(roomKey: String): LiveVideoGuestState? {
+        val payload = JSONObject().put("p_room_key", roomKey)
+        val request = authedRequest("$base/rest/v1/rpc/get_live_video_guest_state")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحديث حالة الضيف (${response.code}): $body")
+            if (body.isBlank() || body.trim() == "null") return null
+            val root = JSONObject(body)
+            val active = root.optJSONObject("active_guest")?.let { guest ->
+                LiveVideoGuest("", guest.optString("user_id"),
+                    guest.optString("display_name").ifBlank { "ضيف" }, guest.optString("username"),
+                    guest.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" })
+            }
+            val pendingJson = root.optJSONArray("pending_requests") ?: JSONArray()
+            val pending = (0 until pendingJson.length()).mapNotNull { index ->
+                val guest = pendingJson.optJSONObject(index) ?: return@mapNotNull null
+                LiveVideoGuest(guest.optString("id"), guest.optString("user_id"),
+                    guest.optString("display_name").ifBlank { "ضيف" }, guest.optString("username"),
+                    guest.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" })
+            }
+            return LiveVideoGuestState(
+                root.optString("my_status").takeIf { it.isNotBlank() && it != "null" },
+                active, pending
+            )
+        }
+    }
+
     fun loadLiveRooms(): List<LiveRoomInfo> {
         val rows = publicRows("live_rooms?is_live=eq.true&room_type=in.(video,private_video)&select=id,title,room_key,room_type,owner_id,cover_url,created_at&order=created_at.desc&limit=50")
         val roomRows = (0 until rows.length()).map { rows.getJSONObject(it) }
