@@ -3389,6 +3389,28 @@ private fun VideoLiveRoomScreen(
                         .background(Color(0x88000000)).padding(4.dp), textAlign = TextAlign.Center)
             }
         }
+        if (isHost) {
+            liveVideoGuestState?.activeGuest?.let { guest ->
+                val guestParticipant = liveRoom.remoteParticipants.values.firstOrNull {
+                    it.identity?.value == guest.userId
+                }
+                val guestTrack = guestParticipant?.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                if (guestTrack != null) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(top = 180.dp, end = 12.dp)
+                            .size(width = 112.dp, height = 154.dp)
+                            .clip(RoundedCornerShape(14.dp)).border(2.dp, Color.White, RoundedCornerShape(14.dp))
+                            .background(Color.Black)
+                    ) {
+                        LiveKitRemoteVideo(liveRoom, guestTrack, Modifier.fillMaxSize())
+                        Text(guest.displayName, color = Color.White, fontSize = 10.sp,
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                .background(Color(0x88000000)).padding(4.dp), textAlign = TextAlign.Center,
+                            maxLines = 1)
+                    }
+                }
+            }
+        }
         liveVideoGuestState?.activeGuest?.let { guest ->
             Row(
                 Modifier.align(Alignment.TopEnd).padding(top = 132.dp, end = 12.dp)
