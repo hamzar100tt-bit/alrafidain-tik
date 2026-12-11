@@ -2503,6 +2503,10 @@ private fun VideoLiveRoomScreen(
     }
     LaunchedEffect(roomName) {
         try {
+            // Adaptive subscriptions lower incoming resolution for small guest tiles;
+            // dynacast avoids sending unused video layers and helps rooms stay smooth.
+            liveRoom.adaptiveStream = true
+            liveRoom.dynacast = true
             connectionState = "جارٍ جلب تصريح الدخول..."
             val auth = withContext(Dispatchers.IO) { repository.requestLiveKitToken(roomName, if (isHost) "host" else "viewer") }
             credentials = auth
