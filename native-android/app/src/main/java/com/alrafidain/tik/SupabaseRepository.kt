@@ -824,6 +824,18 @@ class SupabaseRepository(private val context: Context) {
         return TikProfileStats(posts, following, followers, likes)
     }
 
+    fun setProfileVerified(publicId: Long, verified: Boolean) {
+        if (publicId <= 0L) throw IOException("أدخل رقم حساب صحيح")
+        val payload = JSONObject().put("p_public_id", publicId).put("p_verified", verified)
+        val request = authedRequest("$base/rest/v1/rpc/admin_set_profile_verified")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException(body.ifBlank { "تعذر تحديث التوثيق" })
+        }
+    }
+
     fun isSuperAdmin(): Boolean {
         val request = authedRequest("$base/rest/v1/rpc/is_super_admin")
             .addHeader("Content-Type", "application/json")
