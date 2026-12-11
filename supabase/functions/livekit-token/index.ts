@@ -158,14 +158,26 @@ Deno.serve(async (request: Request) => {
   if (roomRow.owner_id === authData.user.id) {
     role = "host";
   } else {
-    const { data: speaker, error: speakerError } = await supabase
-      .from("live_room_speakers")
-      .select("user_id")
+    const { data: guest, error: guestError } = await supabase
+      .from("live_video_guest_requests")
+      .select("id")
       .eq("room_id", roomRow.id)
-      .eq("user_id", authData.user.id)
+      .eq("requester_id", authData.user.id)
+      .eq("status", "approved")
       .maybeSingle();
-    if (speakerError) return json({ error: "تعذر التحقق من صلاحية المايك." }, 500);
-    if (speaker) role = "speaker";
+    if (guestError) return json({ error: "تعذر التحقق من موافقة صاحب البث." }, 500);
+    if (guest) {
+      role = "guest";
+    } else {
+      const { data: speaker, error: speakerError } = await supabase
+        .from("live_room_speakers")
+        .select("user_id")
+        .eq("room_id", roomRow.id)
+        .eq("user_id", authData.user.id)
+        .maybeSingle();
+      if (speakerError) return json({ error: "تعذر التحقق من صلاحية المايك." }, 500);
+      if (speaker) role = "speaker";
+    }
   }
 
   const displayName = String(
@@ -182,7 +194,7 @@ Deno.serve(async (request: Request) => {
   token.addGrant({
     roomJoin: true,
     room,
-    canPublish: role === "host" || role === "speaker",
+    canPublish: role === "host" || role === "speaker" || role === "guest",
     canSubscribe: true,
     canPublishData: true
   });
