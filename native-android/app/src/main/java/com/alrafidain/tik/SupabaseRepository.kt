@@ -65,7 +65,7 @@ data class LiveGiftRoomStats(
 
 data class LiveKitCredentials(val serverUrl: String, val participantToken: String, val room: String, val role: String)
 data class LiveVideoGuest(val requestId: String, val userId: String, val displayName: String, val username: String, val avatarUrl: String?)
-data class LiveVideoGuestState(val myStatus: String?, val activeGuest: LiveVideoGuest?, val pendingRequests: List<LiveVideoGuest>)
+data class LiveVideoGuestState(val myStatus: String?, val activeGuests: List<LiveVideoGuest>, val pendingRequests: List<LiveVideoGuest>)
 
 
 data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null, val isFeatured: Boolean = false)
@@ -226,7 +226,11 @@ class SupabaseRepository(private val context: Context) {
             if (!response.isSuccessful) throw IOException("تعذر تحديث حالة الضيف (${response.code}): $body")
             if (body.isBlank() || body.trim() == "null") return null
             val root = JSONObject(body)
-            val active = root.optJSONObject("active_guest")?.let { guest ->
+            val activeJson = root.optJSONArray("active_guests") ?: JSONArray().apply {
+                root.optJSONObject("active_guest")?.let { put(it) }
+            }
+            val active = (0 until activeJson.length()).mapNotNull { index ->
+                val guest = activeJson.optJSONObject(index) ?: return@mapNotNull null
                 LiveVideoGuest("", guest.optString("user_id"),
                     guest.optString("display_name").ifBlank { "ضيف" }, guest.optString("username"),
                     guest.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" })
