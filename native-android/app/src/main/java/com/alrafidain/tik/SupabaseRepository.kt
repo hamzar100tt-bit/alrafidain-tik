@@ -851,6 +851,23 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    fun setProfileVerified(targetUserId: String, verified: Boolean) {
+        val payload = JSONObject()
+            .put("p_target_user_id", targetUserId)
+            .put("p_is_verified", verified)
+        val request = authedRequest("$base/rest/v1/rpc/admin_set_profile_verified")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر تحديث شارة التوثيق")
+            }
+        }
+    }
+
     data class AdminWalletAccount(
         val publicId: Long,
         val username: String,
@@ -1134,7 +1151,8 @@ class SupabaseRepository(private val context: Context) {
     data class DiscoverProfile(
         val id: String, val username: String, val displayName: String, val avatarUrl: String?,
         val accountLevel: Int = 1, val creatorLevel: Int = 1, val publicId: Long = 0L,
-        val bio: String = "", val supportPoints: Long = 0L, val receivedSupportPoints: Long = 0L
+        val bio: String = "", val supportPoints: Long = 0L, val receivedSupportPoints: Long = 0L,
+        val isVerified: Boolean = false
     )
     data class InboxConversation(val userId: String, val username: String, val displayName: String, val avatarUrl: String?, val lastMessage: String)
     data class DirectMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
@@ -1153,7 +1171,7 @@ class SupabaseRepository(private val context: Context) {
     fun loadPublicProfiles(userIds: List<String>): List<DiscoverProfile> {
         val ids = userIds.distinct().filter { it.matches(Regex("[A-Fa-f0-9-]{16,}")) }
         if (ids.isEmpty()) return emptyList()
-        val rows = publicRows("profiles?id=in.(${ids.joinToString(",")})&select=id,public_id,username,display_name,avatar_url,account_level,creator_level")
+        val rows = publicRows("profiles?id=in.(${ids.joinToString(",")})&select=id,public_id,username,display_name,avatar_url,account_level,creator_level,is_verified")
         return (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
             DiscoverProfile(row.optString("id"), row.optString("username"),
@@ -1161,7 +1179,8 @@ class SupabaseRepository(private val context: Context) {
                 row.optString("avatar_url").takeIf { it.isNotBlank() },
                 row.optInt("account_level", 1).coerceIn(1, 40),
                 row.optInt("creator_level", 1).coerceIn(1, 40),
-                row.optLong("public_id", 0L)
+                row.optLong("public_id", 0L),
+                isVerified = row.optBoolean("is_verified", false)
             )
         }
     }
@@ -1169,7 +1188,7 @@ class SupabaseRepository(private val context: Context) {
     fun loadPublicProfile(userId: String): DiscoverProfile {
         // Only request profile fields exposed to signed-in users by the public profiles policy.
         // Wallet/support point totals are private and must not be fetched through this public endpoint.
-        val rows = publicRows("profiles?id=eq.$userId&select=id,public_id,username,display_name,avatar_url,account_level,creator_level,bio&limit=1")
+        val rows = publicRows("profiles?id=eq.$userId&select=id,public_id,username,display_name,avatar_url,account_level,creator_level,bio,is_verified&limit=1")
         if (rows.length() == 0) throw IOException("الحساب غير موجود")
         val row = rows.getJSONObject(0)
         return DiscoverProfile(row.optString("id"), row.optString("username"),
@@ -1178,7 +1197,8 @@ class SupabaseRepository(private val context: Context) {
             row.optInt("account_level", 1).coerceIn(1, 40),
             row.optInt("creator_level", 1).coerceIn(1, 40),
             row.optLong("public_id", 0L),
-            row.optString("bio")
+            row.optString("bio"),
+            isVerified = row.optBoolean("is_verified", false)
         )
     }
 
