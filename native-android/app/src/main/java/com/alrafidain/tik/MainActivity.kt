@@ -2585,6 +2585,7 @@ private fun VideoLiveRoomScreen(
     var guestBusy by remember(roomName) { mutableStateOf(false) }
     var showGuestManager by remember(roomName) { mutableStateOf(false) }
     var guestMessage by remember(roomName) { mutableStateOf<String?>(null) }
+    var activeLiveRoomInfo by remember(roomName) { mutableStateOf<LiveRoomInfo?>(null) }
 
     fun openBattleRoomPicker() {
         showBattleChooser = true
@@ -2746,6 +2747,19 @@ private fun VideoLiveRoomScreen(
                     if (!isHost) guestRequestStatus = requests.firstOrNull { it.userId == repository.currentUserId() }?.status
                 } catch (e: Exception) { guestMessage = e.message ?: "تعذر تحديث طلبات الضيوف" }
                 delay(2500)
+            }
+        }
+    }
+
+    LaunchedEffect(roomName, connected) {
+        if (connected) {
+            while (true) {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        repository.loadLiveRooms().firstOrNull { it.roomKey == roomName }
+                    }
+                }.onSuccess { activeLiveRoomInfo = it }
+                delay(15000)
             }
         }
     }
@@ -3286,6 +3300,11 @@ private fun VideoLiveRoomScreen(
                     Text("  •  ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}", color = Color.White.copy(alpha = .88f), fontSize = 10.sp)
                 }
                 Text("ID: $broadcastOwnerPublicId", color = Color.White.copy(alpha = .78f), fontSize = 9.sp)
+                activeLiveRoomInfo?.takeIf { it.isTrending && it.trendingNumber != null }?.let { liveInfo ->
+                    Text("🔥 الترند رقم ${liveInfo.trendingNumber}", color = Color(0xFFFFD36B),
+                        fontSize = 10.sp, fontWeight = FontWeight.Black,
+                        modifier = Modifier.padding(top = 2.dp))
+                }
             }
             if (!isHost && !giftReceiverId.isNullOrBlank() && giftReceiverId != repository.currentUserId()) {
                 Box(
