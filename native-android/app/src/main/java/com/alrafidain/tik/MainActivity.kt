@@ -2503,6 +2503,11 @@ private fun VideoLiveRoomScreen(
     var showBattleResult by remember(roomName) { mutableStateOf(false) }
     var battleOpponentRoom by remember(roomName) { mutableStateOf<Room?>(null) }
     var battleOpponentVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
+    var guestRequests by remember(roomName) { mutableStateOf<List<LiveRoomGuestRequest>>(emptyList()) }
+    var guestRequestStatus by remember(roomName) { mutableStateOf<String?>(null) }
+    var guestBusy by remember(roomName) { mutableStateOf(false) }
+    var showGuestManager by remember(roomName) { mutableStateOf(false) }
+    var guestMessage by remember(roomName) { mutableStateOf<String?>(null) }
 
     fun openBattleRoomPicker() {
         showBattleChooser = true
@@ -2647,6 +2652,18 @@ private fun VideoLiveRoomScreen(
         if (joinNotice != null) {
             delay(4000)
             joinNotice = null
+        }
+    }
+    LaunchedEffect(roomName, connected, isHost) {
+        if (connected) {
+            while (true) {
+                try {
+                    val requests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
+                    guestRequests = requests
+                    if (!isHost) guestRequestStatus = requests.firstOrNull { it.userId == repository.currentUserId() }?.status
+                } catch (e: Exception) { guestMessage = e.message ?: "تعذر تحديث طلبات الضيوف" }
+                delay(2500)
+            }
         }
     }
     LaunchedEffect(roomName, connected, chatRefreshKey, showChat) {
@@ -3241,6 +3258,45 @@ private fun VideoLiveRoomScreen(
             )
         }
 
+        if (isHost) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = 82.dp, end = 12.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(Color(0xCC47236D))
+                    .clickable { showGuestManager = true }.padding(horizontal = 13.dp, vertical = 9.dp)
+            ) {
+                Text("👥 الضيوف ${guestRequests.count { it.status == "approved" }}/2 • الطلبات ${guestRequests.count { it.status == "pending" }}",
+                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            Box(
+                Modifier.align(Alignment.TopStart).padding(top = 132.dp, start = 12.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(Color(0xCC47236D))
+                    .clickable(enabled = !guestBusy && guestRequestStatus != "pending" && guestRequestStatus != "approved") {
+                        scope.launch {
+                            guestBusy = true
+                            guestMessage = null
+                            try {
+                                guestRequestStatus = withContext(Dispatchers.IO) { repository.requestLiveRoomGuest(roomName) }
+                                guestMessage = "تم إرسال طلب الانضمام. انتظر موافقة صاحب البث."
+                            } catch (e: Exception) { guestMessage = e.message ?: "تعذر إرسال طلب الضيف" }
+                            finally { guestBusy = false }
+                        }
+                    }.padding(horizontal = 13.dp, vertical = 9.dp)
+            ) {
+                Text(when (guestRequestStatus) {
+                    "pending" -> "⏳ طلبك قيد الانتظار"
+                    "approved" -> "✓ تمت الموافقة"
+                    "rejected" -> "تم رفض الطلب"
+                    "removed" -> "انتهت مشاركتك"
+                    else -> if (guestBusy) "جارٍ الإرسال..." else "🎥 طلب الصعود كضيف"
+                }, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        guestMessage?.let { msg ->
+            Text(msg, color = Color.White, fontSize = 10.sp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 175.dp, start = 12.dp, end = 12.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(Color(0xCC21162B)).padding(8.dp))
+        }
         if (!isHost) {
             Row(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(top = 82.dp),
@@ -3483,6 +3539,62 @@ private fun VideoLiveRoomScreen(
                 }
             }
         }
+    }
+    if (showGuestManager && isHost) {
+        AlertDialog(
+            onDismissRequest = { showGuestManager = false },
+            title = { Text("إدارة ضيوف البث") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("مقعدان للضيوف كحد أقصى. هذه الخطوة تدير الطلبات والمقاعد؛ تشغيل فيديو الضيف بعد الموافقة ما زال يحتاج إكمال الربط واختباره.",
+                        fontSize = 12.sp, color = Muted)
+                    if (guestRequests.isEmpty()) Text("ماكو طلبات حالياً.", color = Muted)
+                    guestRequests.forEach { guest ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("حساب: ${guest.userId.take(8)}", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text(if (guest.status == "pending") "بانتظار الموافقة" else "مقعد ${guest.seatNumber ?: "—"} • ${guest.status}",
+                                    fontSize = 10.sp, color = Muted)
+                            }
+                            if (guest.status == "pending") {
+                                TextButton(enabled = !guestBusy, onClick = {
+                                    scope.launch {
+                                        guestBusy = true
+                                        try {
+                                            withContext(Dispatchers.IO) { repository.decideLiveRoomGuest(roomName, guest.userId, true) }
+                                            guestRequests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
+                                        } catch (e: Exception) { guestMessage = e.message ?: "تعذر قبول الضيف" }
+                                        finally { guestBusy = false }
+                                    }
+                                }) { Text("قبول") }
+                                TextButton(enabled = !guestBusy, onClick = {
+                                    scope.launch {
+                                        guestBusy = true
+                                        try {
+                                            withContext(Dispatchers.IO) { repository.decideLiveRoomGuest(roomName, guest.userId, false) }
+                                            guestRequests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
+                                        } catch (e: Exception) { guestMessage = e.message ?: "تعذر رفض الطلب" }
+                                        finally { guestBusy = false }
+                                    }
+                                }) { Text("رفض") }
+                            } else if (guest.status == "approved") {
+                                TextButton(enabled = !guestBusy, onClick = {
+                                    scope.launch {
+                                        guestBusy = true
+                                        try {
+                                            withContext(Dispatchers.IO) { repository.removeLiveRoomGuest(roomName, guest.userId) }
+                                            guestRequests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
+                                        } catch (e: Exception) { guestMessage = e.message ?: "تعذر إخراج الضيف" }
+                                        finally { guestBusy = false }
+                                    }
+                                }) { Text("إخراج") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showGuestManager = false }) { Text("إغلاق") } }
+        )
     }
     selectedBroadcastProfileId?.let { profileId ->
         androidx.compose.ui.window.Dialog(
