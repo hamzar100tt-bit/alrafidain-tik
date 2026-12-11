@@ -3779,11 +3779,14 @@ private fun PublicCommentProfileScreen(
     var followBusy by remember(userId) { mutableStateOf(false) }
     var error by remember(userId) { mutableStateOf<String?>(null) }
     var selectedProfilePost by remember(userId) { mutableStateOf<TikVideo?>(null) }
+    var adminCanVerify by remember(userId) { mutableStateOf(false) }
+    var verifyBusy by remember(userId) { mutableStateOf(false) }
     LaunchedEffect(userId) {
         try {
             // Load the public identity first. Optional counters/follow state must not blank
             // the entire profile if their table policies reject a request.
             profile = withContext(Dispatchers.IO) { repository.loadPublicProfile(userId) }
+            adminCanVerify = withContext(Dispatchers.IO) { runCatching { repository.isSuperAdmin() }.getOrDefault(false) }
             stats = withContext(Dispatchers.IO) {
                 runCatching { repository.loadPublicProfileStats(userId) }.getOrNull()
             }
@@ -3842,12 +3845,35 @@ private fun PublicCommentProfileScreen(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Text(profile?.displayName.orEmpty(), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                    if (userId == DESIGNATED_OWNER_PROFILE_ID) {
-                        Icon(Icons.Default.Verified, contentDescription = "شارة تصميمية", tint = Color(0xFF168BFA), modifier = Modifier.padding(start = 4.dp).size(19.dp))
+                    if (profile?.isVerified == true) {
+                        Icon(Icons.Default.Verified, contentDescription = "حساب موثق", tint = Color(0xFF168BFA), modifier = Modifier.padding(start = 4.dp).size(19.dp))
                     }
                 }
                 Text("@${profile?.username.orEmpty()}", color = Muted, fontSize = 14.sp,
                     modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                if (adminCanVerify) {
+                    OutlinedButton(
+                        enabled = !verifyBusy,
+                        onClick = {
+                            verifyBusy = true
+                            scope.launch {
+                                try {
+                                    val next = !(profile?.isVerified ?: false)
+                                    withContext(Dispatchers.IO) { repository.setProfileVerified(userId, next) }
+                                    profile = withContext(Dispatchers.IO) { repository.loadPublicProfile(userId) }
+                                } catch (e: Exception) {
+                                    error = e.message ?: "تعذر تحديث التوثيق"
+                                } finally { verifyBusy = false }
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp),
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
+                        Icon(Icons.Default.Verified, null, tint = Color(0xFF168BFA), modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (verifyBusy) "جارٍ التحديث..." else if (profile?.isVerified == true) "إزالة التوثيق" else "توثيق الحساب")
+                    }
+                }
                 if (userId == DESIGNATED_OWNER_PROFILE_ID) {
                     Text("وكيل شحن معتمد", color = Color(0xFF8A5AE8), fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
