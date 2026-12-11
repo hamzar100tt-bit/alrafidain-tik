@@ -15,7 +15,7 @@ async function attachProfiles(rows) {
   const ids = [...new Set(items.map(row => row.user_id).filter(Boolean))];
   if (!ids.length) return items.map(row => ({ ...row, profiles: null }));
   const { data: profiles, error } = await supabase
-    .from("profiles").select("id, username, display_name, avatar_url").in("id", ids);
+    .from("profiles").select("id, username, display_name, avatar_url, profile_frame_id").in("id", ids);
   if (error) throw error;
   const byId = new Map((profiles || []).map(profile => [profile.id, profile]));
   return items.map(row => ({ ...row, profiles: byId.get(row.user_id) || null }));
@@ -134,7 +134,7 @@ export async function getMyVideos(userId) {
 export async function getProfile(userId) {
   requireSupabase();
   const { data, error } = await supabase.from("profiles")
-    .select("id, username, display_name, bio, avatar_url").eq("id", userId).single();
+    .select("id, username, display_name, bio, avatar_url, profile_frame_id").eq("id", userId).single();
   if (error) throw error;
   return data;
 }
