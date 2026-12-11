@@ -64,8 +64,11 @@ data class LiveGiftRoomStats(
 )
 
 data class LiveKitCredentials(val serverUrl: String, val participantToken: String, val room: String, val role: String)
+data class LiveVideoGuest(val requestId: String, val userId: String, val displayName: String, val username: String, val avatarUrl: String?)
+data class LiveVideoGuestState(val myStatus: String?, val activeGuests: List<LiveVideoGuest>, val pendingRequests: List<LiveVideoGuest>)
 
-data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null)
+
+data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null, val isFeatured: Boolean = false)
 data class LiveBattleState(
     val id: String,
     val status: String,
@@ -169,8 +172,99 @@ class SupabaseRepository(private val context: Context) {
             return LiveKitCredentials(url, token, json.optString("room", room), json.optString("role", role))
         }
     }
+
+    fun requestLiveVideoGuest(roomKey: String): String {
+        val payload = JSONObject().put("p_room_key", roomKey)
+        val request = authedRequest("$base/rest/v1/rpc/request_live_video_guest")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
+            if (!response.isSuccessful) throw IOException(json.optString("message").ifBlank { "تعذر إرسال طلب الصعود (${response.code})" })
+            return json.optString("status").ifBlank { "pending" }
+        }
+    }
+
+    fun respondLiveVideoGuestRequest(requestId: String, accept: Boolean): String {
+        val payload = JSONObject().put("p_request_id", requestId).put("p_accept", accept)
+        val request = authedRequest("$base/rest/v1/rpc/respond_live_video_guest_request")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر الرد على طلب الضيف (${response.code})")
+            }
+            return body.trim().trim('"')
+        }
+    }
+
+    fun leaveLiveVideoGuest(roomKey: String, guestUserId: String? = null): String {
+        val payload = JSONObject().put("p_room_key", roomKey).put("p_guest_user_id", guestUserId ?: currentUserId())
+        val request = authedRequest("$base/rest/v1/rpc/leave_live_video_guest")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر إنزال الضيف (${response.code})")
+            }
+            return body.trim().trim('"')
+        }
+    }
+
+    fun loadLiveVideoGuestState(roomKey: String): LiveVideoGuestState? {
+        val payload = JSONObject().put("p_room_key", roomKey)
+        val request = authedRequest("$base/rest/v1/rpc/get_live_video_guest_state")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحديث حالة الضيف (${response.code}): $body")
+            if (body.isBlank() || body.trim() == "null") return null
+            val root = JSONObject(body)
+            val activeJson = root.optJSONArray("active_guests") ?: JSONArray().apply {
+                root.optJSONObject("active_guest")?.let { put(it) }
+            }
+            val active = (0 until activeJson.length()).mapNotNull { index ->
+                val guest = activeJson.optJSONObject(index) ?: return@mapNotNull null
+                LiveVideoGuest("", guest.optString("user_id"),
+                    guest.optString("display_name").ifBlank { "ضيف" }, guest.optString("username"),
+                    guest.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" })
+            }
+            val pendingJson = root.optJSONArray("pending_requests") ?: JSONArray()
+            val pending = (0 until pendingJson.length()).mapNotNull { index ->
+                val guest = pendingJson.optJSONObject(index) ?: return@mapNotNull null
+                LiveVideoGuest(guest.optString("id"), guest.optString("user_id"),
+                    guest.optString("display_name").ifBlank { "ضيف" }, guest.optString("username"),
+                    guest.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" })
+            }
+            return LiveVideoGuestState(
+                root.optString("my_status").takeIf { it.isNotBlank() && it != "null" },
+                active, pending
+            )
+        }
+    }
+
+    fun setLiveRoomFeatured(roomKey: String, featured: Boolean) {
+        val payload = JSONObject().put("p_room_key", roomKey).put("p_featured", featured)
+        val request = authedRequest("$base/rest/v1/rpc/set_live_room_featured")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر تحديث حالة الترند")
+            }
+        }
+    }
+
     fun loadLiveRooms(): List<LiveRoomInfo> {
-        val rows = publicRows("live_rooms?is_live=eq.true&room_type=in.(video,private_video)&select=id,title,room_key,room_type,owner_id,cover_url,created_at&order=created_at.desc&limit=50")
+        val rows = publicRows("live_rooms?is_live=eq.true&room_type=in.(video,private_video)&select=id,title,room_key,room_type,owner_id,cover_url,created_at,is_featured,featured_at&order=is_featured.desc,featured_at.desc.nullslast,created_at.desc&limit=50")
         val roomRows = (0 until rows.length()).map { rows.getJSONObject(it) }
         val ownerIds = roomRows.map { it.optString("owner_id") }.filter { it.isNotBlank() }.distinct()
         val profiles = runCatching { loadPublicProfiles(ownerIds).associateBy { it.id } }.getOrDefault(emptyMap())
@@ -179,7 +273,7 @@ class SupabaseRepository(private val context: Context) {
             val profile = profiles[ownerId]
             val ownerName = profile?.displayName?.ifBlank { profile.username }?.ifBlank { "مستخدم" } ?: "مستخدم"
             LiveRoomInfo(row.optString("id"), row.optString("title").ifBlank { "بث مباشر" },
-                row.optString("room_key"), row.optString("room_type"), ownerId, ownerName, profile?.avatarUrl, row.optString("cover_url").takeIf { it.isNotBlank() })
+                row.optString("room_key"), row.optString("room_type"), ownerId, ownerName, profile?.avatarUrl, row.optString("cover_url").takeIf { it.isNotBlank() }, row.optBoolean("is_featured", false))
         }
     }
 
@@ -757,6 +851,40 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    fun setProfileTrending(targetUserId: String, trending: Boolean) {
+        val payload = JSONObject()
+            .put("p_target_user_id", targetUserId)
+            .put("p_is_trending", trending)
+        val request = authedRequest("$base/rest/v1/rpc/admin_set_profile_trending")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر تحديث ترند الحساب (${response.code})")
+            }
+        }
+    }
+
+    fun setProfileVerified(targetUserId: String, verified: Boolean) {
+        val payload = JSONObject()
+            .put("p_target_user_id", targetUserId)
+            .put("p_is_verified", verified)
+        val request = authedRequest("$base/rest/v1/rpc/admin_set_profile_verified")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر تحديث شارة التوثيق")
+            }
+        }
+    }
+
     data class AdminWalletAccount(
         val publicId: Long,
         val username: String,
@@ -1040,7 +1168,8 @@ class SupabaseRepository(private val context: Context) {
     data class DiscoverProfile(
         val id: String, val username: String, val displayName: String, val avatarUrl: String?,
         val accountLevel: Int = 1, val creatorLevel: Int = 1, val publicId: Long = 0L,
-        val bio: String = "", val supportPoints: Long = 0L, val receivedSupportPoints: Long = 0L
+        val bio: String = "", val supportPoints: Long = 0L, val receivedSupportPoints: Long = 0L,
+        val isVerified: Boolean = false, val isTrending: Boolean = false
     )
     data class InboxConversation(val userId: String, val username: String, val displayName: String, val avatarUrl: String?, val lastMessage: String)
     data class DirectMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
@@ -1059,7 +1188,7 @@ class SupabaseRepository(private val context: Context) {
     fun loadPublicProfiles(userIds: List<String>): List<DiscoverProfile> {
         val ids = userIds.distinct().filter { it.matches(Regex("[A-Fa-f0-9-]{16,}")) }
         if (ids.isEmpty()) return emptyList()
-        val rows = publicRows("profiles?id=in.(${ids.joinToString(",")})&select=id,public_id,username,display_name,avatar_url,account_level,creator_level")
+        val rows = publicRows("profiles?id=in.(${ids.joinToString(",")})&select=id,public_id,username,display_name,avatar_url,account_level,creator_level,is_verified")
         return (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
             DiscoverProfile(row.optString("id"), row.optString("username"),
@@ -1067,7 +1196,9 @@ class SupabaseRepository(private val context: Context) {
                 row.optString("avatar_url").takeIf { it.isNotBlank() },
                 row.optInt("account_level", 1).coerceIn(1, 40),
                 row.optInt("creator_level", 1).coerceIn(1, 40),
-                row.optLong("public_id", 0L)
+                row.optLong("public_id", 0L),
+                isVerified = row.optBoolean("is_verified", false),
+                isTrending = row.optBoolean("is_trending", false)
             )
         }
     }
@@ -1075,7 +1206,7 @@ class SupabaseRepository(private val context: Context) {
     fun loadPublicProfile(userId: String): DiscoverProfile {
         // Only request profile fields exposed to signed-in users by the public profiles policy.
         // Wallet/support point totals are private and must not be fetched through this public endpoint.
-        val rows = publicRows("profiles?id=eq.$userId&select=id,public_id,username,display_name,avatar_url,account_level,creator_level,bio&limit=1")
+        val rows = publicRows("profiles?id=eq.$userId&select=id,public_id,username,display_name,avatar_url,account_level,creator_level,bio,is_verified,is_trending&limit=1")
         if (rows.length() == 0) throw IOException("الحساب غير موجود")
         val row = rows.getJSONObject(0)
         return DiscoverProfile(row.optString("id"), row.optString("username"),
@@ -1084,7 +1215,9 @@ class SupabaseRepository(private val context: Context) {
             row.optInt("account_level", 1).coerceIn(1, 40),
             row.optInt("creator_level", 1).coerceIn(1, 40),
             row.optLong("public_id", 0L),
-            row.optString("bio")
+            row.optString("bio"),
+            isVerified = row.optBoolean("is_verified", false),
+            isTrending = row.optBoolean("is_trending", false)
         )
     }
 
