@@ -2602,6 +2602,28 @@ private fun VideoLiveRoomScreen(
             }
         }
     }
+    LaunchedEffect(roomName, videoGuestPublishing, videoGuestState.myStatus) {
+        if (videoGuestPublishing && videoGuestState.myStatus != "approved") {
+            videoGuestBusy = true
+            try {
+                runCatching { liveRoom.localParticipant.setCameraEnabled(false) }
+                runCatching { liveRoom.localParticipant.setMicrophoneEnabled(false) }
+                liveRoom.disconnect()
+                val viewerAuth = withContext(Dispatchers.IO) { repository.requestLiveKitToken(roomName, "viewer") }
+                liveRoom.connect(viewerAuth.serverUrl, viewerAuth.participantToken)
+                cameraEnabled = false
+                micEnabled = false
+                localVideoTrack = null
+                videoGuestLocalTrack = null
+                videoGuestPublishing = false
+                connected = true
+            } catch (e: Exception) {
+                videoGuestMessage = e.message ?: "تعذر النزول من البث"
+            } finally {
+                videoGuestBusy = false
+            }
+        }
+    }
     LaunchedEffect(liveBattleState?.id, liveBattleState?.status) {
         if (liveBattleState?.status == "completed") {
             showBattleResult = true
