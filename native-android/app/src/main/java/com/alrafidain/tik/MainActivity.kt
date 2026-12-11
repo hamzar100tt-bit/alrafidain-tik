@@ -3801,8 +3801,8 @@ private fun PublicCommentProfileScreen(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Text(profile?.displayName.orEmpty(), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                    if (userId == DESIGNATED_OWNER_PROFILE_ID) {
-                        Icon(Icons.Default.Verified, contentDescription = "شارة تصميمية", tint = Color(0xFF168BFA), modifier = Modifier.padding(start = 4.dp).size(19.dp))
+                    if (profile?.isVerified == true) {
+                        Icon(Icons.Default.Verified, contentDescription = "حساب موثق", tint = Color(0xFF168BFA), modifier = Modifier.padding(start = 4.dp).size(19.dp))
                     }
                 }
                 Text("@${profile?.username.orEmpty()}", color = Muted, fontSize = 14.sp,
@@ -5392,6 +5392,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     val publicAccountId = profile?.optLong("public_id", 0L)?.takeIf { it > 0L }?.toString() ?: "—"
     // Special profile styling is restricted to the owner's account only.
     val isDesignatedAgentAccount = publicAccountId == "10000000"
+    val isVerifiedAccount = profile?.optBoolean("is_verified", false) == true
     var avatarLoadFailed by remember(avatar) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState()).padding(bottom = 82.dp)) {
@@ -5442,7 +5443,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(displayName, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF171717), maxLines = 1)
-                        if (isDesignatedAgentAccount) {
+                        if (isVerifiedAccount) {
                             Icon(Icons.Default.Verified, contentDescription = "حساب موثق", tint = Color(0xFF168BFA), modifier = Modifier.size(20.dp))
                         }
                     }
