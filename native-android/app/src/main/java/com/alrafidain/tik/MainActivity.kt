@@ -3722,6 +3722,16 @@ private fun LiveKitRemoteVideo(room: Room, track: VideoTrack?, modifier: Modifie
 }
 
 @Composable
+private fun VerifiedBadge(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier = modifier.size(size)) {
+        val d = this.size.minDimension
+        drawCircle(color = Color(0xFF168BFA))
+        drawLine(color = Color.White, start = Offset(d * 0.27f, d * 0.53f), end = Offset(d * 0.44f, d * 0.68f), strokeWidth = d * 0.12f)
+        drawLine(color = Color.White, start = Offset(d * 0.44f, d * 0.68f), end = Offset(d * 0.75f, d * 0.34f), strokeWidth = d * 0.12f)
+    }
+}
+
+@Composable
 private fun PublicCommentProfileScreen(
     repository: SupabaseRepository,
     userId: String,
@@ -3802,7 +3812,7 @@ private fun PublicCommentProfileScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Text(profile?.displayName.orEmpty(), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                     if (profile?.isVerified == true) {
-                        Icon(Icons.Default.Verified, contentDescription = "حساب موثق", tint = Color(0xFF168BFA), modifier = Modifier.padding(start = 4.dp).size(19.dp))
+                        VerifiedBadge(size = 19.dp, modifier = Modifier.padding(start = 4.dp))
                     }
                 }
                 Text("@${profile?.username.orEmpty()}", color = Muted, fontSize = 14.sp,
@@ -5447,7 +5457,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(displayName, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF171717), maxLines = 1)
                         if (isVerifiedAccount) {
-                            Icon(Icons.Default.Verified, contentDescription = "حساب موثق", tint = Color(0xFF168BFA), modifier = Modifier.size(20.dp))
+                            VerifiedBadge(size = 20.dp)
                         }
                     }
                     Text("@${username.ifBlank { "user" }}", fontSize = 14.sp, color = Muted)
