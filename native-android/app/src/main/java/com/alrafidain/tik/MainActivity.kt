@@ -278,7 +278,7 @@ private val audioLiveBackgroundUrls = listOf(
     "https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=1200&q=85"
 )
 
-private data class LiveChatMessage(val userId: String, val text: String, val displayName: String, val avatarUrl: String?, val username: String = "", val accountLevel: Int = 1, val isSystem: Boolean = false)
+private data class LiveChatMessage(val userId: String, val text: String, val displayName: String, val avatarUrl: String?, val username: String = "", val accountLevel: Int = 1, val isSystem: Boolean = false, val isVerified: Boolean = false)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1281,7 +1281,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
             while (true) {
                 try {
                     val latest = withContext(Dispatchers.IO) { repository.loadLiveChatMessages(roomName) }
-                    chat = latest.map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl, it.username, it.accountLevel) }
+                    chat = latest.map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl, it.username, it.accountLevel, isVerified = it.isVerified) }
                 } catch (_: Exception) { }
                 delay(2500)
             }
@@ -3495,9 +3495,8 @@ private fun VideoLiveRoomScreen(
                                     Text("💎 LV.${item.accountLevel.coerceIn(1, 40)}", color = Color(0xFF9FD8FF), fontSize = 9.sp,
                                         fontWeight = FontWeight.ExtraBold, maxLines = 1)
                                 }
-                                if (item.userId == DESIGNATED_OWNER_PROFILE_ID) {
-                                    Icon(Icons.Default.Verified, contentDescription = "حساب موثق",
-                                        tint = Color(0xFF168BFA), modifier = Modifier.padding(start = 3.dp).size(13.dp))
+                                if (item.isVerified) {
+                                    VerifiedBadge(size = 13.dp, modifier = Modifier.padding(start = 3.dp))
                                 }
                             }
                             Text(item.text, color = Color.White, fontSize = 12.sp, maxLines = 2,
@@ -4359,7 +4358,10 @@ private fun VideoFeedPage(video: TikVideo, repository: SupabaseRepository, activ
                 Column(Modifier.clickable {
                     if (video.userId.isNotBlank()) selectedCreatorProfileId = video.userId
                 }) {
-                    Text(video.creatorName.ifBlank { "مستخدم" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(video.creatorName.ifBlank { "مستخدم" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        if (video.creatorIsVerified) VerifiedBadge(size = 15.dp)
+                    }
                     if (video.creatorUsername.isNotBlank()) {
                         Text("@${video.creatorUsername}", color = Color.White.copy(alpha = .78f), fontSize = 11.sp)
                     }
