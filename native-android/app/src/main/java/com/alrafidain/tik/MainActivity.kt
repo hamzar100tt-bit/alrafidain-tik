@@ -3214,7 +3214,8 @@ private fun VideoLiveRoomScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Keep challenger on the left and opponent on the right on both devices.
         if (liveBattleState?.status == "active" && battleOpponentRoom != null) {
-            val mainTrack = if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack
+            val hostRemoteTrack = if (!broadcastOwnerId.isNullOrBlank()) liveRoom.remoteParticipants.values.firstOrNull { it.identity?.value == broadcastOwnerId }?.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack else null
+            val mainTrack = if (isHost && cameraEnabled) localVideoTrack else hostRemoteTrack ?: remoteVideoTrack
             val isChallengerRoom = roomName == liveBattleState?.challengerRoomKey
             // Match the TikTok battle canvas: two portrait feeds side-by-side in a
             // centered landscape frame, leaving black space above and below for live UI.
@@ -3246,7 +3247,7 @@ private fun VideoLiveRoomScreen(
         } else {
             LiveKitRemoteVideo(
                 liveRoom,
-                if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack,
+                if (isHost && cameraEnabled) localVideoTrack else (if (!broadcastOwnerId.isNullOrBlank()) liveRoom.remoteParticipants.values.firstOrNull { it.identity?.value == broadcastOwnerId }?.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack else null) ?: remoteVideoTrack,
                 Modifier.fillMaxSize(),
                 mirror = isHost && cameraEnabled
             )
@@ -3710,7 +3711,7 @@ private fun VideoLiveRoomScreen(
             LiveGiftCelebrationOverlay(
                 gift = it,
                 recipientRoom = liveRoom,
-                recipientTrack = if (isHost && cameraEnabled) localVideoTrack else remoteVideoTrack,
+                recipientTrack = if (isHost && cameraEnabled) localVideoTrack else (if (!broadcastOwnerId.isNullOrBlank()) liveRoom.remoteParticipants.values.firstOrNull { it.identity?.value == broadcastOwnerId }?.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack else null) ?: remoteVideoTrack,
                 recipientMirror = isHost && cameraEnabled
             )
         }
