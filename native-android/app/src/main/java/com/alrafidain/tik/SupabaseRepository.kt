@@ -68,7 +68,7 @@ data class LiveVideoGuest(val requestId: String, val userId: String, val display
 data class LiveVideoGuestState(val myStatus: String?, val activeGuest: LiveVideoGuest?, val pendingRequests: List<LiveVideoGuest>)
 
 
-data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null), val isFeatured: Boolean = false)
+data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null, val isFeatured: Boolean = false)
 data class LiveBattleState(
     val id: String,
     val status: String,
