@@ -584,3 +584,43 @@ html,body,.app-shell{background:var(--app-bg)!important;color:var(--text-main)!i
 .frame-spin{animation:frame-spin 1s linear infinite}
 @keyframes frame-spin{to{transform:rotate(360deg)}}
 @media(max-width:460px){.frame-store-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.frame-store-modal{padding:20px!important}.profile-header-actions{gap:6px}.frame-store-open-btn,.profile-edit-btn{padding:8px 9px;font-size:11px}}
+
+
+/* Animated Obsidian Inferno profile frame */
+.profile-avatar.profile-frame-obsidian-inferno{
+  position:relative;isolation:isolate;overflow:visible!important;
+  border:0!important;background:transparent!important;
+  box-shadow:0 0 10px #ff5a00,0 0 22px #ff3100a8,0 0 34px #ff9b174d;
+  animation:obsidian-pulse 1.35s ease-in-out infinite alternate;
+}
+.profile-avatar.profile-frame-obsidian-inferno>img{
+  position:relative;z-index:1;width:82%;height:82%;border-radius:50%;
+  border:2px solid #e8a33b;box-shadow:0 0 0 2px #28140b,0 0 12px #ff6a00;
+}
+.profile-avatar.profile-frame-obsidian-inferno::before{
+  content:"";position:absolute;inset:-9px;border-radius:50%;z-index:2;pointer-events:none;
+  background:conic-gradient(from 0deg,#1a0b06,#ff4b00,#ffcf62,#321006,#ff6a00,#1a0b06,#ffb52d,#1a0b06);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));
+  animation:obsidian-spin 4s linear infinite;
+  filter:drop-shadow(0 0 4px #ff6a00);
+}
+.profile-avatar.profile-frame-obsidian-inferno::after{
+  content:"";position:absolute;inset:-13px;border-radius:50%;z-index:3;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 0%,#fff1a8 0 3%,#ff6a00 8%,transparent 24%),
+    radial-gradient(ellipse at 8% 48%,#ff4b00 0 3%,transparent 20%),
+    radial-gradient(ellipse at 92% 52%,#ff8a00 0 3%,transparent 20%),
+    radial-gradient(ellipse at 50% 100%,#ff3b00 0 3%,transparent 22%);
+  animation:obsidian-flare .85s ease-in-out infinite alternate;
+  filter:blur(1px) drop-shadow(0 0 7px #ff4b00);
+}
+@keyframes obsidian-spin{to{transform:rotate(360deg)}}
+@keyframes obsidian-pulse{from{filter:brightness(.92)}to{filter:brightness(1.3)}}
+@keyframes obsidian-flare{from{opacity:.58;transform:scale(.98)}to{opacity:1;transform:scale(1.035)}}
+.frame-preview.frame-obsidian-inferno{
+  border:4px solid #ff7a13!important;
+  background:conic-gradient(#160a05,#ff4b00,#ffd16b,#321006,#ff6a00,#160a05)!important;
+  box-shadow:0 0 8px #ff5a00,0 0 15px #ff3100!important;
+  animation:obsidian-pulse 1.2s ease-in-out infinite alternate;
+}
+.frame-preview.frame-obsidian-inferno span{background:radial-gradient(circle,#291006,#080604)!important;color:#ffb34d!important}
