@@ -37,6 +37,7 @@ set search_path = public
 as $$
 declare v_room public.live_rooms%rowtype;
 begin
+  if auth.uid() is null then raise exception 'سجّل الدخول أولاً'; end if;
   select * into v_room from public.live_rooms
   where room_key = p_room_key and is_live = true
   for update;
@@ -73,6 +74,8 @@ declare
   v_request public.live_room_guest_requests%rowtype;
   v_seat smallint;
 begin
+  if auth.uid() is null then raise exception 'سجّل الدخول أولاً'; end if;
+  if p_guest_user_id is null then raise exception 'حساب الضيف غير صالح'; end if;
   select * into v_room from public.live_rooms
   where room_key = p_room_key and is_live = true
   for update;
@@ -114,6 +117,8 @@ set search_path = public
 as $$
 declare v_room public.live_rooms%rowtype;
 begin
+  if auth.uid() is null then raise exception 'سجّل الدخول أولاً'; end if;
+  if p_guest_user_id is null then raise exception 'حساب الضيف غير صالح'; end if;
   select * into v_room from public.live_rooms
   where room_key = p_room_key and is_live = true
   for update;
