@@ -1521,7 +1521,10 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                                 .background(Color(0x55304F7A)).clickable {
                                     if (message.userId.isNotBlank()) selectedChatUserId = message.userId
                                 }.padding(horizontal = 11.dp, vertical = 6.dp)) {
-                                Text(message.displayName, color = Color(0xFF9FE8FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(message.displayName, color = Color(0xFF9FE8FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    if (message.isVerified) VerifiedBadge(size = 12.dp)
+                                }
                                 Text(message.text, color = Color.White, fontSize = 13.sp)
                             }
                         }
@@ -4545,7 +4548,10 @@ private fun CommentDialog(videoId: String, repository: SupabaseRepository, signe
                                         .clickable { if (item.userId.isNotBlank()) selectedCommentProfile = item.userId })
                             }
                             Column(Modifier.weight(1f)) {
-                                Text(item.displayName, fontSize = 13.sp, color = Muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { if (item.userId.isNotBlank()) selectedCommentProfile = item.userId })
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(item.displayName, fontSize = 13.sp, color = Muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { if (item.userId.isNotBlank()) selectedCommentProfile = item.userId })
+                                    if (item.isVerified) VerifiedBadge(size = 13.dp)
+                                }
                                 if (item.username.isNotBlank()) Text("@${item.username}", fontSize = 11.sp, color = Muted, modifier = Modifier.clickable { if (item.userId.isNotBlank()) selectedCommentProfile = item.userId })
                                 Text(item.body, fontSize = 14.sp, color = Ink)
                             }
@@ -6590,7 +6596,10 @@ private fun DiscoverScreen(repository: SupabaseRepository, onOpenMessage: (Strin
                         }
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Text(video.caption.ifBlank { "منشور بدون وصف" }, color = Ink, maxLines = 2)
-                            Text(video.creatorName, color = Muted, fontSize = 12.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(video.creatorName, color = Muted, fontSize = 12.sp)
+                                if (video.creatorIsVerified) VerifiedBadge(size = 12.dp)
+                            }
                         }
                     }
                     HorizontalDivider(color = Color(0xFFEFEFEF))
