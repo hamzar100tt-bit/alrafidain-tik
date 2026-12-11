@@ -1,6 +1,7 @@
 name: Publish Alrafidain Tik Official 701
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - release/690-607-merged
