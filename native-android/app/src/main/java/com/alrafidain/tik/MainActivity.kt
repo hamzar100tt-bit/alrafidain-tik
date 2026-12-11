@@ -15,10 +15,18 @@ import android.content.pm.PackageManager
 import android.widget.Toast
 import android.content.Context
 import android.net.Uri
+import android.provider.MediaStore
+import android.content.ContentUris
 import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.platform.LocalDensity
 import coil.compose.AsyncImage
 import androidx.activity.ComponentActivity
 import androidx.credentials.ClearCredentialStateRequest
@@ -70,6 +78,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -84,11 +93,26 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.MediaItem
+import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.text.Spanned
+import android.text.SpannableString
+import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.effect.TextOverlay
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
@@ -309,9 +333,9 @@ private fun AlrafidainApp() {
     var signedIn by remember { mutableStateOf(repository.hasSession()) }
     var showAuth by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
-    var showYummyGame by remember { mutableStateOf(false) }
     var pendingChatUserId by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableIntStateOf(0) }
+    var gameReturnTab by remember { mutableIntStateOf(0) }
     var replaySignal by remember { mutableIntStateOf(0) }
     var videos by remember { mutableStateOf<List<TikVideo>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -394,7 +418,7 @@ private fun AlrafidainApp() {
     BackHandler(enabled = true) {
         when {
             showAuth -> showAuth = false
-            showYummyGame -> showYummyGame = false
+            selected == 5 -> selected = gameReturnTab
             showNotifications -> showNotifications = false
             liveRoomExpanded -> liveRoomExpanded = false
             selected != 0 -> {
@@ -469,13 +493,8 @@ private fun AlrafidainApp() {
         return
     }
 
-    if (showYummyGame) {
-        YummyGameScreen(onBack = { showYummyGame = false })
-        return
-    }
-
-    val labels = listOf("الرئيسية", "اكتشف", "لايف", "الرسائل", "حسابي")
-    val icons = listOf(Icons.Default.Home, Icons.Default.Explore, Icons.Default.Videocam, Icons.Default.ChatBubble, Icons.Default.Person)
+    val labels = listOf("الرئيسية", "اكتشف", "لايف", "الرسائل", "ألعاب", "حسابي")
+    val icons = listOf(Icons.Default.Home, Icons.Default.Explore, Icons.Default.Videocam, Icons.Default.ChatBubble, Icons.Default.SportsEsports, Icons.Default.Person)
     CompositionLocalProvider(
         LocalOpenDirectMessage provides { targetId ->
             if (targetId != repository.currentUserId()) {
@@ -501,7 +520,7 @@ private fun AlrafidainApp() {
                     if (signedIn) selected = 3 else showAuth = true
                 }
             })
-            2 -> LiveRoomsScreen(repository, onBack = { selected = 0 }, onStartVideoPost = { if (signedIn) selected = 5 else showAuth = true }, onRequireLogin = { showAuth = true }, onRoomExpanded = { liveRoomExpanded = it })
+            2 -> LiveRoomsScreen(repository, onBack = { selected = 0 }, onStartVideoPost = { if (signedIn) selected = 7 else showAuth = true }, onRequireLogin = { showAuth = true }, onRoomExpanded = { liveRoomExpanded = it })
             3 -> if (signedIn) MessagesScreen(repository, initialPeerId = pendingChatUserId,
                 onInitialPeerHandled = { pendingChatUserId = null }) else GuestGate { showAuth = true }
             4 -> if (signedIn) ProfileScreen(repository, onSignOut = {
@@ -516,18 +535,12 @@ private fun AlrafidainApp() {
                     selected = 0
                 }
             }) else GuestGate { showAuth = true }
-            5 -> if (signedIn) NativeCameraScreen(repository, onBack = { selected = 2 }, onUploaded = { refreshFeed(); selected = 0 }) else GuestGate { showAuth = true }
+            5 -> GamesHubScreen(onBack = { selected = gameReturnTab })
+            7 -> if (signedIn) NativeCameraScreen(repository, onBack = { selected = 2 }, onUploaded = { refreshFeed(); selected = 0 }) else GuestGate { showAuth = true }
             6 -> UploadScreen(repository, onBack = { selected = 0 }, onUploaded = { refreshFeed(); selected = 0 })
         }
 
         if (selected == 0) {
-            IconButton(
-                onClick = { showYummyGame = true },
-                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp)
-                    .size(42.dp).background(Color(0xCC3A1D50), CircleShape)
-            ) {
-                Text("🍒", fontSize = 23.sp)
-            }
             IconButton(
                 onClick = { selected = 6 },
                 modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 10.dp, top = 6.dp)
@@ -553,7 +566,7 @@ private fun AlrafidainApp() {
                     Icon(Icons.Default.ArrowBack, contentDescription = "رجوع", tint = Ink, modifier = Modifier.size(27.dp))
                 }
             }
-        } else if (selected != 0 && selected != 2 && selected != 4 && selected != 5) Row(
+        } else if (selected != 0 && selected != 2 && selected != 4 && selected != 5 && selected != 7) Row(
             Modifier.align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
@@ -565,12 +578,12 @@ private fun AlrafidainApp() {
             IconButton(onClick = { if (signedIn) showNotifications = true else showAuth = true }) {
                 Icon(Icons.Default.Notifications, contentDescription = "الإشعارات", tint = Ink)
             }
-            Text("R", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color(0xFFD7A64A))
+            Icon(Icons.Default.ArrowForward, contentDescription = "شعار الرافدين", tint = Color(0xFFD7A64A), modifier = Modifier.size(32.dp))
         }
 
         AppUpdatePrompt()
 
-        if (selected != 6 && !(selected == 2 && liveRoomExpanded)) {
+        if (selected != 5 && selected != 6 && !(selected == 2 && liveRoomExpanded)) {
             NavigationBar(
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .navigationBarsPadding()
@@ -578,7 +591,7 @@ private fun AlrafidainApp() {
                     .fillMaxWidth()
                     .height(60.dp),
                 containerColor = when (selected) {
-                    1, 3, 4, 5 -> Color.White
+                    1, 3, 4, 7 -> Color.White
                     2 -> Color(0xFF09070D)
                     else -> Color.Transparent
                 },
@@ -587,16 +600,25 @@ private fun AlrafidainApp() {
             ) {
                 labels.forEachIndexed { index, label ->
                     NavigationBarItem(
-                        selected = selected == index,
-                        onClick = { selected = index },
+                        selected = if (index == 4) selected == 5 else if (index == 5) selected == 4 else selected == index,
+                        onClick = {
+                            when (index) {
+                                4 -> {
+                                    gameReturnTab = selected
+                                    selected = 5
+                                }
+                                5 -> selected = 4
+                                else -> selected = index
+                            }
+                        },
                         icon = { Icon(icons[index], contentDescription = label, modifier = Modifier.size(20.dp)) },
                         label = { Text(label, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Brand,
                             selectedTextColor = Brand,
-                            indicatorColor = if (selected in listOf(1, 3, 4, 5)) Color(0xFFFFE7ED) else Color.White.copy(alpha = 0.16f),
-                            unselectedIconColor = if (selected in listOf(1, 3, 4, 5)) Muted else Color.White.copy(alpha = 0.82f),
-                            unselectedTextColor = if (selected in listOf(1, 3, 4, 5)) Muted else Color.White.copy(alpha = 0.82f)
+                            indicatorColor = if (selected in listOf(1, 3, 4, 7)) Color(0xFFFFE7ED) else Color.White.copy(alpha = 0.16f),
+                            unselectedIconColor = if (selected in listOf(1, 3, 4, 7)) Muted else Color.White.copy(alpha = 0.82f),
+                            unselectedTextColor = if (selected in listOf(1, 3, 4, 7)) Muted else Color.White.copy(alpha = 0.82f)
                         )
                     )
                 }
@@ -3826,12 +3848,54 @@ private fun FeedScreen(
                     onLoadMore()
                 }
             }
-            VerticalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize(),
-                key = { index -> videos[index].id }
-            ) { page ->
-                VideoFeedPage(video = videos[page], repository = repository, active = pagerState.currentPage == page, replaySignal = replaySignal, signedIn = signedIn, onLogin = onLogin, onVideoDeleted = onRefresh)
+            var pullDistance by remember(pagerState) { mutableFloatStateOf(0f) }
+            var refreshTriggered by remember(pagerState) { mutableStateOf(false) }
+            val refreshThresholdPx = with(LocalDensity.current) { 92.dp.toPx() }
+            val pullRefreshConnection = remember(pagerState, loading, onRefresh, refreshThresholdPx) {
+                object : NestedScrollConnection {
+                    override fun onPostScroll(
+                        consumed: Offset,
+                        available: Offset,
+                        source: NestedScrollSource
+                    ): Offset {
+                        if (pagerState.currentPage != 0) {
+                            pullDistance = 0f
+                            refreshTriggered = false
+                        } else if (available.y > 0f) {
+                            pullDistance += available.y
+                            if (pullDistance >= refreshThresholdPx && !refreshTriggered && !loading) {
+                                refreshTriggered = true
+                                onRefresh()
+                            }
+                        } else if (available.y < 0f) {
+                            pullDistance = 0f
+                            refreshTriggered = false
+                        }
+                        return Offset.Zero
+                    }
+
+                    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                        pullDistance = 0f
+                        refreshTriggered = false
+                        return Velocity.Zero
+                    }
+                }
+            }
+            Box(Modifier.fillMaxSize()) {
+                VerticalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize().nestedScroll(pullRefreshConnection),
+                    key = { index -> videos[index].id }
+                ) { page ->
+                    VideoFeedPage(video = videos[page], repository = repository, active = pagerState.currentPage == page, replaySignal = replaySignal, signedIn = signedIn, onLogin = onLogin, onVideoDeleted = onRefresh)
+                }
+                if (loading && videos.isNotEmpty()) {
+                    CircularProgressIndicator(
+                        color = Brand,
+                        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 54.dp).size(25.dp),
+                        strokeWidth = 2.dp
+                    )
+                }
             }
         }
     }
@@ -3842,6 +3906,7 @@ private fun VideoFeedPage(video: TikVideo, repository: SupabaseRepository, activ
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var liked by remember(video.id) { mutableStateOf(false) }
+    var showLikeBurst by remember(video.id) { mutableStateOf(false) }
     var saved by remember(video.id) { mutableStateOf(false) }
     var following by remember(video.userId) { mutableStateOf(false) }
     var commentsOpen by remember { mutableStateOf(false) }
@@ -3854,7 +3919,7 @@ private fun VideoFeedPage(video: TikVideo, repository: SupabaseRepository, activ
     var showMoreMenu by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
-    var viewCount by remember(video.id) { mutableIntStateOf(0) }
+    var viewCount by remember(video.id) { mutableIntStateOf(video.viewCount) }
     var menuBusy by remember { mutableStateOf(false) }
     var selectedCreatorProfileId by remember(video.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(video.id, signedIn, active) {
@@ -3871,11 +3936,53 @@ private fun VideoFeedPage(video: TikVideo, repository: SupabaseRepository, activ
             }
         }
     }
+
+    fun likeOnDoubleTap() {
+        if (!signedIn) {
+            onLogin()
+            return
+        }
+        showLikeBurst = true
+        scope.launch {
+            delay(650)
+            showLikeBurst = false
+        }
+        if (liked || busy) return
+        scope.launch {
+            busy = true
+            try {
+                val alreadyLiked = withContext(Dispatchers.IO) { repository.isLiked(video.id) }
+                if (!alreadyLiked) {
+                    withContext(Dispatchers.IO) { repository.toggleLike(video.id) }
+                }
+                liked = true
+                likeCount = withContext(Dispatchers.IO) { repository.videoLikeCount(video.id) }
+            } catch (e: Exception) {
+                actionError = e.message ?: "تعذر تسجيل الإعجاب"
+            } finally {
+                busy = false
+            }
+        }
+    }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (video.mediaType == "image") {
-            AsyncImage(model = video.videoUrl, contentDescription = video.caption,
-                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        } else NativeVideoPlayer(video.videoUrl, active, replaySignal, muted)
+        Box(
+            Modifier.fillMaxSize().pointerInput(video.id, signedIn, liked, busy) {
+                detectTapGestures(onDoubleTap = { likeOnDoubleTap() })
+            }
+        ) {
+            if (video.mediaType == "image") {
+                AsyncImage(model = video.videoUrl, contentDescription = video.caption,
+                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else NativeVideoPlayer(video.videoUrl, active, replaySignal, muted)
+        }
+        if (showLikeBurst) {
+            Icon(
+                Icons.Default.Favorite,
+                contentDescription = "إعجاب",
+                tint = Brand,
+                modifier = Modifier.align(Alignment.Center).size(92.dp)
+            )
+        }
         Column(
             Modifier.align(Alignment.CenterEnd).padding(end = 9.dp, bottom = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -4192,7 +4299,7 @@ private fun CommentDialog(videoId: String, repository: SupabaseRepository, signe
                 loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Brand)
                 }
-                comments.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                comments.isEmpty() -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.ChatBubbleOutline, null, tint = Muted, modifier = Modifier.size(42.dp))
                         Spacer(Modifier.height(10.dp))
@@ -4282,6 +4389,204 @@ private fun CommentDialog(videoId: String, repository: SupabaseRepository, signe
     }
 }
 
+
+@OptIn(UnstableApi::class)
+private suspend fun exportEditedVideo(
+    context: Context,
+    source: Uri,
+    startMs: Long,
+    endMs: Long,
+    overlayText: String
+): java.io.File = suspendCancellableCoroutine { continuation ->
+    val output = java.io.File.createTempFile("alrafidain_edit_", ".mp4", context.cacheDir)
+    var transformer: Transformer? = null
+    try {
+        val clipping = MediaItem.ClippingConfiguration.Builder()
+            .setStartPositionMs(startMs.coerceAtLeast(0L))
+            .setEndPositionMs(endMs.coerceAtLeast(startMs + 500L))
+            .build()
+        val mediaItem = MediaItem.Builder()
+            .setUri(source)
+            .setClippingConfiguration(clipping)
+            .build()
+        val videoEffects = if (overlayText.isBlank()) {
+            emptyList()
+        } else {
+            val styledText = SpannableString(overlayText.trim()).apply {
+                setSpan(ForegroundColorSpan(android.graphics.Color.WHITE), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(BackgroundColorSpan(android.graphics.Color.argb(170, 0, 0, 0)), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            listOf(OverlayEffect(listOf(TextOverlay.createStaticTextOverlay(styledText))))
+        }
+        val editedItem = EditedMediaItem.Builder(mediaItem)
+            .setEffects(Effects(emptyList(), videoEffects))
+            .build()
+        transformer = Transformer.Builder(context)
+            .addListener(object : Transformer.Listener {
+                override fun onCompleted(
+                    composition: androidx.media3.transformer.Composition,
+                    exportResult: androidx.media3.transformer.ExportResult
+                ) {
+                    if (continuation.isActive) continuation.resume(output)
+                }
+                override fun onError(
+                    composition: androidx.media3.transformer.Composition,
+                    exportResult: androidx.media3.transformer.ExportResult,
+                    exportException: androidx.media3.transformer.ExportException
+                ) {
+                    output.delete()
+                    if (continuation.isActive) continuation.resumeWithException(exportException)
+                }
+            })
+            .build()
+        continuation.invokeOnCancellation {
+            runCatching { transformer?.cancel() }
+            output.delete()
+        }
+        transformer?.start(editedItem, output.absolutePath)
+    } catch (error: Throwable) {
+        output.delete()
+        if (continuation.isActive) continuation.resumeWithException(error)
+    }
+}
+
+private data class DeviceVideoItem(
+    val id: Long,
+    val uri: Uri,
+    val name: String,
+    val durationMs: Long
+)
+
+private fun queryDeviceVideos(context: Context): List<DeviceVideoItem> {
+    val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+    val projection = arrayOf(
+        MediaStore.Video.Media._ID,
+        MediaStore.Video.Media.DISPLAY_NAME,
+        MediaStore.Video.Media.DURATION
+    )
+    val results = mutableListOf<DeviceVideoItem>()
+    context.contentResolver.query(
+        collection,
+        projection,
+        null,
+        null,
+        "${MediaStore.Video.Media.DATE_ADDED} DESC"
+    )?.use { cursor ->
+        val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+        val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+        val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+        while (cursor.moveToNext()) {
+            val id = cursor.getLong(idColumn)
+            val uri = ContentUris.withAppendedId(collection, id)
+            results += DeviceVideoItem(
+                id = id,
+                uri = uri,
+                name = cursor.getString(nameColumn).orEmpty(),
+                durationMs = cursor.getLong(durationColumn).coerceAtLeast(0L)
+            )
+        }
+    }
+    return results
+}
+
+@Composable
+private fun DeviceVideoStudioDialog(
+    videos: List<DeviceVideoItem>,
+    loading: Boolean,
+    onClose: () -> Unit,
+    onRefresh: () -> Unit,
+    onSelect: (Uri) -> Unit
+) {
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(Modifier.fillMaxSize(), color = Color(0xFF08090D)) {
+            Column(
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Default.Close, contentDescription = "إغلاق الاستديو", tint = Color.White)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("استديو الجهاز", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        Text("فيديوهات محفوظة على هاتفك", color = Color.LightGray, fontSize = 11.sp)
+                    }
+                    TextButton(onClick = onRefresh) { Text("تحديث", color = Brand) }
+                }
+                Text(
+                    "اختر فيديو حتى يفتح محرر القص والكتابة. ما راح يننشر إلا بعد تأكيدك.",
+                    color = Color(0xFFBBC2CC), fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                )
+                when {
+                    loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Brand)
+                    }
+                    videos.isEmpty() -> Column(
+                        Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Default.VideoLibrary, null, tint = Brand, modifier = Modifier.size(52.dp))
+                        Spacer(Modifier.height(12.dp))
+                        Text("ما لقينا فيديوهات في الجهاز", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("نزّل فيديو أو صوّر واحد، ثم اضغط تحديث.", color = Color.LightGray, fontSize = 12.sp)
+                        TextButton(onClick = onRefresh) { Text("إعادة تحميل الفيديوهات", color = Brand) }
+                    }
+                    else -> LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(videos, key = { it.id }) { video ->
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF171A22))
+                                    .clickable { onSelect(video.uri) }
+                            ) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(.78f)) {
+                                    AsyncImage(
+                                        model = video.uri,
+                                        contentDescription = video.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Box(
+                                        Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                                            .clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = .75f))
+                                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                                    ) {
+                                        val seconds = (video.durationMs / 1000L).coerceAtLeast(0L)
+                                        Text(
+                                            "%d:%02d".format(seconds / 60L, seconds % 60L),
+                                            color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Icon(
+                                        Icons.Default.PlayCircle, contentDescription = null,
+                                        tint = Color.White.copy(alpha = .9f),
+                                        modifier = Modifier.align(Alignment.Center).size(30.dp)
+                                    )
+                                }
+                                Text(
+                                    video.name.ifBlank { "فيديو" },
+                                    color = Color.White, fontSize = 10.sp, maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onUploaded: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -4290,6 +4595,18 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
     var uploading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var selectedFilter by remember { mutableStateOf("طبيعي") }
+    var selectedVideo by remember { mutableStateOf<Uri?>(null) }
+    var videoDurationMs by remember { mutableLongStateOf(1000L) }
+    var trimStartMs by remember { mutableLongStateOf(0L) }
+    var trimEndMs by remember { mutableLongStateOf(1000L) }
+    var overlayText by remember { mutableStateOf("") }
+    var showVideoStudio by remember { mutableStateOf(false) }
+    var deviceVideos by remember { mutableStateOf<List<DeviceVideoItem>>(emptyList()) }
+    var studioLoading by remember { mutableStateOf(false) }
+    val videoReadPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
+    var hasVideoReadPermission by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, videoReadPermission) == PackageManager.PERMISSION_GRANTED)
+    }
 
     fun upload(uri: Uri, isPhoto: Boolean) {
         if (!repository.hasSession()) {
@@ -4311,13 +4628,62 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
             } finally { uploading = false }
         }
     }
-
-    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) upload(uri, false)
+    fun prepareVideo(uri: Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        videoDurationMs = runCatching {
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, uri)
+                retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull()?.coerceAtLeast(1000L) ?: 1000L
+            } finally { retriever.release() }
+        }.getOrDefault(1000L)
+        trimStartMs = 0L
+        trimEndMs = videoDurationMs
+        overlayText = ""
+        selectedVideo = uri
+        message = "تم اختيار الفيديو. راجعه واقصه وأضف الكتابة قبل النشر."
     }
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+
+
+
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) prepareVideo(uri)
+    }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) upload(uri, true)
     }
+    fun openDeviceStudio(mimeType: String) {
+        if (mimeType.startsWith("video/")) videoPicker.launch(arrayOf("video/*")) else photoPicker.launch(arrayOf("image/*"))
+    }
+    val videoPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasVideoReadPermission = granted
+        if (granted) {
+            showVideoStudio = true
+            message = "تم السماح بفتح استديو الفيديو"
+        } else {
+            message = "لازم تسمح للتطبيق بالوصول إلى فيديوهات الجهاز حتى يفتح الاستديو."
+        }
+    }
+    fun openVideoStudio() {
+        val granted = ContextCompat.checkSelfPermission(context, videoReadPermission) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            hasVideoReadPermission = true
+            showVideoStudio = true
+        } else {
+            videoPermissionLauncher.launch(videoReadPermission)
+        }
+    }
+    LaunchedEffect(showVideoStudio, hasVideoReadPermission) {
+        if (showVideoStudio && hasVideoReadPermission) {
+            studioLoading = true
+            deviceVideos = withContext(Dispatchers.IO) { queryDeviceVideos(context) }
+            studioLoading = false
+        }
+    }
+
     val cameraPhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
             scope.launch {
@@ -4342,7 +4708,26 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
     }
     val cameraVideo = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val uri = result.data?.data
-        if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) upload(uri, false)
+        if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) prepareVideo(uri)
+    }
+
+    if (showVideoStudio) {
+        DeviceVideoStudioDialog(
+            videos = deviceVideos,
+            loading = studioLoading,
+            onClose = { showVideoStudio = false },
+            onRefresh = {
+                scope.launch {
+                    studioLoading = true
+                    deviceVideos = withContext(Dispatchers.IO) { queryDeviceVideos(context) }
+                    studioLoading = false
+                }
+            },
+            onSelect = { uri ->
+                prepareVideo(uri)
+                showVideoStudio = false
+            }
+        )
     }
 
     Column(
@@ -4365,7 +4750,7 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
         ) {
             Spacer(Modifier.height(52.dp))
             Box(
-                Modifier.size(82.dp).background(Brand, CircleShape),
+                Modifier.size(82.dp).background(Brand, CircleShape).clickable { openVideoStudio() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Default.Add, contentDescription = "إنشاء منشور", tint = Color.Black, modifier = Modifier.size(52.dp))
@@ -4374,6 +4759,83 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
             Text("إنشاء منشور", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
             Text("التقط صورة أو فيديو أو اختر من الاستديو", color = Color.LightGray, fontSize = 16.sp,
                 textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(16.dp))
+            selectedVideo?.let { selectedUri ->
+                Spacer(Modifier.height(16.dp))
+                Text("معاينة الفيديو قبل النشر", color = Brand, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                val editorPlayer = remember(selectedUri) {
+                    ExoPlayer.Builder(context).build().apply {
+                        setMediaItem(MediaItem.fromUri(selectedUri))
+                        prepare()
+                        playWhenReady = false
+                    }
+                }
+                DisposableEffect(editorPlayer) { onDispose { editorPlayer.release() } }
+                Box(Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF17171B))) {
+                    AndroidView(
+                        factory = { viewContext -> PlayerView(viewContext).apply { player = editorPlayer; useController = true } },
+                        update = { it.player = editorPlayer },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (overlayText.isNotBlank()) {
+                        Text(overlayText, color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(18.dp)
+                                .background(Color(0x99000000), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 7.dp))
+                    }
+                }
+                Text("قص الفيديو — المدة الكاملة ${videoDurationMs / 1000} ثانية", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+                Text("بداية المقطع: ${trimStartMs / 1000} ثانية", color = Color.LightGray, fontSize = 13.sp)
+                Slider(
+                    value = trimStartMs.toFloat(),
+                    onValueChange = { value -> trimStartMs = value.toLong().coerceAtMost((trimEndMs - 500L).coerceAtMost(videoDurationMs - 501L).coerceAtLeast(0L)) },
+                    valueRange = 0f..(videoDurationMs - 501L).coerceAtLeast(0L).toFloat(),
+                    colors = SliderDefaults.colors(thumbColor = Brand, activeTrackColor = Brand)
+                )
+                Text("نهاية المقطع: ${trimEndMs / 1000} ثانية", color = Color.LightGray, fontSize = 13.sp)
+                Slider(
+                    value = trimEndMs.toFloat(),
+                    onValueChange = { value -> trimEndMs = value.toLong().coerceIn((trimStartMs + 500L).coerceAtMost(videoDurationMs - 1L), videoDurationMs) },
+                    valueRange = (trimStartMs + 500L).coerceAtMost(videoDurationMs - 1L).toFloat()..videoDurationMs.toFloat(),
+                    colors = SliderDefaults.colors(thumbColor = Brand, activeTrackColor = Brand)
+                )
+                OutlinedTextField(
+                    value = overlayText, onValueChange = { overlayText = it.take(120) },
+                    placeholder = { Text("اكتب عبارة تظهر فوق الفيديو (اختياري)", color = Color.LightGray) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp), minLines = 1, maxLines = 2,
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = Brand, unfocusedBorderColor = Color.Gray, cursorColor = Brand)
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { selectedVideo = null; overlayText = "" }, enabled = !uploading, modifier = Modifier.weight(1f)) { Text("اختيار فيديو آخر") }
+                    Button(
+                        onClick = {
+                            if (trimEndMs <= trimStartMs) { message = "حدد بداية ونهاية صحيحتين للفيديو" }
+                            else if (!repository.hasSession()) { message = "سجّل الدخول أولاً" }
+                            else scope.launch {
+                                uploading = true
+                                message = "جاري تجهيز الفيديو والقص والكتابة..."
+                                var editedFile: java.io.File? = null
+                                try {
+                                    editedFile = exportEditedVideo(context, selectedUri, trimStartMs, trimEndMs, overlayText)
+                                    message = "اكتمل التحرير، جاري رفع الفيديو..."
+                                    val result = withContext(Dispatchers.IO) { repository.uploadVideo(Uri.fromFile(editedFile), caption.trim()) }
+                                    message = result
+                                    selectedVideo = null
+                                    overlayText = ""
+                                    onUploaded()
+                                } catch (error: Exception) {
+                                    message = error.message ?: "تعذر تجهيز الفيديو أو نشره"
+                                } finally {
+                                    editedFile?.delete()
+                                    uploading = false
+                                }
+                            }
+                        },
+                        enabled = !uploading, modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand)
+                    ) { Text(if (uploading) "جاري التجهيز..." else "تأكيد النشر") }
+                }
+            }
             Spacer(Modifier.height(26.dp))
             Text("فلتر الصورة", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
@@ -4435,7 +4897,7 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
             }
             Spacer(Modifier.height(10.dp))
             OutlinedButton(
-                onClick = { photoPicker.launch("image/*") }, enabled = !uploading,
+                onClick = { openDeviceStudio("image/*") }, enabled = !uploading,
                 modifier = Modifier.fillMaxWidth().height(58.dp),
                 shape = RoundedCornerShape(30.dp),
                 border = BorderStroke(1.dp, Color.Gray)
@@ -4446,7 +4908,7 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
             }
             Spacer(Modifier.height(10.dp))
             OutlinedButton(
-                onClick = { videoPicker.launch("video/*") }, enabled = !uploading,
+                onClick = { openVideoStudio() }, enabled = !uploading,
                 modifier = Modifier.fillMaxWidth().height(58.dp),
                 shape = RoundedCornerShape(30.dp),
                 border = BorderStroke(1.dp, Color.Gray)
@@ -4607,6 +5069,40 @@ private fun AnimatedWingedProfileAvatar(
 }
 
 @Composable
+private fun ProfilePostsGrid(posts: List<TikVideo>, onPostClick: (TikVideo) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        posts.chunked(3).forEach { rowPosts ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                rowPosts.forEach { post ->
+                    Box(
+                        Modifier.weight(1f).aspectRatio(0.72f)
+                            .background(Color(0xFF211B24))
+                            .clickable { onPostClick(post) }
+                    ) {
+                        if (post.mediaType == "image") {
+                            AsyncImage(model = post.videoUrl, contentDescription = post.caption,
+                                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        } else {
+                            VideoPostThumbnail(videoUrl = post.videoUrl, contentDescription = post.caption, modifier = Modifier.fillMaxSize())
+                            Box(Modifier.align(Alignment.Center).size(32.dp).background(Color.Black.copy(alpha = 0.38f), CircleShape),
+                                contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(23.dp))
+                            }
+                        }
+                        Row(Modifier.align(Alignment.BottomEnd).padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                            Text(post.viewCount.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                repeat((3 - rowPosts.size).coerceAtLeast(0)) {
+                    Spacer(Modifier.weight(1f).aspectRatio(0.72f))
+                }
+            }
+        }
+    }
+}
+@Composable
 private fun ProfileScreen(repository: SupabaseRepository, onSignOut: () -> Unit) {
     var editing by remember { mutableStateOf(false) }
     if (editing) {
@@ -4637,6 +5133,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var supportLevelsOpen by remember { mutableStateOf(false) }
     var adminWalletOpen by remember { mutableStateOf(false) }
     var adminGamePointsOpen by remember { mutableStateOf(false) }
+    var adminFootballWalletOpen by remember { mutableStateOf(false) }
     var adminAccess by remember { mutableStateOf(false) }
     var selectedProfilePost by remember { mutableStateOf<TikVideo?>(null) }
 
@@ -4688,7 +5185,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     val isDesignatedAgentAccount = repository.currentUserId() == DESIGNATED_OWNER_PROFILE_ID
     var avatarLoadFailed by remember(avatar) { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(Color.White).padding(bottom = 82.dp)) {
+    Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState()).padding(bottom = 82.dp)) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 1.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -4705,8 +5202,10 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         if (adminAccess) DropdownMenuItem(text = { Text("إدارة الماسات") }, leadingIcon = { Icon(Icons.Default.Diamond, null) },
                             onClick = { menuOpen = false; adminWalletOpen = true })
-                        if (adminAccess) DropdownMenuItem(text = { Text("إدارة ماسات الألعاب") }, leadingIcon = { Icon(Icons.Default.SportsEsports, null) },
+                        if (adminAccess) DropdownMenuItem(text = { Text("إدارة فيش الألعاب") }, leadingIcon = { Icon(Icons.Default.SportsEsports, null) },
                             onClick = { menuOpen = false; adminGamePointsOpen = true })
+                        if (adminAccess) DropdownMenuItem(text = { Text("محفظة كرة القدم") }, leadingIcon = { Icon(Icons.Default.SportsSoccer, null) },
+                            onClick = { menuOpen = false; adminFootballWalletOpen = true })
                         DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
                             onClick = { menuOpen = false; settingsOpen = true })
                         DropdownMenuItem(text = { Text("تبديل الحساب") }, leadingIcon = { Icon(Icons.Default.SwitchAccount, null) },
@@ -4722,7 +5221,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
         }
 
         if (loading && profile == null) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Brand)
             }
         } else {
@@ -4862,78 +5361,28 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                         TextButton(onClick = { load() }) { Text("إعادة المحاولة", color = Brand) }
                     }
                 }
-                selectedTab == 1 || selectedTab == 2 -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                selectedTab == 1 || selectedTab == 2 -> Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                     Text(if (selectedTab == 1) "المحتوى الخاص يظهر لك وحدك" else "إعادات النشر ستظهر هنا", color = Color(0xFF777777))
                 }
                 selectedTab == 3 || selectedTab == 4 -> {
                     when {
-                        extraLoading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        extraLoading -> Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(color = Brand)
                         }
-                        extraPosts.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        extraPosts.isEmpty() -> Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                             Text(if (selectedTab == 3) "ماكو فيديوهات محفوظة" else "ماكو إعجابات لحد الآن", color = Muted)
                         }
-                        else -> LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentPadding = PaddingValues(bottom = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            items(extraPosts.size, key = { index -> extraPosts[index].id }) { index ->
-                                val post = extraPosts[index]
-                                Box(Modifier.fillMaxWidth().aspectRatio(0.72f).background(Color(0xFF211B24))) {
-                                    if (post.mediaType == "image") {
-                                        AsyncImage(model = post.videoUrl, contentDescription = post.caption,
-                                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                    } else {
-                                        VideoPostThumbnail(videoUrl = post.videoUrl, contentDescription = post.caption, modifier = Modifier.fillMaxSize())
-                                        Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(28.dp))
-                                    }
-                                }
-                            }
-                        }
+                        else -> ProfilePostsGrid(posts = extraPosts, onPostClick = { selectedProfilePost = it })
                     }
                 }
-                stats?.posts.isNullOrEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                stats?.posts.isNullOrEmpty() -> Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.VideoLibrary, null, tint = Muted, modifier = Modifier.size(42.dp))
                         Spacer(Modifier.height(8.dp))
                         Text("ما نشرت أي فيديو أو صورة لحد الآن", color = Muted)
                     }
                 }
-                else -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    items(stats!!.posts.size, key = { index -> stats!!.posts[index].id }) { index ->
-                        val post = stats!!.posts[index]
-                        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).background(Color(0xFF211B24)).clickable { selectedProfilePost = post }) {
-                            if (post.mediaType == "image") {
-                                AsyncImage(model = post.videoUrl, contentDescription = post.caption,
-                                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            } else {
-                                VideoPostThumbnail(
-                                    videoUrl = post.videoUrl,
-                                    contentDescription = post.caption,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Box(Modifier.align(Alignment.Center).size(34.dp)
-                                    .background(Color.Black.copy(alpha = 0.42f), CircleShape),
-                                    contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.PlayArrow, null, tint = Color(0xFF222222), modifier = Modifier.size(24.dp))
-                                }
-                            }
-                            Row(Modifier.align(Alignment.BottomEnd).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                Text("0", color = Color.White, fontSize = 11.sp)
-                            }
-                        }
-                    }
-                }
+                else -> ProfilePostsGrid(posts = stats!!.posts, onPostClick = { selectedProfilePost = it })
             }
             if (error == null && stats != null) {
                 Text("لقد اطلعت على جميع المنشورات", color = Muted, fontSize = 12.sp,
@@ -4952,6 +5401,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     }
     if (adminWalletOpen && adminAccess) AdminWalletDialog(repository, onDismiss = { adminWalletOpen = false })
     if (adminGamePointsOpen && adminAccess) AdminGamePointsDialog(repository, onDismiss = { adminGamePointsOpen = false })
+    if (adminFootballWalletOpen && adminAccess) AdminFootballWalletDialog(repository, onDismiss = { adminFootballWalletOpen = false })
     if (settingsOpen) AlertDialog(
         onDismissRequest = { settingsOpen = false },
         title = { Text("الإعدادات والحساب") },
@@ -5160,51 +5610,26 @@ private fun formatSupportDiamonds(value: Long): String =
     java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(value.coerceAtLeast(0L))
 
 @Composable
-private fun SupportLevelCard(
-    supportPoints: Long,
-    accountLevel: Int,
-    onClick: () -> Unit
-) {
+private fun SupportLevelCard(supportPoints: Long, accountLevel: Int, onClick: () -> Unit) {
     val level = accountLevel.coerceIn(1, 40)
     val currentStart = supportLevelStart(level)
     val nextStart = if (level < 40) supportLevelStart(level + 1) else SUPPORT_LEVEL_40_TARGET
-    val progress = if (level >= 40) 1f else {
-        ((supportPoints - currentStart).toFloat() /
-            (nextStart - currentStart).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-    }
+    val progress = if (level >= 40) 1f else ((supportPoints - currentStart).toFloat() / (nextStart - currentStart).coerceAtLeast(1L)).coerceIn(0f, 1f)
     val remaining = (nextStart - supportPoints).coerceAtLeast(0L)
-    val tierBrush = when (level) {
-        in 1..10 -> Brush.horizontalGradient(listOf(Color(0xFF323C55), Color(0xFF59657C)))
-        in 11..20 -> Brush.horizontalGradient(listOf(Color(0xFF566276), Color(0xFF929EAF)))
-        in 21..30 -> Brush.horizontalGradient(listOf(Color(0xFF94601F), Color(0xFFE1AD43)))
-        in 31..39 -> Brush.horizontalGradient(listOf(Color(0xFF3C287A), Color(0xFF8C65E8)))
-        else -> Brush.horizontalGradient(listOf(Color(0xFF7A4A08), Color(0xFFFFD66B)))
-    }
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(13.dp)).background(tierBrush)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text("الداعم الصاعد", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1)
-                Text("💎 ${formatSupportDiamonds(supportPoints)} دعم", color = Color.White.copy(alpha = .94f), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
-            Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = .18f))
-                .border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp, vertical = 2.dp)) {
-                Text("LV. $level", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.Black.copy(alpha = .22f))) {
-            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color.White))
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("الداعم الصاعد", color = Color(0xFF31394A), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(5.dp))
+            Text("LV. $level", color = Color(0xFF8A6A22), fontSize = 9.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.weight(1f))
+            Text("💎 ${formatSupportDiamonds(supportPoints)}", color = Color(0xFF555B66), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(8.dp))
             Text(if (level >= 40) "أعلى مستوى" else "باقي ${formatSupportDiamonds(remaining)} للفل ${level + 1}",
-                color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text("كل المستويات ›", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                color = Color(0xFF777D87), fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+        Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(Color(0xFFE8EAF0))) {
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color(0xFFD3A849)))
         }
     }
 }
@@ -5214,36 +5639,21 @@ private fun CreatorLevelCard(receivedSupportPoints: Long, creatorLevel: Int) {
     val level = creatorLevel.coerceIn(1, 40)
     val currentStart = supportLevelStart(level)
     val nextStart = if (level < 40) supportLevelStart(level + 1) else SUPPORT_LEVEL_40_TARGET
-    val progress = if (level >= 40) 1f else {
-        ((receivedSupportPoints - currentStart).toFloat() /
-            (nextStart - currentStart).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-    }
+    val progress = if (level >= 40) 1f else ((receivedSupportPoints - currentStart).toFloat() / (nextStart - currentStart).coerceAtLeast(1L)).coerceIn(0f, 1f)
     val remaining = (nextStart - receivedSupportPoints).coerceAtLeast(0L)
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(13.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF17384B), Color(0xFF28788A))))
-            .padding(horizontal = 11.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text("المضيف الصاعد", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1)
-                Text("💎 ${formatSupportDiamonds(receivedSupportPoints)} صافي المستلم", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
-            Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = .17f))
-                .border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp, vertical = 2.dp)) {
-                Text("LV. $level", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
-            }
+            Text("المضيف الصاعد", color = Color(0xFF245869), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(5.dp))
+            Text("LV. $level", color = Color(0xFF28788A), fontSize = 9.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.weight(1f))
+            Text("💎 ${formatSupportDiamonds(receivedSupportPoints)} مستلم", color = Color(0xFF555B66), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(8.dp))
+            Text(if (level >= 40) "أعلى مستوى" else "باقي ${formatSupportDiamonds(remaining)} للفل ${level + 1}",
+                color = Color(0xFF777D87), fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
-        Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.Black.copy(alpha = .22f))) {
-            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color.White))
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (level >= 40) "أعلى مستوى كمضيف" else "باقي ${formatSupportDiamonds(remaining)} للفل ${level + 1}",
-                color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text("مستوى المضيف", color = Color.White.copy(alpha = .9f), fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(Color(0xFFE8EAF0))) {
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color(0xFF35899A)))
         }
     }
 }
@@ -5433,6 +5843,126 @@ private fun AdminWalletDialog(repository: SupabaseRepository, onDismiss: () -> U
 }
 
 @Composable
+private fun AdminFootballWalletDialog(repository: SupabaseRepository, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val allowedAmounts = listOf(5000,10000,15000,20000,25000,30000,35000,40000,45000,50000)
+    var publicId by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf(allowedAmounts.first().toString()) }
+    var amountMenu by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf("") }
+    var account by remember { mutableStateOf<SupabaseRepository.AdminFootballWalletAccount?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    fun searchAccount() {
+        val id = publicId.toLongOrNull()
+        if (publicId.length != 8 || id == null) { message = "اكتب ID صحيح من 8 أرقام"; return }
+        scope.launch {
+            busy = true; message = null
+            try {
+                account = withContext(Dispatchers.IO) { repository.loadAdminFootballWalletByPublicId(id) }
+                message = "تم العثور على الحساب"
+            } catch (e: Exception) { account = null; message = e.message ?: "تعذر العثور على الحساب" }
+            finally { busy = false }
+        }
+    }
+
+    fun changeBalance(action: String) {
+        val target = account ?: return
+        val quantity = amount.toLongOrNull() ?: return
+        scope.launch {
+            busy = true; message = null
+            try {
+                val balance = withContext(Dispatchers.IO) {
+                    repository.adjustAdminFootballWalletByPublicId(target.publicId, quantity, action, note)
+                }
+                account = target.copy(footballPoints = balance)
+                message = if (action == "add") "تمت إضافة الفيش إلى محفظة كرة القدم" else "تم سحب الفيش من محفظة كرة القدم"
+                note = ""
+            } catch (e: Exception) { message = e.message ?: "تعذر تعديل محفظة كرة القدم" }
+            finally { busy = false }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.SportsSoccer, contentDescription = null, tint = Color(0xFF16834B))
+                Text("محفظة كرة القدم", fontWeight = FontWeight.Black)
+            }
+        },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Text("محفظة مستقلة عن رصيد الألعاب العام والماسات والدعم والهدايا. الإدارة فقط تستطيع الإضافة والسحب بواسطة ID الحساب.", color = Muted, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = publicId,
+                    onValueChange = { publicId = it.filter(Char::isDigit).take(8); account = null },
+                    label = { Text("ID الحساب") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = { searchAccount() }, enabled = !busy && publicId.length == 8,
+                    modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Brand)
+                ) { Text("بحث عن الحساب") }
+                account?.let { target ->
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFF1F3F7)).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(target.displayName.ifBlank { target.username }, color = Ink, fontWeight = FontWeight.Bold)
+                        Text("@${target.username} • ID: ${target.publicId}", color = Muted, fontSize = 11.sp)
+                        Text("رصيد محفظة كرة القدم: ${formatSupportDiamonds(target.footballPoints)} ⚽", color = Color(0xFF167A4B), fontWeight = FontWeight.Bold)
+                    }
+                    Box {
+                        OutlinedButton(
+                            onClick = { amountMenu = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("المبلغ: %,d فيشة".format(java.util.Locale.US, amount.toInt()))
+                            Spacer(Modifier.weight(1f))
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
+                        DropdownMenu(expanded = amountMenu, onDismissRequest = { amountMenu = false }) {
+                            allowedAmounts.forEach { value ->
+                                DropdownMenuItem(
+                                    text = { Text("%,d فيشة".format(java.util.Locale.US, value)) },
+                                    onClick = { amount = value.toString(); amountMenu = false }
+                                )
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = note, onValueChange = { note = it.take(200) },
+                        label = { Text("ملاحظة (اختياري)") }, minLines = 1, maxLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { changeBalance("add") }, enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18834B))
+                        ) { Text("إضافة +") }
+                        OutlinedButton(
+                            onClick = { changeBalance("withdraw") }, enabled = !busy,
+                            modifier = Modifier.weight(1f)
+                        ) { Text("سحب −", color = Color(0xFFB42318)) }
+                    }
+                }
+                message?.let {
+                    Text(it, color = if (it.contains("تم")) Color(0xFF167A4B) else MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                }
+                if (busy) CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally), color = Brand)
+                Text("مبالغ محددة من 5,000 إلى 50,000 بزيادة 5,000 فقط. السحب والإضافة محصوران بحساب المدير.", color = Muted, fontSize = 10.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("إغلاق") } }
+    )
+}
+
+@Composable
 private fun AdminGamePointsDialog(repository: SupabaseRepository, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var publicId by remember { mutableStateOf("") }
@@ -5458,14 +5988,14 @@ private fun AdminGamePointsDialog(repository: SupabaseRepository, onDismiss: () 
     fun changeBalance(direction: Int) {
         val target = account ?: return
         val quantity = amount.toLongOrNull()
-        if (quantity == null || quantity !in 1L..1_000_000L) { message = "أدخل كمية من 1 إلى 1,000,000 ماسة ألعاب"; return }
+        if (quantity == null || quantity !in 1L..1_000_000L) { message = "أدخل كمية فيش من 1 إلى 1,000,000"; return }
         scope.launch {
             busy = true; message = null
             try {
                 val newBalance = withContext(Dispatchers.IO) { repository.adjustAdminGamePointsByPublicId(target.publicId, direction * quantity, note) }
                 account = target.copy(gamePoints = newBalance)
                 amount = ""
-                message = if (direction > 0) "تمت إضافة ماسات الألعاب بنجاح" else "تم سحب ماسات الألعاب بنجاح"
+                message = if (direction > 0) "تمت إضافة فيش الألعاب بنجاح" else "تم سحب فيش الألعاب بنجاح"
             } catch (e: Exception) { message = e.message ?: "تعذر تعديل رصيد الألعاب" }
             finally { busy = false }
         }
@@ -5473,7 +6003,7 @@ private fun AdminGamePointsDialog(repository: SupabaseRepository, onDismiss: () 
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("لوحة إدارة ماسات الألعاب", fontWeight = FontWeight.Black) },
+        title = { Text("لوحة إدارة فيش الألعاب", fontWeight = FontWeight.Black) },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("لوحة مستقلة عن ماسات الدعم والهدايا. ابحث عن الحساب بواسطة الـ ID العام.", color = Muted, fontSize = 12.sp)
@@ -5485,7 +6015,7 @@ private fun AdminGamePointsDialog(repository: SupabaseRepository, onDismiss: () 
                         Text("@${target.username}  •  ID: ${target.publicId}", color = Muted, fontSize = 11.sp)
                         Text("رصيد الألعاب الحالي: ${formatSupportDiamonds(target.gamePoints)} 🎮", color = Color(0xFF167A4B), fontWeight = FontWeight.Bold)
                     }
-                    OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit).take(7) }, label = { Text("كمية ماسات الألعاب") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit).take(7) }, label = { Text("كمية الفيش") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = note, onValueChange = { note = it.take(200) }, label = { Text("ملاحظة (اختياري)") }, minLines = 1, maxLines = 2, modifier = Modifier.fillMaxWidth())
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { changeBalance(1) }, enabled = !busy && amount.isNotBlank(), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18834B))) { Text("إضافة +") }
@@ -5494,7 +6024,7 @@ private fun AdminGamePointsDialog(repository: SupabaseRepository, onDismiss: () 
                 }
                 message?.let { Text(it, color = if (it.contains("تم")) Color(0xFF167A4B) else MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                 if (busy) CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally), color = Brand)
-                Text("رصيد YUMMY فقط؛ لا يتحول إلى ماسات دعم ولا يُستخدم لإرسال الهدايا. كل عملية تُسجّل في سجل الإدارة.", color = Muted, fontSize = 10.sp)
+                Text("رصيد ألعاب موحّد لكل الألعاب، ومنفصل تماماً عن ماسات الدعم والهدايا. لا يوجد سحب أو تحويل أموال، وكل تعديل يُسجّل في سجل الإدارة.", color = Muted, fontSize = 10.sp)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("إغلاق") } }

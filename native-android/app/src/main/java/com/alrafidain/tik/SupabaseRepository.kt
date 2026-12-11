@@ -12,7 +12,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.UUID
 
-data class TikVideo(val id: String, val caption: String, val videoUrl: String, val userId: String, val creatorName: String = "", val creatorAvatar: String? = null, val mediaType: String = "video", val visibility: String = "public", val creatorUsername: String = "")
+data class TikVideo(val id: String, val caption: String, val videoUrl: String, val userId: String, val creatorName: String = "", val creatorAvatar: String? = null, val mediaType: String = "video", val visibility: String = "public", val creatorUsername: String = "", val viewCount: Int = 0)
 data class TikComment(val body: String, val displayName: String, val username: String, val avatarUrl: String?, val userId: String = "")
 data class TikProfileStats(val posts: List<TikVideo>, val following: Int, val followers: Int, val likes: Int)
 data class TikNotification(
@@ -634,12 +634,17 @@ class SupabaseRepository(private val context: Context) {
         val token = accessToken ?: key
         val safeLimit = limit.coerceIn(1, 20)
         val safeOffset = offset.coerceAtLeast(0)
+        val payload = JSONObject().put("p_limit", safeLimit).put("p_offset", safeOffset)
         val request = Request.Builder()
-            .url("$base/rest/v1/videos?select=id,caption,video_url,storage_path,user_id,media_type,visibility,profiles!videos_user_id_fkey(display_name,username,avatar_url)&order=created_at.desc&limit=$safeLimit&offset=$safeOffset")
-            .addHeader("apikey", key).addHeader("Authorization", "Bearer $token").get().build()
+            .url("$base/rest/v1/rpc/get_ranked_videos_feed")
+            .addHeader("apikey", key)
+            .addHeader("Authorization", "Bearer $token")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IOException("تعذر تحميل الفيديوهات (${response.code})")
+            if (!response.isSuccessful) throw IOException("تعذر تحميل الفيديوهات (${response.code}): $body")
             val array = JSONArray(body)
             return (0 until array.length()).map { index ->
                 val item = array.getJSONObject(index)
@@ -647,12 +652,19 @@ class SupabaseRepository(private val context: Context) {
                 val path = item.optString("storage_path")
                 val encodedPath = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8") }
                 val url = if (stored.isNotBlank()) stored else "$base/storage/v1/object/public/videos/$encodedPath"
-                TikVideo(item.optString("id"), item.optString("caption"), url, item.optString("user_id"),
-                    item.optJSONObject("profiles")?.optString("display_name")?.takeIf { it.isNotBlank() }
-                        ?: item.optJSONObject("profiles")?.optString("username").orEmpty(),
-                    item.optJSONObject("profiles")?.optString("avatar_url")?.takeIf { it.isNotBlank() },
-                    item.optString("media_type", "video"), item.optString("visibility", "public"),
-                    item.optJSONObject("profiles")?.optString("username").orEmpty())
+                TikVideo(
+                    item.optString("id"),
+                    item.optString("caption"),
+                    url,
+                    item.optString("user_id"),
+                    item.optString("display_name").takeIf { it.isNotBlank() }
+                        ?: item.optString("username"),
+                    item.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" },
+                    item.optString("media_type", "video"),
+                    item.optString("visibility", "public"),
+                    item.optString("username"),
+                    item.optLong("view_count", 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                )
             }
         }
     }
@@ -712,7 +724,8 @@ class SupabaseRepository(private val context: Context) {
                 creator?.optString("avatar_url")?.takeIf { it.isNotBlank() },
                 item.optString("media_type", "video"),
                 item.optString("visibility", "public"),
-                creator?.optString("username").orEmpty()
+                creator?.optString("username").orEmpty(),
+                item.optLong("view_count", 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
             )
         }
     }
@@ -729,14 +742,37 @@ class SupabaseRepository(private val context: Context) {
         val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
         val rows = fetchAuthedRows("videos?id=in.(${ids.joinToString(",")})&select=$fields&limit=100")
         val byId = (0 until rows.length()).associateBy { rows.getJSONObject(it).optString("id") }
-        return ids.mapNotNull { id -> byId[id]?.let { parseVideoRows(JSONArray().put(it))[0] } }
+        return attachVideoViewCounts(ids.mapNotNull { id -> byId[id]?.let { parseVideoRows(JSONArray().put(it))[0] } })
+    }
+
+    private fun attachVideoViewCounts(posts: List<TikVideo>): List<TikVideo> {
+        if (posts.isEmpty()) return posts
+        val ids = posts.map { it.id }.distinct()
+        val payload = JSONObject().put("p_video_ids", JSONArray(ids))
+        val request = Request.Builder().url("$base/rest/v1/rpc/get_video_view_counts")
+            .addHeader("apikey", key)
+            .addHeader("Authorization", "Bearer ${accessToken ?: key}")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        val counts = runCatching { client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحميل مشاهدات المنشورات (${response.code})")
+            val rows = JSONArray(body)
+            (0 until rows.length()).associate { index ->
+                val row = rows.getJSONObject(index)
+                row.optString("video_id") to row.optLong("view_count", 0L)
+            }
+        } }.getOrElse { return posts }
+        return posts.map { post ->
+            post.copy(viewCount = counts[post.id]?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt() ?: 0)
+        }
     }
 
     fun loadMyProfileStats(): TikProfileStats {
         val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
         val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
         val videoRows = fetchAuthedRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=100")
-        val posts = parseVideoRows(videoRows)
+        val posts = attachVideoViewCounts(parseVideoRows(videoRows))
         val following = fetchAuthedRows("follows?follower_id=eq.$userId&select=followed_id").length()
         val followers = fetchAuthedRows("follows?followed_id=eq.$userId&select=follower_id").length()
         val likes = if (posts.isEmpty()) 0 else {
@@ -1108,7 +1144,7 @@ class SupabaseRepository(private val context: Context) {
 
     fun loadPublicProfileStats(userId: String): TikProfileStats {
         val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
-        val posts = parseVideoRows(publicRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=100"))
+        val posts = attachVideoViewCounts(parseVideoRows(publicRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=100")))
         val following = runCatching { fetchAuthedRows("follows?follower_id=eq.$userId&select=followed_id").length() }.getOrDefault(0)
         val followers = runCatching { fetchAuthedRows("follows?followed_id=eq.$userId&select=follower_id").length() }.getOrDefault(0)
         val likes = if (posts.isEmpty()) 0 else runCatching {
@@ -1120,7 +1156,7 @@ class SupabaseRepository(private val context: Context) {
 
     fun loadPublicUserVideos(userId: String): List<TikVideo> {
         val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
-        return parseVideoRows(publicRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=60"))
+        return attachVideoViewCounts(parseVideoRows(publicRows("videos?user_id=eq.$userId&select=$fields&order=created_at.desc&limit=60")))
     }
     fun searchProfiles(term: String): List<DiscoverProfile> {
         val cleaned = term.trim()
@@ -1300,15 +1336,24 @@ class SupabaseRepository(private val context: Context) {
     fun uploadVideo(uri: Uri, caption: String): String {
         val token = accessToken ?: throw IOException("سجّل الدخول أولاً")
         val userId = currentUserId() ?: throw IOException("تعذر تحديد الحساب الحالي")
-        val mime = context.contentResolver.getType(uri) ?: "video/mp4"
+        val mime = if (uri.scheme == "file") {
+            android.webkit.MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase().orEmpty())
+                ?: "video/mp4"
+        } else {
+            context.contentResolver.getType(uri) ?: "video/mp4"
+        }
         if (!mime.startsWith("video/")) throw IOException("الملف المحدد ليس فيديو")
 
         // Stream the selected content into a temporary cache file instead of
         // readBytes(), which could hold a video of up to 100 MB in RAM.
         val tempVideo = java.io.File.createTempFile("alrafidain_upload_", ".video", context.cacheDir)
         try {
-            val input = context.contentResolver.openInputStream(uri)
-                ?: throw IOException("تعذر قراءة الفيديو من الجهاز")
+            val input = if (uri.scheme == "file") {
+                java.io.FileInputStream(java.io.File(requireNotNull(uri.path)))
+            } else {
+                context.contentResolver.openInputStream(uri)
+            } ?: throw IOException("تعذر قراءة الفيديو من الجهاز")
             input.use { source ->
                 tempVideo.outputStream().buffered().use { destination ->
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
@@ -1360,6 +1405,37 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    fun startNeonDuel(entryFee: Int): JSONObject {
+        val payload = JSONObject().put("p_entry_fee", entryFee)
+        val request = authedRequest("$base/rest/v1/rpc/start_neon_duel")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر بدء المباراة")
+            }
+            return JSONObject(body)
+        }
+    }
+
+    fun finishNeonDuel(matchId: String, playerScore: Int, aiScore: Int): JSONObject {
+        val payload = JSONObject().put("p_match_id", matchId)
+            .put("p_player_score", playerScore).put("p_ai_score", aiScore)
+        val request = authedRequest("$base/rest/v1/rpc/finish_neon_duel")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر تسوية نتيجة المباراة")
+            }
+            return JSONObject(body)
+        }
+    }
+
     fun playYummySpin(bet: Int, lines: Int): JSONObject {
         val payload = JSONObject().put("p_bet", bet).put("p_lines", lines)
         val request = authedRequest("$base/rest/v1/rpc/play_yummy_spin")
@@ -1373,5 +1449,134 @@ class SupabaseRepository(private val context: Context) {
             }
             return JSONObject(body)
         }
+    }
+    private fun footballRpc(name: String, payload: JSONObject): JSONObject {
+        val request = authedRequest("$base/rest/v1/rpc/$name")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر تنفيذ طلب توقعات كرة القدم (${response.code})")
+            }
+            return JSONObject(body)
+        }
+    }
+
+    fun loadActiveFootballPredictionRound(): JSONObject =
+        footballRpc("get_active_football_prediction_round", JSONObject())
+
+    fun loadMyFootballPredictionTickets(): JSONArray {
+        val request = authedRequest("$base/rest/v1/rpc/get_my_football_prediction_tickets")
+            .addHeader("Content-Type", "application/json")
+            .post("{}".toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحميل وصولات التوقعات")
+            return JSONArray(body)
+        }
+    }
+
+    fun submitFootballPrediction(teamIds: List<String>): JSONObject {
+        if (teamIds.size != 5 || teamIds.distinct().size != 5) throw IOException("اختَر خمسة فرق مختلفة بالضبط")
+        val ids = JSONArray().apply { teamIds.forEach { put(it) } }
+        return footballRpc("submit_football_prediction", JSONObject().put("p_team_ids", ids))
+    }
+
+    fun loadAdminFootballPredictionRound(): JSONObject =
+        footballRpc("admin_get_football_prediction_round", JSONObject())
+
+    fun createFootballPredictionRound(title: String, teams: List<Pair<String, String?>>): JSONObject {
+        if (teams.size != 15) throw IOException("يجب إدخال 15 فريقاً بالضبط")
+        val rows = JSONArray()
+        teams.forEach { (name, logoUrl) ->
+            rows.put(JSONObject().put("name", name.trim()).put("logo_url", logoUrl?.takeIf { it.isNotBlank() }))
+        }
+        return footballRpc("admin_create_football_prediction_round",
+            JSONObject().put("p_title", title.trim()).put("p_teams", rows))
+    }
+
+    fun closeFootballPredictionPicks(): JSONObject =
+        footballRpc("admin_close_football_prediction_picks", JSONObject())
+
+    fun finalizeFootballPredictionRound(): JSONObject =
+        footballRpc("admin_finalize_football_prediction_round", JSONObject())
+
+    fun cancelEmptyFootballPredictionRound(): JSONObject =
+        footballRpc("admin_cancel_empty_football_prediction_round", JSONObject())
+
+    fun loadMyFootballWallet(): Long {
+        val request = authedRequest("$base/rest/v1/rpc/get_my_football_wallet")
+            .addHeader("Content-Type", "application/json")
+            .post("{}" .toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تحميل محفظة كرة القدم: $body")
+            return body.trim().trim('"').toLongOrNull() ?: 0L
+        }
+    }
+
+    data class AdminFootballWalletAccount(
+        val publicId: Long, val username: String, val displayName: String, val footballPoints: Long
+    )
+
+    fun loadAdminFootballWalletByPublicId(publicId: Long): AdminFootballWalletAccount {
+        val payload = JSONObject().put("p_public_id", publicId)
+        val request = authedRequest("$base/rest/v1/rpc/admin_get_football_wallet_by_public_id")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر العثور على الحساب: $body")
+            val row = JSONObject(body)
+            return AdminFootballWalletAccount(
+                row.optLong("public_id", publicId), row.optString("username"),
+                row.optString("display_name"), row.optLong("football_points", 0L)
+            )
+        }
+    }
+
+    fun adjustAdminFootballWalletByPublicId(publicId: Long, amount: Long, action: String, note: String): Long {
+        if (amount !in listOf(5000L,10000L,15000L,20000L,25000L,30000L,35000L,40000L,45000L,50000L))
+            throw IOException("اختَر مبلغاً من فئات 5,000 إلى 50,000")
+        if (action !in setOf("add","withdraw")) throw IOException("نوع العملية غير صحيح")
+        val payload = JSONObject().put("p_public_id",publicId).put("p_amount",amount)
+            .put("p_action",action).put("p_note",note)
+        val request = authedRequest("$base/rest/v1/rpc/admin_adjust_football_wallet_by_public_id")
+            .addHeader("Content-Type","application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("تعذر تعديل محفظة كرة القدم: $body")
+            return body.trim().trim('"').toLongOrNull() ?: throw IOException("تعذر قراءة الرصيد الجديد")
+        }
+    }
+
+    fun setFootballTeamResult(teamId: String, result: String): JSONObject {
+        if (result !in setOf("pending", "won", "lost", "draw")) throw IOException("نتيجة الفريق غير صحيحة")
+        return footballRpc("admin_set_football_team_result",
+            JSONObject().put("p_team_id", teamId).put("p_result", result))
+    }
+
+    fun uploadFootballTeamLogo(uri: Uri): String {
+        val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val token = accessToken ?: throw IOException("سجّل الدخول أولاً")
+        val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+        if (!mime.startsWith("image/")) throw IOException("اختَر صورة صالحة للفريق")
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw IOException("تعذرت قراءة صورة الفريق")
+        if (bytes.size > 8 * 1024 * 1024) throw IOException("حجم صورة الفريق أكبر من 8 ميغابايت")
+        val extension = when (mime.substringAfter("/", "jpeg")) { "png" -> "png"; "webp" -> "webp"; else -> "jpg" }
+        val path = "$userId/football/${UUID.randomUUID()}.$extension"
+        val upload = Request.Builder().url("$base/storage/v1/object/videos/$path")
+            .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
+            .addHeader("Content-Type", mime).addHeader("x-upsert", "false")
+            .put(bytes.toRequestBody(mime.toMediaType())).build()
+        client.newCall(upload).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("فشل رفع صورة الفريق (${response.code})")
+        }
+        return "$base/storage/v1/object/public/videos/$path"
     }
 }
