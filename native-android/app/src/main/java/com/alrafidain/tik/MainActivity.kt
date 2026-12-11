@@ -3367,16 +3367,21 @@ private fun VideoLiveRoomScreen(
                 }
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
                     .background(if (videoGuestState.myStatus == "pending") Color(0x885C5368) else Color(0x88A52E68))
-                    .clickable(enabled = !videoGuestBusy && videoGuestState.myStatus != "approved") {
+                    .clickable(enabled = !videoGuestBusy) {
                         if (!repository.hasSession()) onRequireLogin()
                         else {
                             videoGuestBusy = true
                             scope.launch {
                                 try {
-                                    repository.requestLiveVideoGuest(roomName)
-                                    videoGuestState = withContext(Dispatchers.IO) { repository.loadLiveVideoGuestState(roomName) }
-                                    videoGuestMessage = "تم إرسال طلب الصعود، انتظر موافقة صاحب البث."
-                                } catch (e: Exception) { videoGuestMessage = e.message ?: "تعذر إرسال الطلب" }
+                                    if (videoGuestState.myStatus == "approved" && videoGuestPublishing) {
+                                        withContext(Dispatchers.IO) { repository.leaveLiveVideoGuest(roomName) }
+                                        videoGuestState = withContext(Dispatchers.IO) { repository.loadLiveVideoGuestState(roomName) }
+                                    } else {
+                                        withContext(Dispatchers.IO) { repository.requestLiveVideoGuest(roomName) }
+                                        videoGuestState = withContext(Dispatchers.IO) { repository.loadLiveVideoGuestState(roomName) }
+                                        videoGuestMessage = "تم إرسال طلب الصعود، انتظر موافقة صاحب البث."
+                                    }
+                                } catch (e: Exception) { videoGuestMessage = e.message ?: "تعذر تنفيذ طلب الضيف" }
                                 finally { videoGuestBusy = false }
                             }
                         }
@@ -3384,7 +3389,7 @@ private fun VideoLiveRoomScreen(
                     Text(
                         when (videoGuestState.myStatus) {
                             "pending" -> "⏳ طلب الضيف"
-                            "approved" -> "✓ تمت الموافقة"
+                            "approved" -> if (videoGuestPublishing) "نزول من البث" else "✓ تمت الموافقة"
                             "declined" -> "إعادة طلب ضيف"
                             else -> "📹 اطلب الصعود"
                         },
