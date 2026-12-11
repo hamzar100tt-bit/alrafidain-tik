@@ -64,6 +64,7 @@ data class LiveGiftRoomStats(
 )
 
 data class LiveKitCredentials(val serverUrl: String, val participantToken: String, val room: String, val role: String)
+data class LiveRoomGuestRequest(val userId: String, val status: String, val seatNumber: Int?)
 
 data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null)
 data class LiveBattleState(
@@ -169,6 +170,47 @@ class SupabaseRepository(private val context: Context) {
             return LiveKitCredentials(url, token, json.optString("room", room), json.optString("role", role))
         }
     }
+    private fun liveGuestRpc(name: String, payload: JSONObject): JSONObject {
+        val request = authedRequest("$base/rest/v1/rpc/$name")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
+            if (!response.isSuccessful) {
+                throw IOException(json.optString("message").ifBlank { json.optString("error") }.ifBlank { "تعذر تنفيذ طلب الضيف (${response.code})" })
+            }
+            return json
+        }
+    }
+
+    fun requestLiveRoomGuest(roomKey: String): String =
+        liveGuestRpc("request_live_room_guest", JSONObject().put("p_room_key", roomKey)).optString("status", "pending")
+
+    fun decideLiveRoomGuest(roomKey: String, guestUserId: String, approve: Boolean): Int {
+        val result = liveGuestRpc("decide_live_room_guest", JSONObject()
+            .put("p_room_key", roomKey).put("p_guest_user_id", guestUserId).put("p_approve", approve))
+        return result.optInt("seat_number", 0)
+    }
+
+    fun removeLiveRoomGuest(roomKey: String, guestUserId: String) {
+        liveGuestRpc("remove_live_room_guest", JSONObject()
+            .put("p_room_key", roomKey).put("p_guest_user_id", guestUserId))
+    }
+
+    fun loadLiveRoomGuestRequests(roomKey: String): List<LiveRoomGuestRequest> {
+        val encoded = java.net.URLEncoder.encode(roomKey, "UTF-8")
+        val rooms = publicRows("live_rooms?room_key=eq.$encoded&is_live=eq.true&select=id&limit=1")
+        if (rooms.length() == 0) return emptyList()
+        val roomId = rooms.getJSONObject(0).optString("id")
+        val rows = publicRows("live_room_guest_requests?room_id=eq.$roomId&status=in.(pending,approved)&select=user_id,status,seat_number&order=created_at.asc")
+        return (0 until rows.length()).map { index ->
+            val row = rows.getJSONObject(index)
+            LiveRoomGuestRequest(row.optString("user_id"), row.optString("status"),
+                if (row.isNull("seat_number")) null else row.optInt("seat_number"))
+        }
+    }
+
     fun loadLiveRooms(): List<LiveRoomInfo> {
         val rows = publicRows("live_rooms?is_live=eq.true&room_type=in.(video,private_video)&select=id,title,room_key,room_type,owner_id,cover_url,created_at&order=created_at.desc&limit=50")
         val roomRows = (0 until rows.length()).map { rows.getJSONObject(it) }
