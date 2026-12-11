@@ -158,14 +158,29 @@ Deno.serve(async (request: Request) => {
   if (roomRow.owner_id === authData.user.id) {
     role = "host";
   } else {
-    const { data: speaker, error: speakerError } = await supabase
-      .from("live_room_speakers")
-      .select("user_id")
-      .eq("room_id", roomRow.id)
-      .eq("user_id", authData.user.id)
-      .maybeSingle();
-    if (speakerError) return json({ error: "تعذر التحقق من صلاحية المايك." }, 500);
-    if (speaker) role = "speaker";
+    // Video guest publishing is granted only after an explicit host approval.
+    // Private-room payment validation above remains mandatory.
+    if (roomRow.room_type === "video") {
+      const { data: approvedGuest, error: guestError } = await supabase
+        .from("live_video_guest_requests")
+        .select("id")
+        .eq("room_id", roomRow.id)
+        .eq("requester_id", authData.user.id)
+        .eq("status", "approved")
+        .maybeSingle();
+      if (guestError) return json({ error: "تعذر التحقق من موافقة المضيف على الضيف." }, 500);
+      if (approvedGuest) role = "guest";
+    }
+    if (role === "viewer") {
+      const { data: speaker, error: speakerError } = await supabase
+        .from("live_room_speakers")
+        .select("user_id")
+        .eq("room_id", roomRow.id)
+        .eq("user_id", authData.user.id)
+        .maybeSingle();
+      if (speakerError) return json({ error: "تعذر التحقق من صلاحية المايك." }, 500);
+      if (speaker) role = "speaker";
+    }
   }
 
   const displayName = String(
@@ -182,7 +197,7 @@ Deno.serve(async (request: Request) => {
   token.addGrant({
     roomJoin: true,
     room,
-    canPublish: role === "host" || role === "speaker",
+    canPublish: role === "host" || role === "speaker" || role === "guest",
     canSubscribe: true,
     canPublishData: true
   });
