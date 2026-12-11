@@ -2,6 +2,11 @@ name: Build Native Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "native-android/**"
+      - ".github/workflows/android-native.yml"
   pull_request:
     branches: [main, feature/short-id-compact-levels-admin-wallet, fix/607-live-stream-guest-camera]
     paths:
@@ -45,7 +50,7 @@ jobs:
           retention-days: 14
 
       - name: Prepare stable Android signing key
-        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && env.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && env.ANDROID_KEYSTORE_BASE64 != '' }}
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
@@ -53,7 +58,7 @@ jobs:
           echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/alrafidain-release.jks" >> "$GITHUB_ENV"
 
       - name: Build signed official APK
-        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+        if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -62,7 +67,7 @@ jobs:
         run: gradle -p native-android -PAPP_VERSION_CODE=${{ github.run_number }} :app:assembleRelease
 
       - name: Upload official APK
-        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+        if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: alrafidain-tik-official-release
@@ -71,7 +76,7 @@ jobs:
           retention-days: 30
 
       - name: Publish official APK release
-        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+        if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-release-${{ github.run_number }}
@@ -79,11 +84,3 @@ jobs:
           prerelease: false
           files: native-android/app/build/outputs/apk/release/app-release.apk
 
-      - name: Publish preview APK
-        if: ${{ github.event_name == 'workflow_dispatch' }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: android-debug-${{ github.run_number }}
-          name: Alrafidain Tik preview build ${{ github.run_number }}
-          prerelease: true
-          files: native-android/app/build/outputs/apk/debug/app-debug.apk
