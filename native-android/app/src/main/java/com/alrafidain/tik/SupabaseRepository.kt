@@ -201,8 +201,8 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
-    fun leaveLiveVideoGuest(roomKey: String): String {
-        val payload = JSONObject().put("p_room_key", roomKey)
+    fun leaveLiveVideoGuest(roomKey: String, guestUserId: String? = null): String {
+        val payload = JSONObject().put("p_room_key", roomKey).put("p_guest_user_id", guestUserId ?: currentUserId())
         val request = authedRequest("$base/rest/v1/rpc/leave_live_video_guest")
             .addHeader("Content-Type", "application/json")
             .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
