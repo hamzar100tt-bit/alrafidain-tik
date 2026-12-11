@@ -5,6 +5,7 @@ on:
     branches:
       - "preview/games-bottom-tab-606"
       - "preview/profile-video-views-607"
+      - "release/690-607-merged"
     paths:
       - "native-android/**"
       - ".github/workflows/preview-games-tab.yml"
