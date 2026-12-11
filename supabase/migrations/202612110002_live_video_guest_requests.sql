@@ -94,15 +94,20 @@ declare
 begin
   if v_user_id is null then raise exception 'يجب تسجيل الدخول أولاً.'; end if;
 
-  select q.*, r.owner_id
-    into v_request, v_room_owner
-  from public.live_video_guest_requests q
-  join public.live_rooms r on r.id = q.room_id
-  where q.id = p_request_id
-  for update of q;
+  select * into v_request
+  from public.live_video_guest_requests
+  where id = p_request_id
+  for update;
 
   if not found then raise exception 'طلب الضيف غير موجود.'; end if;
-  if v_room_owner <> v_user_id then raise exception 'فقط صاحب البث يستطيع الرد على الطلب.'; end if;
+
+  select owner_id into v_room_owner
+  from public.live_rooms
+  where id = v_request.room_id;
+
+  if v_room_owner is distinct from v_user_id then
+    raise exception 'فقط صاحب البث يستطيع الرد على الطلب.';
+  end if;
   if v_request.status <> 'pending' then raise exception 'تم التعامل مع هذا الطلب مسبقاً.'; end if;
 
   if p_accept then
