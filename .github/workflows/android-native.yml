@@ -1,7 +1,6 @@
-name: Build Native Android APK
+name: Build Native Android Preview Update
 
 on:
-  workflow_dispatch:
   push:
     branches: [preview/607-exact-base]
     paths:
@@ -12,8 +11,9 @@ on:
     paths:
       - "native-android/**"
       - ".github/workflows/android-native.yml"
+
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -36,29 +36,16 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build preview APK
-        env:
-          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-        run: gradle -p native-android -PAPP_VERSION_CODE=${{ github.run_number }} :app:assembleDebug
-
-      - name: Upload preview APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: alrafidain-tik-native-preview
-          path: native-android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Prepare stable Android signing key
-        if: false
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/alrafidain-release.jks"
           echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/alrafidain-release.jks" >> "$GITHUB_ENV"
 
-      - name: Build signed official APK
-        if: false
+      - name: Build signed release-compatible APK
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -66,29 +53,17 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle -p native-android -PAPP_VERSION_CODE=${{ github.run_number }} :app:assembleRelease
 
-      - name: Upload official APK
-        if: false
+      - name: Upload signed release-compatible APK
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: alrafidain-tik-official-release
+          name: alrafidain-tik-607-compatible-update
           path: native-android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 14
 
-      - name: Publish official APK release
-        if: false
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: android-release-${{ github.run_number }}
-          name: Alrafidain Tik official release ${{ github.run_number }}
-          prerelease: false
-          files: native-android/app/build/outputs/apk/release/app-release.apk
-
-      - name: Publish preview APK
-        if: false
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: android-debug-${{ github.run_number }}
-          name: Alrafidain Tik preview build ${{ github.run_number }}
-          prerelease: true
-          files: native-android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Stop if the official signing key is unavailable
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == '' }}
+        run: |
+          echo "::error::Official signing secrets are unavailable. A Debug APK cannot update release 607, so no incompatible APK was produced."
+          exit 1
