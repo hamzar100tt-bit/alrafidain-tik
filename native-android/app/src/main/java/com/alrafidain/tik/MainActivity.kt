@@ -3687,7 +3687,7 @@ private fun VideoLiveRoomScreen(
             title = { Text("إدارة ضيوف البث") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("مقعدان للضيوف كحد أقصى. هذه الخطوة تدير الطلبات والمقاعد؛ تشغيل فيديو الضيف بعد الموافقة ما زال يحتاج إكمال الربط واختباره.",
+                    Text("مقعدان للضيوف كحد أقصى. بعد الموافقة يتحول حساب الضيف إلى ناشر فيديو داخل نفس البث.",
                         fontSize = 12.sp, color = Muted)
                     if (guestRequests.isEmpty()) Text("ماكو طلبات حالياً.", color = Muted)
                     guestRequests.forEach { guest ->
