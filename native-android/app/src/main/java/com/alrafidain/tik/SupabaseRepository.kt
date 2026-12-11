@@ -12,7 +12,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.UUID
 
-data class TikVideo(val id: String, val caption: String, val videoUrl: String, val userId: String, val creatorName: String = "", val creatorAvatar: String? = null, val mediaType: String = "video", val visibility: String = "public", val creatorUsername: String = "", val viewCount: Int = 0)
+data class TikVideo(val id: String, val caption: String, val videoUrl: String, val userId: String, val creatorName: String = "", val creatorAvatar: String? = null, val mediaType: String = "video", val visibility: String = "public", val creatorUsername: String = "", val viewCount: Int = 0, val creatorIsVerified: Boolean = false)
 data class TikComment(val body: String, val displayName: String, val username: String, val avatarUrl: String?, val userId: String = "")
 data class TikProfileStats(val posts: List<TikVideo>, val following: Int, val followers: Int, val likes: Int)
 data class TikNotification(
@@ -22,7 +22,7 @@ data class TikNotification(
     val coinAmount: Long = 0L, val amountIqd: Long = 0L
 )
 
-data class LiveChatItem(val id: String, val userId: String, val body: String, val displayName: String, val avatarUrl: String?, val createdAt: String, val username: String = "", val accountLevel: Int = 1)
+data class LiveChatItem(val id: String, val userId: String, val body: String, val displayName: String, val avatarUrl: String?, val createdAt: String, val username: String = "", val accountLevel: Int = 1, val isVerified: Boolean = false)
 
 data class LiveGiftItem(val key: String, val name: String, val emoji: String, val coinCost: Int)
 data class LiveGiftEvent(
@@ -511,7 +511,7 @@ class SupabaseRepository(private val context: Context) {
             val profile = profiles[userId]
             LiveChatItem(row.optString("id"), userId, row.optString("body"),
                 profile?.displayName ?: "مستخدم", profile?.avatarUrl, row.optString("created_at"),
-                profile?.username.orEmpty(), profile?.accountLevel ?: 1)
+                profile?.username.orEmpty(), profile?.accountLevel ?: 1, profile?.isVerified ?: false)
         }
     }
 
@@ -767,7 +767,8 @@ class SupabaseRepository(private val context: Context) {
                 item.optString("media_type", "video"),
                 item.optString("visibility", "public"),
                 creator?.optString("username").orEmpty(),
-                item.optLong("view_count", 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                item.optLong("view_count", 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+                creator?.optBoolean("is_verified", false) ?: false
             )
         }
     }
@@ -781,7 +782,7 @@ class SupabaseRepository(private val context: Context) {
         val relations = fetchAuthedRows("$table?user_id=eq.$userId&select=video_id&order=created_at.desc&limit=100")
         if (relations.length() == 0) return emptyList()
         val ids = (0 until relations.length()).map { relations.getJSONObject(it).optString("video_id") }
-        val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url)"
+        val fields = "id,caption,video_url,storage_path,user_id,media_type,profiles!videos_user_id_fkey(display_name,username,avatar_url,is_verified)"
         val rows = fetchAuthedRows("videos?id=in.(${ids.joinToString(",")})&select=$fields&limit=100")
         val byId = (0 until rows.length()).associateBy { rows.getJSONObject(it).optString("id") }
         return attachVideoViewCounts(ids.mapNotNull { id -> byId[id]?.let { parseVideoRows(JSONArray().put(it))[0] } })
@@ -1158,7 +1159,8 @@ class SupabaseRepository(private val context: Context) {
                 row.optString("avatar_url").takeIf { it.isNotBlank() },
                 row.optInt("account_level", 1).coerceIn(1, 40),
                 row.optInt("creator_level", 1).coerceIn(1, 40),
-                row.optLong("public_id", 0L)
+                row.optLong("public_id", 0L),
+                isVerified = row.optBoolean("is_verified", false)
             )
         }
     }
