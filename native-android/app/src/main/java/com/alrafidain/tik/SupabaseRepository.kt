@@ -65,7 +65,9 @@ data class LiveGiftRoomStats(
 
 data class LiveKitCredentials(val serverUrl: String, val participantToken: String, val room: String, val role: String)
 
-data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null)
+data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null, val isFeatured: Boolean = false)
+data class LiveVideoGuestRequest(val id: String, val userId: String, val displayName: String, val avatarUrl: String?, val status: String)
+data class LiveVideoGuestState(val myStatus: String? = null, val activeGuestUserId: String? = null, val activeGuestName: String? = null, val activeGuestAvatar: String? = null, val pendingRequests: List<LiveVideoGuestRequest> = emptyList())
 data class LiveBattleState(
     val id: String,
     val status: String,
@@ -170,7 +172,7 @@ class SupabaseRepository(private val context: Context) {
         }
     }
     fun loadLiveRooms(): List<LiveRoomInfo> {
-        val rows = publicRows("live_rooms?is_live=eq.true&room_type=in.(video,private_video)&select=id,title,room_key,room_type,owner_id,cover_url,created_at&order=created_at.desc&limit=50")
+        val rows = publicRows("live_rooms?is_live=eq.true&room_type=in.(video,private_video)&select=id,title,room_key,room_type,owner_id,cover_url,created_at,is_featured,featured_at&order=is_featured.desc,featured_at.desc.nullslast,created_at.desc&limit=50")
         val roomRows = (0 until rows.length()).map { rows.getJSONObject(it) }
         val ownerIds = roomRows.map { it.optString("owner_id") }.filter { it.isNotBlank() }.distinct()
         val profiles = runCatching { loadPublicProfiles(ownerIds).associateBy { it.id } }.getOrDefault(emptyMap())
@@ -179,8 +181,75 @@ class SupabaseRepository(private val context: Context) {
             val profile = profiles[ownerId]
             val ownerName = profile?.displayName?.ifBlank { profile.username }?.ifBlank { "مستخدم" } ?: "مستخدم"
             LiveRoomInfo(row.optString("id"), row.optString("title").ifBlank { "بث مباشر" },
-                row.optString("room_key"), row.optString("room_type"), ownerId, ownerName, profile?.avatarUrl, row.optString("cover_url").takeIf { it.isNotBlank() })
+                row.optString("room_key"), row.optString("room_type"), ownerId, ownerName, profile?.avatarUrl, row.optString("cover_url").takeIf { it.isNotBlank() }, row.optBoolean("is_featured", false))
         }
+    }
+
+    fun setLiveRoomFeatured(roomKey: String, featured: Boolean) {
+        val payload = JSONObject().put("p_room_key", roomKey).put("p_featured", featured)
+        val request = authedRequest("$base/rest/v1/rpc/set_live_room_featured")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر تحديث حالة الترند")
+            }
+        }
+    }
+
+    private fun liveGuestRpc(name: String, payload: JSONObject): JSONObject {
+        val request = authedRequest("$base/rest/v1/rpc/$name")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر تنفيذ طلب الضيف (${response.code})")
+            }
+            return if (body.isBlank() || body.trim() == "null") JSONObject() else JSONObject(body)
+        }
+    }
+
+    fun requestLiveVideoGuest(roomKey: String): String {
+        val result = liveGuestRpc("request_live_video_guest", JSONObject().put("p_room_key", roomKey))
+        return result.optString("request_id").ifBlank { result.optString("id") }
+            .takeIf { it.isNotBlank() } ?: throw IOException("لم يصل رقم طلب الصعود")
+    }
+
+    fun respondLiveVideoGuestRequest(requestId: String, accept: Boolean) {
+        liveGuestRpc("respond_live_video_guest_request",
+            JSONObject().put("p_request_id", requestId).put("p_accept", accept))
+    }
+
+    fun leaveLiveVideoGuest(roomKey: String) {
+        liveGuestRpc("leave_live_video_guest", JSONObject().put("p_room_key", roomKey))
+    }
+
+    fun loadLiveVideoGuestState(roomKey: String): LiveVideoGuestState {
+        val json = liveGuestRpc("get_live_video_guest_state", JSONObject().put("p_room_key", roomKey))
+        val active = json.optJSONObject("active_guest")
+        val requests = json.optJSONArray("pending_requests") ?: JSONArray()
+        val pending = (0 until requests.length()).mapNotNull { index ->
+            val item = requests.optJSONObject(index) ?: return@mapNotNull null
+            val id = item.optString("id")
+            val userId = item.optString("user_id")
+            if (id.isBlank() || userId.isBlank()) null else LiveVideoGuestRequest(
+                id, userId,
+                item.optString("display_name").ifBlank { item.optString("username").ifBlank { "ضيف" } },
+                item.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" },
+                item.optString("status", "pending")
+            )
+        }
+        return LiveVideoGuestState(
+            myStatus = json.optString("my_status").takeIf { it.isNotBlank() && it != "null" },
+            activeGuestUserId = active?.optString("user_id")?.takeIf { it.isNotBlank() && it != "null" },
+            activeGuestName = active?.optString("display_name")?.ifBlank { active.optString("username") },
+            activeGuestAvatar = active?.optString("avatar_url")?.takeIf { it.isNotBlank() && it != "null" },
+            pendingRequests = pending
+        )
     }
 
     fun purchasePrivateLiveRoomEntry(roomKey: String): Long {
