@@ -316,6 +316,7 @@ function App() {
 
     {liveOpen && <LiveStudio user={user} onClose={() => setLiveOpen(false)}/>}
     {adminOpen && isSuperAdmin && <AdminPanel user={user} onClose={() => setAdminOpen(false)}/>}
+    {frameStoreOpen && user && <FrameStore userId={user.id} activeFrameId={profile?.profile_frame_id} onClose={() => setFrameStoreOpen(false)} onApplied={frameId => setProfile(current => current ? { ...current, profile_frame_id: frameId } : current)}/>}
     {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><section className="modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setAuthOpen(false)}><X/></button><h2>{authMode === "signup" ? "إنشاء حساب جديد" : "تسجيل الدخول"}</h2><form onSubmit={handleAuth}>
       {authMode === "signup" && <input required minLength="3" maxLength="24" value={username} onChange={e => setUsername(e.target.value)} placeholder="اسم المستخدم"/>}
       <input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="البريد الإلكتروني"/>
