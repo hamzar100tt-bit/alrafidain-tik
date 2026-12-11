@@ -2446,24 +2446,27 @@ private fun VideoLiveRoomScreen(
             when (event) {
                 is RoomEvent.TrackSubscribed -> {
                     val track = event.track
-                    if (track is VideoTrack) {
-                        val participantKey = event.participant.identity.toString()
+                    val participantKey = event.participant.identity?.value.orEmpty()
+                    if (track is VideoTrack && participantKey.isNotBlank()) {
                         remoteVideoTracks = remoteVideoTracks + (participantKey to track)
-                        if (remoteVideoTrack == null) remoteVideoTrack = track
+                        remoteVideoTrack = remoteVideoTracks.values.firstOrNull()
                     }
                 }
                 is RoomEvent.TrackUnsubscribed -> {
                     if (event.track is VideoTrack) {
-                        val participantKey = event.participant.identity.toString()
-                        remoteVideoTracks = remoteVideoTracks - participantKey
-                        if (event.track == remoteVideoTrack) {
+                        val participantKey = event.participant.identity?.value.orEmpty()
+                        if (participantKey.isNotBlank() && remoteVideoTracks[participantKey] == event.track) {
+                            remoteVideoTracks = remoteVideoTracks - participantKey
                             remoteVideoTrack = remoteVideoTracks.values.firstOrNull()
                         }
                     }
                 }
                 is RoomEvent.ParticipantDisconnected -> {
-                    remoteVideoTracks = remoteVideoTracks - event.participant.identity.toString()
-                    remoteVideoTrack = remoteVideoTracks.values.firstOrNull()
+                    val participantKey = event.participant.identity?.value.orEmpty()
+                    if (participantKey.isNotBlank()) {
+                        remoteVideoTracks = remoteVideoTracks - participantKey
+                        remoteVideoTrack = remoteVideoTracks.values.firstOrNull()
+                    }
                 }
                 else -> Unit
             }
@@ -2485,6 +2488,16 @@ private fun VideoLiveRoomScreen(
             credentials = auth
             connectionState = "جارٍ الاتصال بخادم البث..."
             liveRoom.connect(auth.serverUrl, auth.participantToken)
+            // Recover camera tracks that were already published before the event collector subscribed.
+            val existingRemoteTracks = liveRoom.remoteParticipants.values.mapNotNull { participant ->
+                val participantId = participant.identity?.value.orEmpty()
+                val track = participant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                if (participantId.isNotBlank() && track != null) participantId to track else null
+            }.toMap()
+            if (existingRemoteTracks.isNotEmpty()) {
+                remoteVideoTracks = remoteVideoTracks + existingRemoteTracks
+                remoteVideoTrack = remoteVideoTracks.values.firstOrNull()
+            }
             connected = true
             connectionState = "متصل بالغرفة"
             if (isHost && auth.role == "host") {
@@ -3145,9 +3158,14 @@ private fun VideoLiveRoomScreen(
             val ownerTrack = if (localIsBroadcastOwner) localVideoTrack else {
                 broadcastOwnerId?.let { remoteVideoTracks[it] } ?: remoteVideoTrack
             }
-            val guestTracks = remoteVideoTracks.entries
+            val remoteGuestTracks = remoteVideoTracks.entries
                 .filter { it.value != ownerTrack && it.key != broadcastOwnerId }
-                .take(2)
+                .map { it.key to it.value }
+            val guestTracks = (remoteGuestTracks +
+                if (credentials?.role == "guest" && cameraEnabled && localVideoTrack != null) {
+                    listOf(repository.currentUserId() to localVideoTrack!!)
+                } else emptyList()
+            ).distinctBy { it.first }.take(2)
             Row(
                 Modifier.align(Alignment.TopCenter)
                     .fillMaxWidth()
