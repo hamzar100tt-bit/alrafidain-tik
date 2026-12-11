@@ -104,7 +104,9 @@ import io.livekit.android.room.Room
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.events.collect
 import io.livekit.android.room.participant.Participant
+import io.livekit.android.room.participant.VideoTrackPublishDefaults
 import io.livekit.android.room.track.VideoTrack
+import io.livekit.android.room.track.VideoEncoding
 import io.livekit.android.room.track.LocalVideoTrack
 import io.livekit.android.room.track.CameraPosition
 import io.livekit.android.room.track.Track
@@ -2507,6 +2509,10 @@ private fun VideoLiveRoomScreen(
             // dynacast avoids sending unused video layers and helps rooms stay smooth.
             liveRoom.adaptiveStream = true
             liveRoom.dynacast = true
+            // Keep the camera feed at HD 30fps with a modest 2 Mbps publish target.
+            liveRoom.videoTrackPublishDefaults = VideoTrackPublishDefaults(
+                videoEncoding = VideoEncoding(maxBitrate = 2_000_000, maxFps = 30)
+            )
             connectionState = "جارٍ جلب تصريح الدخول..."
             val auth = withContext(Dispatchers.IO) { repository.requestLiveKitToken(roomName, if (isHost) "host" else "viewer") }
             credentials = auth
