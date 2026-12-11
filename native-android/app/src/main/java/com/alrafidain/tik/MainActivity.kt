@@ -3555,7 +3555,7 @@ private fun PublicCommentProfileScreen(
             Text(error!!, color = Muted)
         } else {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                val publicOwnerStyle = userId == DESIGNATED_OWNER_PROFILE_ID
+                val publicOwnerStyle = profile?.publicId != 10_000_000L
                 Box(Modifier.fillMaxWidth().height(212.dp), contentAlignment = Alignment.TopCenter) {
                     // Keep the profile avatar floating on a clean white background.
                     // The old purple banner is intentionally removed from public profiles.
@@ -5182,7 +5182,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     val hostLevel = profile?.optInt("creator_level", supportLevelFor(receivedSupportPoints))?.coerceIn(1, 40) ?: 1
     val publicAccountId = profile?.optLong("public_id", 0L)?.takeIf { it > 0L }?.toString() ?: "—"
     // Special profile styling is restricted to the owner's account only.
-    val isDesignatedAgentAccount = repository.currentUserId() == DESIGNATED_OWNER_PROFILE_ID
+    val isDesignatedAgentAccount = publicAccountId == "10000000"
     var avatarLoadFailed by remember(avatar) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState()).padding(bottom = 82.dp)) {
