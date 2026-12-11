@@ -33,7 +33,7 @@ jobs:
       - name: Build isolated preview APK
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-        run: gradle -p native-android --no-daemon -PAPP_VERSION_CODE=607 :app:assembleDebug
+        run: gradle -p native-android --no-daemon -PAPP_VERSION_CODE=690 :app:assembleDebug
 
       - name: Verify preview APK
         run: test -s native-android/app/build/outputs/apk/debug/app-debug.apk
@@ -41,11 +41,10 @@ jobs:
       - name: Upload preview artifact only
         uses: actions/upload-artifact@v4
         with:
-          name: alrafidain-tik-games-preview-607
+          name: alrafidain-tik-preview-690
           path: native-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
 
 # Rebuild preview after dedicated football wallet admin UI changes.
-
 # Rebuild preview artifact for the verified profile view-count RPC migration.
