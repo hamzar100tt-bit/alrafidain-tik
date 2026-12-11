@@ -4891,8 +4891,8 @@ private fun FireProfileAvatar(
                 contentAlignment = Alignment.Center
             ) { Icon(Icons.Default.Person, null, tint = Color.White) }
         }
-        Image(
-            bitmap = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.profile_frame_fire_256),
+        AsyncImage(
+            model = R.drawable.profile_frame_fire_256,
             contentDescription = "إطار ناري للحساب",
             contentScale = ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize()
