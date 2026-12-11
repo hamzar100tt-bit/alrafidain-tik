@@ -1008,7 +1008,7 @@ private fun LiveRoomDirectoryScreen(
 }
 
 @Composable
-private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, onClick: () -> Unit) {
+private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, isAdmin: Boolean, onFeature: () -> Unit, onClick: () -> Unit) {
     val cardColors = listOf(Color(0xFF573C67), Color(0xFF17456A), Color(0xFF70483E))
     Column(
         Modifier.clip(RoundedCornerShape(16.dp))
