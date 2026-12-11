@@ -5343,6 +5343,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     var adminWalletOpen by remember { mutableStateOf(false) }
     var adminGamePointsOpen by remember { mutableStateOf(false) }
     var adminFootballWalletOpen by remember { mutableStateOf(false) }
+    var adminVerificationOpen by remember { mutableStateOf(false) }
     var adminAccess by remember { mutableStateOf(false) }
     var selectedProfilePost by remember { mutableStateOf<TikVideo?>(null) }
 
@@ -5416,6 +5417,8 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                             onClick = { menuOpen = false; adminGamePointsOpen = true })
                         if (adminAccess) DropdownMenuItem(text = { Text("محفظة كرة القدم") }, leadingIcon = { Icon(Icons.Default.SportsSoccer, null) },
                             onClick = { menuOpen = false; adminFootballWalletOpen = true })
+                        if (adminAccess) DropdownMenuItem(text = { Text("توثيق الحسابات") }, leadingIcon = { Icon(Icons.Default.Verified, null, tint = Color(0xFF168BFA)) },
+                            onClick = { menuOpen = false; adminVerificationOpen = true })
                         DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
                             onClick = { menuOpen = false; settingsOpen = true })
                         DropdownMenuItem(text = { Text("تبديل الحساب") }, leadingIcon = { Icon(Icons.Default.SwitchAccount, null) },
@@ -5612,6 +5615,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     if (adminWalletOpen && adminAccess) AdminWalletDialog(repository, onDismiss = { adminWalletOpen = false })
     if (adminGamePointsOpen && adminAccess) AdminGamePointsDialog(repository, onDismiss = { adminGamePointsOpen = false })
     if (adminFootballWalletOpen && adminAccess) AdminFootballWalletDialog(repository, onDismiss = { adminFootballWalletOpen = false })
+    if (adminVerificationOpen && adminAccess) AdminVerificationDialog(repository, onDismiss = { adminVerificationOpen = false })
     if (settingsOpen) AlertDialog(
         onDismissRequest = { settingsOpen = false },
         title = { Text("الإعدادات والحساب") },
@@ -5937,6 +5941,56 @@ private fun ProfileStat(value: String, label: String, modifier: Modifier = Modif
 }
 
 @Composable
+private fun AdminVerificationDialog(repository: SupabaseRepository, onDismiss: () -> Unit) {
+    var publicId by remember { mutableStateOf("") }
+    var verified by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = { if (!loading) onDismiss() },
+        title = { Text("توثيق الحسابات", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("أدخل ID الحساب، ثم فعّل أو ألغِ علامة التوثيق الزرقاء.")
+                OutlinedTextField(
+                    value = publicId,
+                    onValueChange = { publicId = it.filter(Char::isDigit).take(12); message = null },
+                    label = { Text("رقم الحساب (ID)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = verified, onClick = { verified = true })
+                    Text("منح علامة التوثيق الزرقاء")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = !verified, onClick = { verified = false })
+                    Text("إزالة علامة التوثيق")
+                }
+                message?.let { Text(it, color = if (it.startsWith("تم")) Color(0xFF168B57) else Color(0xFFD32F2F)) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !loading && publicId.isNotBlank(), onClick = {
+                val id = publicId.toLongOrNull()
+                if (id == null || id <= 0L) { message = "أدخل رقم حساب صحيح"; return@TextButton }
+                loading = true
+                message = null
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { repository.setProfileVerified(id, verified) }
+                        message = if (verified) "تم تفعيل العلامة الزرقاء للحساب $id" else "تمت إزالة علامة التوثيق للحساب $id"
+                    } catch (e: Exception) {
+                        message = e.message ?: "تعذر تنفيذ العملية"
+                    } finally { loading = false }
+                }
+            }) { Text(if (loading) "جارٍ الحفظ..." else "حفظ") }
+        },
+        dismissButton = { TextButton(enabled = !loading, onClick = onDismiss) { Text("إغلاق") } }
+    )
+}
+
 private fun AdminWalletDialog(repository: SupabaseRepository, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var publicId by remember { mutableStateOf("") }
