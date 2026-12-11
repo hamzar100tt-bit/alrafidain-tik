@@ -6009,6 +6009,7 @@ private fun AdminVerificationDialog(repository: SupabaseRepository, onDismiss: (
     )
 }
 
+@Composable
 private fun AdminWalletDialog(repository: SupabaseRepository, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var publicId by remember { mutableStateOf("") }
