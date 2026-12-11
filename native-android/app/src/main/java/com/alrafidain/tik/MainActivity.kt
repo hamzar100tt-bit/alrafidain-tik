@@ -3797,6 +3797,7 @@ private fun PublicCommentProfileScreen(
     var selectedProfilePost by remember(userId) { mutableStateOf<TikVideo?>(null) }
     var adminCanVerify by remember(userId) { mutableStateOf(false) }
     var verifyBusy by remember(userId) { mutableStateOf(false) }
+    var trendBusy by remember(userId) { mutableStateOf(false) }
     LaunchedEffect(userId) {
         try {
             // Load the public identity first. Optional counters/follow state must not blank
@@ -3888,6 +3889,27 @@ private fun PublicCommentProfileScreen(
                         Icon(Icons.Default.Verified, null, tint = Color(0xFF168BFA), modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(if (verifyBusy) "جارٍ التحديث..." else if (profile?.isVerified == true) "إزالة التوثيق" else "توثيق الحساب")
+                    }
+                }
+                if (adminCanVerify) {
+                    OutlinedButton(
+                        enabled = !trendBusy,
+                        onClick = {
+                            trendBusy = true
+                            scope.launch {
+                                try {
+                                    val next = !(profile?.isTrending ?: false)
+                                    withContext(Dispatchers.IO) { repository.setProfileTrending(userId, next) }
+                                    profile = withContext(Dispatchers.IO) { repository.loadPublicProfile(userId) }
+                                } catch (e: Exception) {
+                                    error = e.message ?: "تعذر تحديث ترند الحساب"
+                                } finally { trendBusy = false }
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp),
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
+                        Text(if (trendBusy) "جارٍ التحديث..." else if (profile?.isTrending == true) "إزالة من ترند الحسابات" else "رفع الحساب إلى الترند")
                     }
                 }
                 if (userId == DESIGNATED_OWNER_PROFILE_ID) {
