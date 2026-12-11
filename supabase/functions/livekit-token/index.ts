@@ -171,7 +171,9 @@ Deno.serve(async (request: Request) => {
       if (guestError) return json({ error: "تعذر التحقق من موافقة المضيف على الضيف." }, 500);
       if (approvedGuest) role = "guest";
     }
-    if (role === "viewer") {
+    // Speaker rows are for audio rooms only; video publishing requires
+    // the explicit guest approval checked above.
+    if (role === "viewer" && roomRow.room_type === "audio") {
       const { data: speaker, error: speakerError } = await supabase
         .from("live_room_speakers")
         .select("user_id")
