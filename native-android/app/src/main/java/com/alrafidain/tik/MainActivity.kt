@@ -630,7 +630,15 @@ private fun LiveRoomsScreen(
     var pendingPrivateRoom by remember { mutableStateOf<LiveRoomInfo?>(null) }
     var privatePurchaseBusy by remember { mutableStateOf(false) }
     var privatePurchaseError by remember { mutableStateOf<String?>(null) }
+    var canManageTrending by remember { mutableStateOf(false) }
+    var featureBusyRoom by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        canManageTrending = withContext(Dispatchers.IO) {
+            runCatching { repository.isSuperAdmin() }.getOrDefault(false)
+        }
+    }
 
     LaunchedEffect(Unit) {
         try {
@@ -747,6 +755,25 @@ private fun LiveRoomsScreen(
                     roomsError = e.message ?: "تعذر تحميل الغرف المباشرة"
                 } finally {
                     roomsLoading = false
+                }
+            }
+        },
+        isAdmin = canManageTrending,
+        onToggleFeatured = { room ->
+            if (featureBusyRoom == null) {
+                featureBusyRoom = room.roomKey
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            repository.setLiveRoomFeatured(room.roomKey, !room.isFeatured)
+                        }
+                        rooms = withContext(Dispatchers.IO) { repository.loadLiveRooms() }
+                        roomsError = null
+                    } catch (e: Exception) {
+                        roomsError = e.message ?: "تعذر تحديث قائمة الترند"
+                    } finally {
+                        featureBusyRoom = null
+                    }
                 }
             }
         },
@@ -869,6 +896,8 @@ private fun LiveRoomDirectoryScreen(
     selectedRoomType: String,
     onSelectRoomType: (String) -> Unit,
     onCreateVideo: (String) -> Unit,
+    isAdmin: Boolean,
+    onToggleFeatured: (LiveRoomInfo) -> Unit,
     onOpenRoom: (LiveRoomInfo) -> Unit
 ) {
     Column(
@@ -942,7 +971,7 @@ private fun LiveRoomDirectoryScreen(
             ) {
                 items(rooms.size) { index ->
                     val room = rooms[index]
-                    LiveRoomDirectoryCard(room = room, index = index) { onOpenRoom(room) }
+                    LiveRoomDirectoryCard(room = room, index = index, isAdmin = isAdmin, onFeature = { onToggleFeatured(room) }) { onOpenRoom(room) }
                 }
             }
         }
@@ -1007,7 +1036,7 @@ private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, onClick: () ->
                 )
             }
             Text(
-                "LIVE",
+                if (room.isFeatured) "TREND" else "LIVE",
                 color = Color.White,
                 modifier = Modifier.align(Alignment.TopEnd).padding(7.dp)
                     .clip(RoundedCornerShape(8.dp)).background(Brand).padding(6.dp),
@@ -1022,6 +1051,12 @@ private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, onClick: () ->
             fontSize = 11.sp,
             modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
         )
+        if (isAdmin) {
+            TextButton(onClick = onFeature, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
+                Text(if (room.isFeatured) "إزالة من الترند" else "رفع إلى الترند",
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 
