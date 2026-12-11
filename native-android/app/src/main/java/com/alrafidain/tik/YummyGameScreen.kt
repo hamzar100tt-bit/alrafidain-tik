@@ -309,7 +309,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
                     .background(Brush.verticalGradient(listOf(Color(0xFF071E74),Color(0xFF173FB4))))
                     .border(2.dp,Color(0xFF75D6FF),RoundedCornerShape(7.dp)).padding(vertical=5.dp),
                     horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
-                    Text("JACKPOT  ${(credits+totalWon+38000)*7}",color=Color(0xFFFFD331),fontSize=22.sp,fontWeight=FontWeight.Black)
+                    Text("فرصة الفوز 35%  •  الجائزة 2× التكلفة",color=Color(0xFFFFD331),fontSize=15.sp,fontWeight=FontWeight.Black)
                 }
                 Spacer(Modifier.height(6.dp))
                 Box(Modifier.fillMaxWidth().height(292.dp).clip(RoundedCornerShape(8.dp))
@@ -412,7 +412,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
                 history.forEach { Text("• $it",modifier=Modifier.padding(vertical=4.dp)) }
             }},confirmButton={TextButton(onClick={infoDialog=""}) { Text("إغلاق") }})
         else if(infoDialog=="help") AlertDialog(onDismissRequest={infoDialog=""},title={Text("طريقة اللعب")},
-            text={Text("اختَر عدد الخطوط وقيمة اللعب، ثم اضغط دوران. يلزم تطابق 3 رموز أو أكثر من اليسار إلى اليمين على خط نشط للفوز. WILD يعوّض الرموز العادية، وSCATTER يمنح ماسات عند ظهور 3 أو أكثر، وBONUS يمنح دورات مجانية، وJACKPOT يمنح جائزة كبيرة. الماسات افتراضية داخل اللعبة فقط.")},
+            text={Text("اختَر عدد الخطوط وقيمة اللعب، ثم اضغط دوران. احتمال الفوز في كل دورة 35%، وعند الفوز تحصل على ضعفي تكلفة الدورة. عند الخسارة تُخصم تكلفة الدورة ولا تُضاف جائزة. النتيجة والخصم والجائزة تُحسب على السيرفر. الماسات افتراضية داخل اللعبة فقط ولا يمكن سحبها أو تحويلها.")},
             confirmButton={TextButton(onClick={infoDialog=""}) { Text("فهمت") }})
         else AlertDialog(onDismissRequest={infoDialog=""},title={Text("YUMMY")},text={Text(infoDialog)},
             confirmButton={TextButton(onClick={infoDialog=""}) { Text("حسناً") }})
