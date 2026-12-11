@@ -3,6 +3,7 @@ import { Home, Compass, Users, PlusSquare, UserRound, Search, Heart, MessageCirc
 import { supabase } from "./lib/supabase.js";
 import LiveStudio from "./LiveStudio.jsx";
 import AdminPanel from "./AdminPanel.jsx";
+import FrameStore from "./FrameStore.jsx";
 import { signIn, signUp, signOut, publishVideo, getFeed, addComment, getComments, toggleLike, toggleFollow, getFollowingFeed, getMyVideos, getProfile, getFollowState, getLikedVideoIds, getProfileStats, findProfileByUsername, getDirectMessages, sendDirectMessage, updateProfile, uploadProfileAvatar } from "./services/videoService.js";
 
 const demoVideos = [
@@ -80,6 +81,7 @@ function App() {
   const [profile, setProfile] = useState(null);
   const [profileStats, setProfileStats] = useState({ videos: 0, followers: 0, following: 0 });
   const [profileEditOpen, setProfileEditOpen] = useState(false);
+  const [frameStoreOpen, setFrameStoreOpen] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [bio, setBio] = useState("");
   const [profileUsername, setProfileUsername] = useState("");
@@ -305,7 +307,7 @@ function App() {
         </section>}
         <div className="feed-footer"><span><i/> {videos.length ? `فيديو ${Math.min(index + 1, videos.length)} من ${videos.length}` : "معاينات تجريبية"}</span><div className="dots">{shownVideos.map((v,i) => <button key={v.id} onClick={() => setIndex(i)} className={i === index ? "dot active-dot" : "dot"} aria-label={`فيديو ${i+1}`}/>)}</div></div>
         <div className="mobile-actions"><button onClick={() => go(-1)}>الفيديو السابق</button><button onClick={() => go(1)}>الفيديو التالي</button></div></>}
-        {active === "الملف الشخصي" && <section className="profile-page"><div className="profile-cover" aria-hidden="true"></div><div className="profile-main"><div className="profile-avatar">{profile?.avatar_url ? <img src={profile.avatar_url} alt="صورة الحساب"/> : "🇮🇶"}</div><div className="profile-heading"><div><h2>{profile?.display_name || profile?.username || "حسابي"}</h2><p>@{profile?.username || user?.email?.split("@")[0] || "user"}</p></div><button className="profile-edit-btn" onClick={() => setProfileEditOpen(true)}>تعديل الملف الشخصي</button></div><p className="profile-bio">{profile?.bio || "أهلاً بيك بحسابي على الرافدين تيك 🇮🇶"}</p><div className="profile-stats"><span><b>{profileStats.videos}</b> فيديو</span><span><b>{profileStats.followers}</b> متابع</span><span><b>{profileStats.following}</b> يتابع</span></div><div className="profile-content-tabs"><b>▦ فيديوهاتي</b><span>المفضلة</span></div>{videos.length ? <div className="profile-video-grid">{videos.map((v,i)=><button key={v.id} onClick={()=>{setActive("الرئيسية");setIndex(i)}}><VideoThumbnail src={v.videoUrl} alt={`معاينة فيديو ${i + 1}`}/><span>▶</span></button>)}</div> : <div className="profile-empty"><Video size={34}/><b>ما نشرت أي فيديو بعد</b><span>شارك أول فيديو وخلي الناس تشوف محتواك</span><button className="upload-btn" onClick={()=>setUploadOpen(true)}>＋ نشر أول فيديو</button></div>}</div></section>}
+        {active === "الملف الشخصي" && <section className="profile-page"><div className="profile-cover" aria-hidden="true"></div><div className="profile-main"><div className={`profile-avatar ${profile?.profile_frame_id ? `profile-frame-${profile.profile_frame_id}` : ""}`}>{profile?.avatar_url ? <img src={profile.avatar_url} alt="صورة الحساب"/> : "🇮🇶"}</div><div className="profile-heading"><div><h2>{profile?.display_name || profile?.username || "حسابي"}</h2><p>@{profile?.username || user?.email?.split("@")[0] || "user"}</p></div><div className="profile-header-actions"><button className="frame-store-open-btn" onClick={() => setFrameStoreOpen(true)}>✨ متجر الإطارات</button><button className="profile-edit-btn" onClick={() => setProfileEditOpen(true)}>تعديل الملف الشخصي</button></div></div><p className="profile-bio">{profile?.bio || "أهلاً بيك بحسابي على الرافدين تيك 🇮🇶"}</p><div className="profile-stats"><span><b>{profileStats.videos}</b> فيديو</span><span><b>{profileStats.followers}</b> متابع</span><span><b>{profileStats.following}</b> يتابع</span></div><div className="profile-content-tabs"><b>▦ فيديوهاتي</b><span>المفضلة</span></div>{videos.length ? <div className="profile-video-grid">{videos.map((v,i)=><button key={v.id} onClick={()=>{setActive("الرئيسية");setIndex(i)}}><VideoThumbnail src={v.videoUrl} alt={`معاينة فيديو ${i + 1}`}/><span>▶</span></button>)}</div> : <div className="profile-empty"><Video size={34}/><b>ما نشرت أي فيديو بعد</b><span>شارك أول فيديو وخلي الناس تشوف محتواك</span><button className="upload-btn" onClick={()=>setUploadOpen(true)}>＋ نشر أول فيديو</button></div>}</div></section>}
       </main>
       <aside className="right-panel"><h3>حسابات مقترحة</h3><div className="community-card"><span>🇮🇶</span><b>صوتك يوصل</b><p>انشر إبداعك وخلي العالم يشوف جمال العراق.</p></div></aside>
     </div>
