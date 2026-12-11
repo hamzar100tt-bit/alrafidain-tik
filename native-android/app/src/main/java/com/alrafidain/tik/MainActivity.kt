@@ -2403,6 +2403,29 @@ private fun VideoLiveRoomScreen(
                         }
                         else connectionError = "اسمح للتطبيق باستخدام الكاميرا."
                     }
+                    "guest" -> {
+                        if (!cameraGranted || !audioGranted) {
+                            connectionError = "حتى تصعد ضيف لازم تسمح بالكاميرا والمايك."
+                        } else {
+                            connectionState = "تمت الموافقة، جارٍ تفعيل كاميرا الضيف..."
+                            val guestAuth = withContext(Dispatchers.IO) { repository.requestLiveKitToken(roomName, "guest") }
+                            liveRoom.disconnect()
+                            liveRoom.connect(guestAuth.serverUrl, guestAuth.participantToken)
+                            credentials = guestAuth
+                            cameraEnabled = liveRoom.localParticipant.setCameraEnabled(true)
+                            micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(true)
+                            var publishedTrack: VideoTrack? = null
+                            for (attempt in 0 until 30) {
+                                publishedTrack = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                                if (publishedTrack != null) break
+                                delay(200)
+                            }
+                            localVideoTrack = publishedTrack
+                            connected = true
+                            connectionState = "متصل كضيف"
+                            connectionError = if (publishedTrack == null) "تم تشغيل الضيف لكن لم تظهر الكاميرا بعد." else null
+                        }
+                    }
                     "mic" -> {
                         if (audioGranted) micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(!micEnabled)
                         else connectionError = "اسمح للتطبيق باستخدام المايك."
@@ -2652,6 +2675,12 @@ private fun VideoLiveRoomScreen(
         if (joinNotice != null) {
             delay(4000)
             joinNotice = null
+        }
+    }
+    LaunchedEffect(guestRequestStatus, connected, credentials?.role) {
+        if (!isHost && connected && guestRequestStatus == "approved" && credentials?.role == "viewer") {
+            permissionPurpose = "guest"
+            permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO))
         }
     }
     LaunchedEffect(roomName, connected, isHost) {
