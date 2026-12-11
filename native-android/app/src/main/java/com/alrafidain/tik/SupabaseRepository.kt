@@ -66,7 +66,7 @@ data class LiveGiftRoomStats(
 data class LiveKitCredentials(val serverUrl: String, val participantToken: String, val room: String, val role: String)
 data class LiveRoomGuestRequest(val userId: String, val status: String, val seatNumber: Int?)
 
-data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null)
+data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null, val isTrending: Boolean = false, val trendingNumber: Int? = null)
 data class LiveBattleState(
     val id: String,
     val status: String,
@@ -212,7 +212,7 @@ class SupabaseRepository(private val context: Context) {
     }
 
     fun loadLiveRooms(): List<LiveRoomInfo> {
-        val rows = publicRows("live_rooms?is_live=eq.true&room_type=in.(video,private_video)&select=id,title,room_key,room_type,owner_id,cover_url,created_at&order=created_at.desc&limit=50")
+        val rows = publicRows("live_rooms?is_live=eq.true&room_type=in.(video,private_video)&select=id,title,room_key,room_type,owner_id,cover_url,created_at,is_trending,trending_number&order=is_trending.desc,trending_number.asc,created_at.desc&limit=50")
         val roomRows = (0 until rows.length()).map { rows.getJSONObject(it) }
         val ownerIds = roomRows.map { it.optString("owner_id") }.filter { it.isNotBlank() }.distinct()
         val profiles = runCatching { loadPublicProfiles(ownerIds).associateBy { it.id } }.getOrDefault(emptyMap())
@@ -221,7 +221,7 @@ class SupabaseRepository(private val context: Context) {
             val profile = profiles[ownerId]
             val ownerName = profile?.displayName?.ifBlank { profile.username }?.ifBlank { "مستخدم" } ?: "مستخدم"
             LiveRoomInfo(row.optString("id"), row.optString("title").ifBlank { "بث مباشر" },
-                row.optString("room_key"), row.optString("room_type"), ownerId, ownerName, profile?.avatarUrl, row.optString("cover_url").takeIf { it.isNotBlank() })
+                row.optString("room_key"), row.optString("room_type"), ownerId, ownerName, profile?.avatarUrl, row.optString("cover_url").takeIf { it.isNotBlank() }, row.optBoolean("is_trending", false), if (row.isNull("trending_number")) null else row.optInt("trending_number"))
         }
     }
 
@@ -834,6 +834,26 @@ class SupabaseRepository(private val context: Context) {
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw IOException(body.ifBlank { "تعذر تحديث التوثيق" })
+        }
+    }
+
+    fun setLiveRoomTrending(publicId: Long, trendingNumber: Int, enabled: Boolean) {
+        if (publicId <= 0L) throw IOException("أدخل رقم حساب صحيح")
+        if (enabled && trendingNumber <= 0) throw IOException("رقم الترند يجب أن يكون أكبر من صفر")
+        val payload = JSONObject()
+            .put("p_public_id", publicId)
+            .put("p_trending_number", if (enabled) trendingNumber else JSONObject.NULL)
+            .put("p_enabled", enabled)
+        val request = authedRequest("$base/rest/v1/rpc/admin_set_live_room_trending")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر تحديث ترند البث")
+            }
         }
     }
 
