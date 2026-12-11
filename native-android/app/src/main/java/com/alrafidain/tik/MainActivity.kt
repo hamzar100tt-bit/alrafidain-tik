@@ -5394,13 +5394,15 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
             loading = true
             error = null
             try {
-                val result = withContext(Dispatchers.IO) {
-                    Triple(repository.loadProfile(), repository.loadMyProfileStats(),
-                        runCatching { repository.isSuperAdmin() }.getOrDefault(false))
+                // The profile identity is essential; counters are optional and must
+                // never make the whole profile screen fail with a 403.
+                profile = withContext(Dispatchers.IO) { repository.loadProfile() }
+                stats = withContext(Dispatchers.IO) {
+                    runCatching { repository.loadMyProfileStats() }.getOrNull()
                 }
-                profile = result.first
-                stats = result.second
-                adminAccess = result.third
+                adminAccess = withContext(Dispatchers.IO) {
+                    runCatching { repository.isSuperAdmin() }.getOrDefault(false)
+                }
             } catch (e: Exception) {
                 error = e.message ?: "تعذر تحميل الملف الشخصي"
             } finally {
