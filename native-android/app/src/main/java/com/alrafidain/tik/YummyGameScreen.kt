@@ -33,6 +33,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import android.media.MediaPlayer
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import android.util.Base64
+import android.graphics.BitmapFactory
+import android.content.Context
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -48,7 +55,7 @@ import kotlin.random.Random
 
 private enum class YummySymbol(val label: String, val multiplier: Int, val special: Boolean = false) {
     CHERRY("كرز", 2), BANANA("موز", 2), STRAWBERRY("فراولة", 3), FRIES("بطاطا", 3),
-    PIZZA("بيتزا", 4), BURGER("برغر", 4), CAKE("كيك", 5), GRAPES("عنب", 5),
+    PIZZA("بيتزا", 4), BURGER("برغر", 4), CAKE("كيك", 5), GRAPES("ليمون", 5),
     SCATTER("SCATTER", 0, true), WILD("WILD", 0, true),
     BONUS("BONUS", 0, true), JACKPOT("JACKPOT", 0, true)
 }
@@ -135,6 +142,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
     val history = remember { mutableStateListOf<String>() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val symbolSpriteSheet = remember(context) { loadYummySpriteSheet(context) }
     val gameAudio = remember(context) { runCatching { MediaPlayer.create(context, R.raw.yummy_audio) }.getOrNull() }
     DisposableEffect(gameAudio) {
         onDispose {
@@ -319,7 +327,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
                             Column(Modifier.weight(1f).fillMaxHeight().background(if(col%2==0) Color(0xFFFFF8E8) else Color(0xFFFFF0C9)),
                                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.SpaceEvenly) {
                                 repeat(3) { row ->
-                                    SlotSymbolArtwork(reels[col][row],rolling[col],Modifier.fillMaxWidth().weight(1f).padding(horizontal=1.dp,vertical=2.dp))
+                                    SlotSymbolArtwork(reels[col][row],rolling[col],symbolSpriteSheet,Modifier.fillMaxWidth().weight(1f).padding(horizontal=1.dp,vertical=2.dp))
                                 }
                             }
                         }
@@ -436,15 +444,93 @@ private fun SmallControl(label: String, enabled: Boolean=true, onClick: () -> Un
 }
 
 @Composable
-private fun SlotSymbolArtwork(symbol: YummySymbol, rolling: Boolean, modifier: Modifier=Modifier) {
-    val tilt by animateFloatAsState(if(rolling) 24f else 0f,tween(if(rolling) 90 else 260,easing=FastOutSlowInEasing),label="reel-tilt")
-    Box(modifier.graphicsLayer { rotationX=tilt; scaleY=if(rolling) .88f else 1f; cameraDistance=18*density },contentAlignment=Alignment.Center) {
-        Canvas(Modifier.fillMaxSize().padding(4.dp)) { drawSymbolArt(symbol) }
-        if(symbol.special) Text(symbol.label,Modifier.align(Alignment.BottomCenter).padding(bottom=1.dp)
-            .clip(RoundedCornerShape(4.dp)).background(when(symbol) {
-                YummySymbol.WILD -> Color(0xFF9A4A09); YummySymbol.SCATTER -> Color(0xFF159447)
-                YummySymbol.BONUS -> Color(0xFFE28D09); else -> Color(0xFFB51E4B)
-            }).padding(horizontal=3.dp,vertical=1.dp),color=Color.White,fontSize=7.sp,fontWeight=FontWeight.Black)
+private const val YUMMY_SPRITE_CELL_SIZE = 150
+
+private fun loadYummySpriteSheet(context: Context): ImageBitmap? = runCatching {
+    val parts = context.assets.list("yummy_symbols_sheet")?.sorted().orEmpty()
+    if (parts.isEmpty()) return null
+    val encoded = buildString {
+        parts.forEach { part ->
+            append(context.assets.open("yummy_symbols_sheet/$part").bufferedReader().use { it.readText().trim() })
+        }
+    }
+    val bytes = Base64.decode(encoded, Base64.DEFAULT)
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+}.getOrNull()
+
+private fun yummySpriteIndex(symbol: YummySymbol): Int = when (symbol) {
+    YummySymbol.BANANA -> 0
+    YummySymbol.BURGER -> 1
+    YummySymbol.FRIES -> 2
+    YummySymbol.STRAWBERRY -> 3
+    YummySymbol.GRAPES -> 4 // visual lemon; keep the existing server symbol key for compatibility
+    YummySymbol.CHERRY -> 5
+    YummySymbol.PIZZA -> 6
+    YummySymbol.CAKE -> 7
+    YummySymbol.WILD -> 8
+    YummySymbol.JACKPOT -> 9
+    YummySymbol.SCATTER -> 10
+    YummySymbol.BONUS -> 11
+}
+
+private fun SlotSymbolArtwork(
+    symbol: YummySymbol,
+    rolling: Boolean,
+    spriteSheet: ImageBitmap?,
+    modifier: Modifier = Modifier
+) {
+    val tilt by animateFloatAsState(
+        if (rolling) 24f else 0f,
+        tween(if (rolling) 90 else 260, easing = FastOutSlowInEasing),
+        label = "reel-tilt"
+    )
+    Box(
+        modifier.graphicsLayer {
+            rotationX = tilt
+            scaleY = if (rolling) .88f else 1f
+            cameraDistance = 18 * density
+        },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.fillMaxSize().padding(4.dp)) {
+            val sheet = spriteSheet
+            if (sheet == null) {
+                drawSymbolArt(symbol)
+            } else {
+                val index = yummySpriteIndex(symbol)
+                drawImage(
+                    image = sheet,
+                    srcOffset = IntOffset(
+                        (index % 4) * YUMMY_SPRITE_CELL_SIZE,
+                        (index / 4) * YUMMY_SPRITE_CELL_SIZE
+                    ),
+                    srcSize = IntSize(YUMMY_SPRITE_CELL_SIZE, YUMMY_SPRITE_CELL_SIZE),
+                    dstSize = IntSize(
+                        size.width.toInt().coerceAtLeast(1),
+                        size.height.toInt().coerceAtLeast(1)
+                    )
+                )
+            }
+        }
+        if (spriteSheet == null && symbol.special) {
+            Text(
+                symbol.label,
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 1.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(
+                        when (symbol) {
+                            YummySymbol.WILD -> Color(0xFF9A4A09)
+                            YummySymbol.SCATTER -> Color(0xFF159447)
+                            YummySymbol.BONUS -> Color(0xFFE28D09)
+                            else -> Color(0xFFB51E4B)
+                        }
+                    )
+                    .padding(horizontal = 3.dp, vertical = 1.dp),
+                color = Color.White,
+                fontSize = 7.sp,
+                fontWeight = FontWeight.Black
+            )
+        }
     }
 }
 
