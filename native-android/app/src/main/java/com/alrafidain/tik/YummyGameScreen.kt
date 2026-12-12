@@ -443,7 +443,6 @@ private fun SmallControl(label: String, enabled: Boolean=true, onClick: () -> Un
     }
 }
 
-@Composable
 private const val YUMMY_SPRITE_CELL_SIZE = 150
 
 private fun loadYummySpriteSheet(context: Context): ImageBitmap? = runCatching {
@@ -473,6 +472,7 @@ private fun yummySpriteIndex(symbol: YummySymbol): Int = when (symbol) {
     YummySymbol.BONUS -> 11
 }
 
+@Composable
 private fun SlotSymbolArtwork(
     symbol: YummySymbol,
     rolling: Boolean,
