@@ -33,7 +33,7 @@ jobs:
       - name: Build isolated preview APK
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-        run: gradle -p native-android --no-daemon -PAPP_VERSION_CODE=690 :app:assembleDebug
+        run: gradle -p native-android --no-daemon -PAPP_VERSION_CODE=702 :app:assembleDebug
 
       - name: Verify preview APK
         run: test -s native-android/app/build/outputs/apk/debug/app-debug.apk
@@ -41,7 +41,7 @@ jobs:
       - name: Upload preview artifact only
         uses: actions/upload-artifact@v4
         with:
-          name: alrafidain-tik-preview-690
+          name: alrafidain-tik-preview-702
           path: native-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
