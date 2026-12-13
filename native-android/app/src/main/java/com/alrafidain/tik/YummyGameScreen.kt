@@ -4,6 +4,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,6 +33,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import android.media.MediaPlayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -439,7 +442,26 @@ private fun SmallControl(label: String, enabled: Boolean=true, onClick: () -> Un
 private fun SlotSymbolArtwork(symbol: YummySymbol, rolling: Boolean, modifier: Modifier=Modifier) {
     val tilt by animateFloatAsState(if(rolling) 24f else 0f,tween(if(rolling) 90 else 260,easing=FastOutSlowInEasing),label="reel-tilt")
     Box(modifier.graphicsLayer { rotationX=tilt; scaleY=if(rolling) .88f else 1f; cameraDistance=18*density },contentAlignment=Alignment.Center) {
-        Canvas(Modifier.fillMaxSize().padding(4.dp)) { drawSymbolArt(symbol) }
+        val artwork = when (symbol) {
+            YummySymbol.CHERRY -> R.drawable.yummy_cherries
+            YummySymbol.BANANA -> R.drawable.yummy_banana
+            YummySymbol.STRAWBERRY -> R.drawable.yummy_strawberry
+            YummySymbol.FRIES -> R.drawable.yummy_fries
+            YummySymbol.PIZZA -> R.drawable.yummy_pizza
+            YummySymbol.BURGER -> R.drawable.yummy_burger
+            YummySymbol.CAKE -> R.drawable.yummy_cake
+            YummySymbol.GRAPES -> R.drawable.yummy_lemon
+            YummySymbol.SCATTER -> R.drawable.yummy_scatter
+            YummySymbol.WILD -> R.drawable.yummy_wild
+            YummySymbol.BONUS -> R.drawable.yummy_bonus
+            YummySymbol.JACKPOT -> R.drawable.yummy_jackpot
+        }
+        Image(
+            painter = painterResource(artwork),
+            contentDescription = symbol.label,
+            modifier = Modifier.fillMaxSize().padding(4.dp),
+            contentScale = ContentScale.Fit
+        )
         if(symbol.special) Text(symbol.label,Modifier.align(Alignment.BottomCenter).padding(bottom=1.dp)
             .clip(RoundedCornerShape(4.dp)).background(when(symbol) {
                 YummySymbol.WILD -> Color(0xFF9A4A09); YummySymbol.SCATTER -> Color(0xFF159447)
