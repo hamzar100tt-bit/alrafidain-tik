@@ -1,33 +1,25 @@
-name: Build Native Android APK
+name: Alrafidain Tik - Preview APK only
 
 on:
-  workflow_dispatch:
-    inputs:
-      version_code:
-        description: 'Android versionCode for the official release'
-        required: true
-        default: '700'
-  pull_request:
-    branches: [main, feature/short-id-compact-levels-admin-wallet]
+  push:
+    branches:
+      - preview/merged-official-test-703
     paths:
       - "native-android/**"
       - ".github/workflows/android-native.yml"
+  workflow_dispatch:
+
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build:
+  build-preview:
     runs-on: ubuntu-latest
-    env:
-      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
-      - name: Checkout
+      - name: Checkout preview branch
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -39,69 +31,12 @@ jobs:
       - name: Build debug preview APK
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-          VERSION_CODE_INPUT: ${{ inputs.version_code || github.run_number }}
-        run: |
-          VERSION_CODE="$(printf '%s' "$VERSION_CODE_INPUT" | grep -oE '^[0-9]+')"
-          if [ -z "$VERSION_CODE" ]; then
-            echo "version_code must start with a number, for example 607."
-            exit 1
-          fi
-          gradle -p native-android -PAPP_VERSION_CODE="$VERSION_CODE" :app:assembleDebug
+        run: gradle -p native-android -PAPP_VERSION_CODE=703 :app:assembleDebug
 
-      - name: Upload preview APK
+      - name: Upload preview APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: alrafidain-tik-native-preview
+          name: alrafidain-tik-preview-703
           path: native-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-
-      - name: Prepare stable Android signing key
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' }}
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/alrafidain-release.jks"
-          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/alrafidain-release.jks" >> "$GITHUB_ENV"
-
-      - name: Build signed official APK
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
-        env:
-          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          VERSION_CODE_INPUT: ${{ inputs.version_code || github.run_number }}
-        run: |
-          VERSION_CODE="$(printf '%s' "$VERSION_CODE_INPUT" | grep -oE '^[0-9]+')"
-          if [ -z "$VERSION_CODE" ]; then
-            echo "version_code must start with a number, for example 607."
-            exit 1
-          fi
-          gradle -p native-android -PAPP_VERSION_CODE="$VERSION_CODE" :app:assembleRelease
-
-      - name: Upload official APK
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: alrafidain-tik-official-release
-          path: native-android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Publish official APK release
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: android-release-${{ inputs.version_code || github.run_number }}
-          name: Alrafidain Tik official release ${{ inputs.version_code || github.run_number }}
-          prerelease: false
-          files: native-android/app/build/outputs/apk/release/app-release.apk
-
-      - name: Publish preview APK
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: android-debug-${{ github.run_number }}
-          name: Alrafidain Tik preview build ${{ github.run_number }}
-          prerelease: true
-          files: native-android/app/build/outputs/apk/debug/app-debug.apk
