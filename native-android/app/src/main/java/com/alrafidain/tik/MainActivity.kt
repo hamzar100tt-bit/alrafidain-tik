@@ -1974,6 +1974,7 @@ private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val rawVideo = when {
+        giftKey.contains("lion", ignoreCase = true) -> R.raw.gift_lion
         giftKey.contains("castle", ignoreCase = true) ||
             giftKey.contains("qasr", ignoreCase = true) -> R.raw.qasr_alrafidain_20000_diamonds
         giftKey.contains("giraffe", ignoreCase = true) -> R.raw.gift_giraffe
