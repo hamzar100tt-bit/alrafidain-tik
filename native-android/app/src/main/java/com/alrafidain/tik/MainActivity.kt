@@ -1925,8 +1925,12 @@ private fun LiveGiftArtwork(
 private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val rawVideo = if (giftKey.contains("phoenix", ignoreCase = true) ||
-        giftKey.contains("dragon", ignoreCase = true)) R.raw.gift_phoenix else R.raw.gift_lion_roar
+    val rawVideo = when {
+        giftKey.equals("dragon", ignoreCase = true) -> R.raw.gift_dragon
+        giftKey.contains("phoenix", ignoreCase = true) -> R.raw.gift_phoenix
+        giftKey.contains("lion", ignoreCase = true) -> R.raw.gift_lion_roar
+        else -> R.raw.gift_lion_roar
+    }
     val player = remember(rawVideo) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri("android.resource://${context.packageName}/$rawVideo"))
