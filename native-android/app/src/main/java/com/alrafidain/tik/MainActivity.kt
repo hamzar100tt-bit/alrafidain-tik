@@ -1974,6 +1974,8 @@ private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val rawVideo = when {
+        giftKey.contains("castle", ignoreCase = true) ||
+            giftKey.contains("qasr", ignoreCase = true) -> R.raw.qasr_alrafidain_20000_diamonds
         giftKey.contains("phoenix", ignoreCase = true) ||
             giftKey.contains("flying_dragon", ignoreCase = true) ||
             giftKey.contains("dragon_fly", ignoreCase = true) -> R.raw.gift_phoenix
@@ -2038,8 +2040,10 @@ private fun LiveGiftCelebrationOverlay(
     val isLion = gift.giftKey.contains("lion", ignoreCase = true)
     val isFlyingDragon = gift.giftKey.contains("phoenix", ignoreCase = true) ||
         gift.giftKey.contains("dragon", ignoreCase = true)
+    val isQasr = gift.giftKey.contains("castle", ignoreCase = true) ||
+        gift.giftKey.contains("qasr", ignoreCase = true)
     val isEpic = gift.unitCost * gift.quantity >= 1000
-    if (isLion || isFlyingDragon) {
+    if (isLion || isFlyingDragon || isQasr) {
         // Broadcaster remains visible above; the gift video and horizontal support banner appear below.
         Column(Modifier.fillMaxSize().background(Color.Black)) {
             Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
