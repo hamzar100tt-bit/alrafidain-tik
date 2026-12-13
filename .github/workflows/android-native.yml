@@ -52,6 +52,7 @@ jobs:
           cp "$RUNNER_TEMP/yummy-icons/10_jackpot.png" native-android/app/src/main/res/drawable-nodpi/yummy_jackpot.png
           cp "$RUNNER_TEMP/yummy-icons/11_scatter.png" native-android/app/src/main/res/drawable-nodpi/yummy_scatter.png
           cp "$RUNNER_TEMP/yummy-icons/12_bonus.png" native-android/app/src/main/res/drawable-nodpi/yummy_bonus.png
+          rm -f native-android/app/src/main/res/drawable-nodpi/alrafidain_game_icons_transparent_png-1.zip
 
       - name: Build preview APK
         env:
