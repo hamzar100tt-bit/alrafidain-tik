@@ -5570,7 +5570,41 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     // The virtual-character disclosure is kept inside the followers list, not under the profile stats.
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
+                    if (isDesignatedAgentAccount) {
+                        Box(
+                            Modifier.size(164.dp).clickable { onEdit() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            // Moving flames stay behind the picture and the transparent dragon frame.
+                            AndroidView(
+                                factory = { viewContext -> Vip8FireAuraView(viewContext) },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
+                                AsyncImage(
+                                    model = avatar,
+                                    contentDescription = "صورة المدير داخل إطار التنين VIP 8",
+                                    contentScale = ContentScale.Crop,
+                                    onError = { avatarLoadFailed = true },
+                                    modifier = Modifier.size(82.dp).clip(CircleShape)
+                                        .background(Color(0xFF211B24))
+                                )
+                            } else {
+                                Box(
+                                    Modifier.size(82.dp).clip(CircleShape).background(Color(0xFF211B24)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.AddAPhoto, "أضف صورة شخصية", tint = Brand, modifier = Modifier.size(42.dp))
+                                }
+                            }
+                            Image(
+                                painter = painterResource(R.drawable.vip8_dragon_frame),
+                                contentDescription = "إطار تنين VIP 8 بنار متحركة",
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    } else if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
                         AsyncImage(
                             model = avatar,
                             contentDescription = "الصورة الشخصية - اضغط للتغيير",
