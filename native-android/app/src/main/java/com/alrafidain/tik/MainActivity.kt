@@ -5570,38 +5570,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     // The virtual-character disclosure is kept inside the followers list, not under the profile stats.
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (isDesignatedAgentAccount) {
-                        Box(
-                            Modifier.size(156.dp).clickable { onEdit() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            // Draw the manager photo first; the transparent VIP frame overlays it.
-                            if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
-                                AsyncImage(
-                                    model = avatar,
-                                    contentDescription = "صورة حساب المدير داخل إطار VIP 8",
-                                    contentScale = ContentScale.Crop,
-                                    onError = { avatarLoadFailed = true },
-                                    modifier = Modifier.size(97.dp).clip(CircleShape)
-                                        .background(Color(0xFF211B24))
-                                )
-                            } else {
-                                Box(
-                                    Modifier.size(97.dp).clip(CircleShape).background(Color(0xFF211B24)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.AddAPhoto, "أضف صورة شخصية", tint = Brand, modifier = Modifier.size(48.dp))
-                                }
-                            }
-                            AndroidView(
-                                factory = { viewContext -> Vip8AvatarFrameView(viewContext).apply {
-                                    isClickable = false
-                                    isFocusable = false
-                                } },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    } else if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
+                    if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
                         AsyncImage(
                             model = avatar,
                             contentDescription = "الصورة الشخصية - اضغط للتغيير",
