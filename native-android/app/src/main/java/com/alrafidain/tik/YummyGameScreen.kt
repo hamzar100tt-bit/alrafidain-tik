@@ -164,7 +164,9 @@ fun YummyGameScreen(onBack: () -> Unit) {
 
     val startSpin: () -> Unit = {
         if (!spinning && !walletLoading) {
-            if (freeSpins <= 0 && credits < spinCost) {
+            if (bet <= 0L) {
+                infoDialog = "اكتب عدد ماسات صحيح قبل اللعب."
+            } else if (freeSpins <= 0 && credits < spinCost) {
                 infoDialog = "رصيد ماسات الألعاب غير كافٍ. راجع المدير لإضافة رصيد."
             } else {
                 spinning = true
@@ -365,7 +367,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
                         onValueChange = { raw ->
                             val digits = raw.filter(Char::isDigit).take(18)
                             betInput = digits
-                            digits.toLongOrNull()?.takeIf { it > 0L }?.let { bet = it }
+                            bet = digits.toLongOrNull()?.takeIf { it > 0L } ?: 0L
                         },
                         modifier = Modifier.width(132.dp).height(54.dp),
                         singleLine = true,
@@ -382,7 +384,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically) {
-                Button(onClick=startSpin,enabled=!walletLoading && !spinning && (credits>=spinCost || freeSpins>0),
+                Button(onClick=startSpin,enabled=!walletLoading && !spinning && bet>0L && (credits>=spinCost || freeSpins>0),
                     modifier=Modifier.weight(1.55f).height(72.dp).shadow(9.dp,RoundedCornerShape(19.dp)),
                     shape=RoundedCornerShape(19.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFED2922),disabledContainerColor=Color(0xFF9A7777))) {
                     Column(horizontalAlignment=Alignment.CenterHorizontally) {
