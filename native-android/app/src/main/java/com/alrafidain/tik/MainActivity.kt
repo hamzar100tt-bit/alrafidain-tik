@@ -2979,74 +2979,6 @@ private fun VideoLiveRoomScreen(
     val incomingBattleInvite = liveBattleState?.takeIf {
         isHost && it.status == "pending" && it.opponentId == repository.currentUserId()
     }
-    if (incomingBattleInvite != null) {
-        Box(
-            Modifier.align(Alignment.TopCenter)
-                .padding(top = 142.dp, start = 12.dp, end = 12.dp)
-                .widthIn(max = 320.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xEE21172D))
-                .padding(horizontal = 12.dp, vertical = 9.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("⚔ دعوة تحدي مباشرة", color = Color.White, fontSize = 12.sp,
-                    fontWeight = FontWeight.Black)
-                Text("${incomingBattleInvite.challengerName} يريد بدء تحدٍ مع بثك لمدة 3 دقائق.",
-                    color = Color(0xFFE7DDED), fontSize = 10.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(
-                        Modifier.weight(1f).height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Brand)
-                            .clickable(enabled = !battleResponding) {
-                                scope.launch {
-                                    battleResponding = true
-                                    battleError = null
-                                    try {
-                                        val result = withContext(Dispatchers.IO) {
-                                            repository.respondLiveBattleInvite(incomingBattleInvite.id, true)
-                                        }
-                                        liveBattleState = withContext(Dispatchers.IO) {
-                                            repository.loadLiveBattleState(roomName)
-                                        }
-                                        if (result == "active") battleError = null
-                                    } catch (e: Exception) {
-                                        battleError = e.message ?: "تعذر بدء التحدي"
-                                    } finally { battleResponding = false }
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(if (battleResponding) "..." else "ابدأ التحدي",
-                            color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Box(
-                        Modifier.weight(1f).height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF51475A))
-                            .clickable(enabled = !battleResponding) {
-                                scope.launch {
-                                    battleResponding = true
-                                    battleError = null
-                                    try {
-                                        withContext(Dispatchers.IO) {
-                                            repository.respondLiveBattleInvite(incomingBattleInvite.id, false)
-                                        }
-                                        liveBattleState = null
-                                    } catch (e: Exception) {
-                                        battleError = e.message ?: "تعذر إلغاء التحدي"
-                                    } finally { battleResponding = false }
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("إلغاء التحدي", color = Color.White, fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
     if (showRoomDetailsDialog) {
         AlertDialog(
             onDismissRequest = { showRoomDetailsDialog = false },
@@ -3593,6 +3525,74 @@ private fun VideoLiveRoomScreen(
 
         }
 
+    if (incomingBattleInvite != null) {
+        Box(
+            Modifier.align(Alignment.TopCenter)
+                .padding(top = 142.dp, start = 12.dp, end = 12.dp)
+                .widthIn(max = 320.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xEE21172D))
+                .padding(horizontal = 12.dp, vertical = 9.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("⚔ دعوة تحدي مباشرة", color = Color.White, fontSize = 12.sp,
+                    fontWeight = FontWeight.Black)
+                Text("${incomingBattleInvite.challengerName} يريد بدء تحدٍ مع بثك لمدة 3 دقائق.",
+                    color = Color(0xFFE7DDED), fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier.weight(1f).height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Brand)
+                            .clickable(enabled = !battleResponding) {
+                                scope.launch {
+                                    battleResponding = true
+                                    battleError = null
+                                    try {
+                                        val result = withContext(Dispatchers.IO) {
+                                            repository.respondLiveBattleInvite(incomingBattleInvite.id, true)
+                                        }
+                                        liveBattleState = withContext(Dispatchers.IO) {
+                                            repository.loadLiveBattleState(roomName)
+                                        }
+                                        if (result == "active") battleError = null
+                                    } catch (e: Exception) {
+                                        battleError = e.message ?: "تعذر بدء التحدي"
+                                    } finally { battleResponding = false }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (battleResponding) "..." else "ابدأ التحدي",
+                            color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(
+                        Modifier.weight(1f).height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF51475A))
+                            .clickable(enabled = !battleResponding) {
+                                scope.launch {
+                                    battleResponding = true
+                                    battleError = null
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            repository.respondLiveBattleInvite(incomingBattleInvite.id, false)
+                                        }
+                                        liveBattleState = null
+                                    } catch (e: Exception) {
+                                        battleError = e.message ?: "تعذر إلغاء التحدي"
+                                    } finally { battleResponding = false }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("إلغاء التحدي", color = Color.White, fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
         liveBattleState?.takeIf { it.status == "active" || it.status == "completed" || (it.status == "pending" && it.challengerId == repository.currentUserId()) }?.let { battle ->
             LiveBattleScoreBoard(
                 battle = battle,
