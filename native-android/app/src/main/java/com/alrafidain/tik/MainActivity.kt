@@ -2418,7 +2418,8 @@ private fun VideoLiveRoomScreen(
     var cameraEnabled by remember(roomName) { mutableStateOf(false) }
     var micEnabled by remember(roomName) { mutableStateOf(false) }
     var connectionState by remember(roomName) { mutableStateOf("جارٍ الاتصال بالغرفة...") }
-    var connectionError by remember(roomName) { mutableStateOf<String?>(null) }
+    val connectionErrorState = remember(roomName) { mutableStateOf<String?>(null) }
+    var connectionError by connectionErrorState
     var connected by remember(roomName) { mutableStateOf(false) }
     var credentials by remember(roomName) { mutableStateOf<LiveKitCredentials?>(null) }
     var remoteVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
@@ -2426,7 +2427,8 @@ private fun VideoLiveRoomScreen(
     var localVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
     var liveFilterProcessor by remember(roomName) { mutableStateOf<LiveYuvFilterProcessor?>(null) }
     var selectedLiveLook by remember(roomName) { mutableStateOf(initialLook) }
-    var showEndBroadcastDialog by remember(roomName) { mutableStateOf(false) }
+    val showEndBroadcastDialogState = remember(roomName) { mutableStateOf(false) }
+    var showEndBroadcastDialog by showEndBroadcastDialogState
     var liveElapsedSeconds by remember(roomName) { mutableLongStateOf(0L) }
     var permissionPurpose by remember(roomName) { mutableStateOf("startup") }
     var showChat by remember(roomName) { mutableStateOf(true) }
@@ -2607,9 +2609,12 @@ private fun VideoLiveRoomScreen(
     var sendingChat by remember(roomName) { mutableStateOf(false) }
     var chatRefreshKey by remember(roomName) { mutableStateOf(0) }
     var showMenu by remember(roomName) { mutableStateOf(false) }
-    var showViewersDialog by remember(roomName) { mutableStateOf(false) }
-    var showRoomDetailsDialog by remember(roomName) { mutableStateOf(false) }
-    var showGiftsDialog by remember(roomName) { mutableStateOf(false) }
+    val showViewersDialogState = remember(roomName) { mutableStateOf(false) }
+    var showViewersDialog by showViewersDialogState
+    val showRoomDetailsDialogState = remember(roomName) { mutableStateOf(false) }
+    var showRoomDetailsDialog by showRoomDetailsDialogState
+    val showGiftsDialogState = remember(roomName) { mutableStateOf(false) }
+    var showGiftsDialog by showGiftsDialogState
     var giftReceiverId by remember(roomName) { mutableStateOf<String?>(null) }
     var isFollowingHost by remember(roomName) { mutableStateOf(false) }
     var followHostBusy by remember(roomName) { mutableStateOf(false) }
@@ -2632,23 +2637,36 @@ private fun VideoLiveRoomScreen(
     var broadcastOwnerCreatorLevel by remember(roomName) { mutableIntStateOf(1) }
     var broadcastOwnerPublicId by remember(roomName) { mutableStateOf("—") }
     var broadcastOwnerId by remember(roomName) { mutableStateOf<String?>(repository.currentUserId().takeIf { isHost }) }
-    var selectedBroadcastProfileId by remember(roomName) { mutableStateOf<String?>(null) }
-    var showReportDialog by remember(roomName) { mutableStateOf(false) }
-    var showBattleChooser by remember(roomName) { mutableStateOf(false) }
-    var battleRooms by remember(roomName) { mutableStateOf<List<LiveRoomInfo>>(emptyList()) }
-    var battleRoomsLoading by remember(roomName) { mutableStateOf(false) }
-    var battleSending by remember(roomName) { mutableStateOf(false) }
-    var battleResponding by remember(roomName) { mutableStateOf(false) }
-    var battleError by remember(roomName) { mutableStateOf<String?>(null) }
-    var liveBattleState by remember(roomName) { mutableStateOf<LiveBattleState?>(null) }
+    val selectedBroadcastProfileIdState = remember(roomName) { mutableStateOf<String?>(null) }
+    var selectedBroadcastProfileId by selectedBroadcastProfileIdState
+    val showReportDialogState = remember(roomName) { mutableStateOf(false) }
+    var showReportDialog by showReportDialogState
+    val showBattleChooserState = remember(roomName) { mutableStateOf(false) }
+    var showBattleChooser by showBattleChooserState
+    val battleRoomsState = remember(roomName) { mutableStateOf<List<LiveRoomInfo>>(emptyList()) }
+    var battleRooms by battleRoomsState
+    val battleRoomsLoadingState = remember(roomName) { mutableStateOf(false) }
+    var battleRoomsLoading by battleRoomsLoadingState
+    val battleSendingState = remember(roomName) { mutableStateOf(false) }
+    var battleSending by battleSendingState
+    val battleRespondingState = remember(roomName) { mutableStateOf(false) }
+    var battleResponding by battleRespondingState
+    val battleErrorState = remember(roomName) { mutableStateOf<String?>(null) }
+    var battleError by battleErrorState
+    val liveBattleStateState = remember(roomName) { mutableStateOf<LiveBattleState?>(null) }
+    var liveBattleState by liveBattleStateState
     var showBattleResult by remember(roomName) { mutableStateOf(false) }
     var battleOpponentRoom by remember(roomName) { mutableStateOf<Room?>(null) }
     var battleOpponentVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
-    var guestRequests by remember(roomName) { mutableStateOf<List<LiveRoomGuestRequest>>(emptyList()) }
+    val guestRequestsState = remember(roomName) { mutableStateOf<List<LiveRoomGuestRequest>>(emptyList()) }
+    var guestRequests by guestRequestsState
     var guestRequestStatus by remember(roomName) { mutableStateOf<String?>(null) }
-    var guestBusy by remember(roomName) { mutableStateOf(false) }
-    var showGuestManager by remember(roomName) { mutableStateOf(false) }
-    var guestMessage by remember(roomName) { mutableStateOf<String?>(null) }
+    val guestBusyState = remember(roomName) { mutableStateOf(false) }
+    var guestBusy by guestBusyState
+    val showGuestManagerState = remember(roomName) { mutableStateOf(false) }
+    var showGuestManager by showGuestManagerState
+    val guestMessageState = remember(roomName) { mutableStateOf<String?>(null) }
+    var guestMessage by guestMessageState
     var activeLiveRoomInfo by remember(roomName) { mutableStateOf<LiveRoomInfo?>(null) }
 
     fun openBattleRoomPicker() {
@@ -2849,394 +2867,7 @@ private fun VideoLiveRoomScreen(
             }
         }
     }
-    if (showEndBroadcastDialog) {
-        AlertDialog(
-            onDismissRequest = { showEndBroadcastDialog = false },
-            title = { Text("إنهاء البث؟") },
-            text = { Text("راح ينتهي البث وتطلع من الغرفة وترجع لقائمة البثوث.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showEndBroadcastDialog = false
-                    scope.launch {
-                        try {
-                            withContext(Dispatchers.IO) { repository.endLiveRoom(roomName) }
-                            runCatching { liveRoom.localParticipant.setCameraEnabled(false) }
-                            runCatching { liveRoom.localParticipant.setMicrophoneEnabled(false) }
-                            runCatching { liveRoom.disconnect() }
-                            onBack()
-                        } catch (e: Exception) {
-                            connectionError = e.message ?: "تعذر إنهاء البث"
-                        }
-                    }
-                }) { Text("إنهاء البث", color = Brand) }
-            },
-            dismissButton = { TextButton(onClick = { showEndBroadcastDialog = false }) { Text("إلغاء") } }
-        )
-    }
-    if (showBattleChooser) {
-        AlertDialog(
-            onDismissRequest = { if (!battleSending) showBattleChooser = false },
-            title = { Text("⚔ تحديات البث المباشر") },
-            text = {
-                Column(Modifier.fillMaxWidth().heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("اختَر حساباً يبث الآن حتى ترسل له دعوة تحدي", color = Muted, fontSize = 12.sp)
-                    battleError?.let { Text(it, color = Brand, fontSize = 11.sp) }
-                    if (battleRoomsLoading) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Brand)
-                        }
-                    } else if (battleRooms.isEmpty()) {
-                        Text("ماكو حسابات ثانية فاتحة بث حالياً.", color = Muted, fontSize = 12.sp)
-                    } else {
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            items(battleRooms) { target ->
-                                Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0xFFF3F0F7))
-                                        .clickable(enabled = !battleSending) {
-                                            scope.launch {
-                                                battleSending = true
-                                                battleError = null
-                                                try {
-                                                    withContext(Dispatchers.IO) {
-                                                        repository.createLiveBattleInvite(roomName, target.roomKey)
-                                                    }
-                                                    showBattleChooser = false
-                                                    liveBattleState = withContext(Dispatchers.IO) { repository.loadLiveBattleState(roomName) }
-                                                } catch (e: Exception) {
-                                                    battleError = e.message ?: "تعذر إرسال دعوة التحدي"
-                                                } finally { battleSending = false }
-                                            }
-                                        }.padding(9.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF443452))) {
-                                        if (!target.ownerAvatar.isNullOrBlank()) {
-                                            AsyncImage(model = target.ownerAvatar, contentDescription = target.ownerName,
-                                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                        } else Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.align(Alignment.Center))
-                                    }
-                                    Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
-                                        Text(target.ownerName, color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                        Text(target.title, color = Muted, fontSize = 10.sp, maxLines = 1,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    }
-                                    Text(if (battleSending) "..." else "دعوة ⚔", color = Brand, fontWeight = FontWeight.Black, fontSize = 11.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = !battleSending, onClick = { showBattleChooser = false }) { Text("إغلاق") }
-            }
-        )
-    }
-    val incomingBattleInvite = liveBattleState?.takeIf {
-        isHost && it.status == "pending" && it.opponentId == repository.currentUserId()
-    }
-    if (incomingBattleInvite != null) {
-        AlertDialog(
-            onDismissRequest = { },
-            title = { Text("⚔ وصلتك دعوة تحدي") },
-            text = { Text(incomingBattleInvite.challengerName + " يريد يتحدى بثك لمدة 3 دقائق. تقبل التحدي؟") },
-            confirmButton = {
-                TextButton(enabled = !battleResponding, onClick = {
-                    scope.launch {
-                        battleResponding = true
-                        try {
-                            withContext(Dispatchers.IO) { repository.respondLiveBattleInvite(incomingBattleInvite.id, true) }
-                            liveBattleState = withContext(Dispatchers.IO) { repository.loadLiveBattleState(roomName) }
-                        } catch (e: Exception) { battleError = e.message ?: "تعذر قبول التحدي" }
-                        finally { battleResponding = false }
-                    }
-                }) { Text(if (battleResponding) "..." else "قبول التحدي", color = Brand, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(enabled = !battleResponding, onClick = {
-                    scope.launch {
-                        battleResponding = true
-                        try {
-                            withContext(Dispatchers.IO) { repository.respondLiveBattleInvite(incomingBattleInvite.id, false) }
-                            liveBattleState = null
-                        } catch (e: Exception) { battleError = e.message ?: "تعذر رفض التحدي" }
-                        finally { battleResponding = false }
-                    }
-                }) { Text("رفض") }
-            }
-        )
-    }
-    if (showRoomDetailsDialog) {
-        AlertDialog(
-            onDismissRequest = { showRoomDetailsDialog = false },
-            title = { Text("تفاصيل البث") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("صاحب البث: $broadcastOwnerName")
-                    Text("مدة البث: ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}")
-                    Text("💎 مجموع الدعم: ${formatLiveGiftValue(liveGiftRoomStats.totalDiamonds)}")
-                    Text("🎁 عدد الهدايا: ${liveGiftRoomStats.giftUnits}")
-                    Text("👥 عدد الداعمين: ${liveGiftRoomStats.supporterCount}")
-                    Text("⭐ ${if (isHost) "الماسات المستلمة" else "الماسات التي دعمت بها"}: ${formatLiveGiftValue(if (isHost) liveGiftRoomStats.myReceivedDiamonds else liveGiftRoomStats.mySentDiamonds)}")
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showRoomDetailsDialog = false }) { Text("إغلاق") }
-            }
-        )
-    }
-    if (showViewersDialog) {
-        val participantIds = liveRoom.remoteParticipants.values.mapNotNull { it.identity?.value }.distinct()
-        AlertDialog(
-            onDismissRequest = { showViewersDialog = false },
-            title = { Text("الموجودون في البث (${participantIds.size + if (isHost) 1 else 0})") },
-            text = {
-                Column {
-                    if (isHost) Text("أنت: صاحب البث", fontWeight = FontWeight.Bold)
-                    if (participantIds.isEmpty()) Text("حالياً ماكو مشاهدين غيرك.")
-                    else participantIds.forEachIndexed { index, participantId ->
-                        Text("${index + 1}. $participantId", modifier = Modifier.padding(vertical = 4.dp))
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showViewersDialog = false }) { Text("إغلاق") } }
-        )
-    }
-    LaunchedEffect(roomName, connected, isHost) {
-        if (connected && !isHost) {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    repository.loadLiveRooms().firstOrNull { it.roomKey == roomName }
-                }
-            }.onSuccess { room ->
-                giftReceiverId = room?.ownerId?.takeIf { it.isNotBlank() }
-                giftOwnerName = room?.ownerName?.ifBlank { "صاحب البث" } ?: "صاحب البث"
-            }.onFailure { giftMessage = it.message ?: "تعذر تحميل بيانات صاحب البث" }
-        }
-    }
-    LaunchedEffect(giftReceiverId, connected) {
-        val ownerId = giftReceiverId
-        val myId = repository.currentUserId()
-        if (connected && !ownerId.isNullOrBlank() && ownerId != myId) {
-            isFollowingHost = withContext(Dispatchers.IO) {
-                runCatching { repository.isFollowing(ownerId) }.getOrDefault(false)
-            }
-        } else {
-            isFollowingHost = false
-        }
-    }
-    LaunchedEffect(roomName, connected, isHost) {
-        if (connected) {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    if (isHost) {
-                        val userId = repository.currentUserId() ?: throw IllegalStateException("تعذر تحديد حساب صاحب البث")
-                        repository.loadPublicProfile(userId)
-                    } else {
-                        val ownerId = repository.loadLiveRooms().firstOrNull { it.roomKey == roomName }?.ownerId
-                            ?: throw IllegalStateException("تعذر العثور على صاحب البث")
-                        repository.loadPublicProfile(ownerId)
-                    }
-                }
-            }.onSuccess { profile ->
-                broadcastOwnerId = profile.id
-                broadcastOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "مستخدم" } }
-                broadcastOwnerAvatar = profile.avatarUrl
-                broadcastOwnerCreatorLevel = profile.creatorLevel
-                broadcastOwnerPublicId = profile.publicId.takeIf { it > 0L }?.toString() ?: "—"
-                giftReceiverId = profile.id
-                giftOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "صاحب البث" } }
-            }
-        }
-    }
-    fun openLiveGiftShop() {
-        showGiftsDialog = true
-        if (liveGiftCatalog.isEmpty()) {
-            giftCatalogLoading = true
-            scope.launch {
-                try {
-                    val loaded = withContext(Dispatchers.IO) { repository.loadLiveGiftCatalog() }
-                    liveGiftCatalog = loaded
-                    if (loaded.none { it.key == selectedGiftKey }) selectedGiftKey = loaded.firstOrNull()?.key ?: "rose"
-                    giftWalletBalance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
-                    giftMessage = null
-                } catch (e: Exception) {
-                    giftMessage = e.message ?: "تعذر تحميل متجر الهدايا"
-                } finally { giftCatalogLoading = false }
-            }
-        } else {
-            scope.launch {
-                runCatching { withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() } }
-                    .onSuccess { giftWalletBalance = it }
-            }
-        }
-    }
-    fun sendLiveGiftFromDialog() {
-        val receiverId = giftReceiverId ?: return
-        val gift = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey } ?: return
-        val total = gift.coinCost.toLong() * selectedGiftQuantity
-        if (total <= 0 || total > giftWalletBalance) {
-            giftMessage = "رصيد الماسات غير كافٍ"
-            return
-        }
-        giftSending = true
-        giftMessage = null
-        scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    repository.sendLiveGift(roomName, receiverId, gift.key, selectedGiftQuantity)
-                }
-                giftWalletBalance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
-                giftMessage = null
-                showGiftsDialog = false
-            } catch (e: Exception) {
-                giftMessage = e.message ?: "تعذر إرسال الهدية"
-            } finally { giftSending = false }
-        }
-    }
-    if (showGiftsDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!giftSending) { showGiftsDialog = false; giftMessage = null } },
-            title = {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("متجر الهدايا", color = Color.White, fontWeight = FontWeight.Black)
-                    Text("إلى $giftOwnerName", color = Color(0xFFBFB4CB), fontSize = 12.sp)
-                    Text("رصيدك: 💎 $giftWalletBalance", color = Color(0xFFFFD36B), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-            },
-            text = {
-                Column(
-                    Modifier.fillMaxWidth().heightIn(max = 490.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    listOf("الكل", "خفيفة", "حيوانات", "ملكية", "أسطورية").chunked(3).forEach { categories ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            categories.forEach { category ->
-                                FilterChip(
-                                    selected = giftCategory == category,
-                                    onClick = { giftCategory = category },
-                                    label = { Text(category, fontSize = 10.sp) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = Color(0xFF2A2035),
-                                        selectedContainerColor = Color(0xFF77305C),
-                                        labelColor = Color(0xFFD8CDE2),
-                                        selectedLabelColor = Color.White
-                                    )
-                                )
-                            }
-                        }
-                    }
-                    if (giftCatalogLoading) {
-                        Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = Brand)
-                        }
-                    } else {
-                        val visible = liveGiftCatalog.filter { item ->
-                            item.coinCost in 1..30000 && when (giftCategory) {
-                                "خفيفة" -> item.coinCost <= 100
-                                "حيوانات" -> item.key in setOf("giraffe","eagle","tiger","lion","dark_lion","dragon","phoenix")
-                                "ملكية" -> item.key in setOf("crown","sports_car","rocket","castle")
-                                "أسطورية" -> item.coinCost >= 2000
-                                else -> true
-                            }
-                        }
-                        visible.chunked(3).forEach { rowItems ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                rowItems.forEach { item ->
-                                    val selectedItem = selectedGiftKey == item.key
-                                    Column(
-                                        Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
-                                            .background(
-                                                Brush.linearGradient(
-                                                    if (selectedItem) listOf(Color(0xFF642748), Color(0xFF311A3D))
-                                                    else listOf(Color(0xFF2A2035), Color(0xFF191321))
-                                                )
-                                            )
-                                            .border(
-                                                if (selectedItem) 2.dp else 1.dp,
-                                                if (selectedItem) Color(0xFFFF4D87) else Color(0xFF493A56),
-                                                RoundedCornerShape(15.dp)
-                                            )
-                                            .clickable {
-                                                selectedGiftKey = item.key
-                                                selectedGiftQuantity = 1
-                                            }.padding(vertical = 9.dp, horizontal = 3.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        LiveGiftArtwork(item.key, item.emoji, size = 58)
-                                        Text(item.name, fontSize = 10.sp, maxLines = 1, fontWeight = FontWeight.Bold, color = Color.White)
-                                        Text("💎 ${item.coinCost}", fontSize = 10.sp, color = Color(0xFFFFD36B), fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
-                    }
-                    val selected = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey }
-                    if (selected != null) {
-                        Text("الكمية", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(1,5,10,20).forEach { qty ->
-                                FilterChip(
-                                    selected = selectedGiftQuantity == qty,
-                                    onClick = { selectedGiftQuantity = qty },
-                                    label = { Text("×$qty") },
-                                    modifier = Modifier.weight(1f),
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = Color(0xFF2A2035),
-                                        selectedContainerColor = Color(0xFF77305C),
-                                        labelColor = Color(0xFFD8CDE2),
-                                        selectedLabelColor = Color.White
-                                    )
-                                )
-                            }
-                        }
-                        Text("الإجمالي: 💎 ${selected.coinCost.toLong() * selectedGiftQuantity} ماسة",
-                            color = Color(0xFFFFD36B), fontWeight = FontWeight.Black)
-                    }
-                    if (giftReceiverId == null) Text("جاري تحميل بيانات صاحب البث...", color = Brand)
-                    giftMessage?.let { Text(it, color = Brand, fontSize = 12.sp) }
-                    if (giftSending) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Brand)
-                }
-            },
-            containerColor = Color(0xFF170F22),
-            titleContentColor = Color.White,
-            textContentColor = Color(0xFFE8E0EF),
-            shape = RoundedCornerShape(26.dp),
-            confirmButton = {
-                val selected = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey }
-                val total = (selected?.coinCost ?: 0).toLong() * selectedGiftQuantity
-                Button(
-                    enabled = !giftSending && !giftCatalogLoading && giftReceiverId != null &&
-                        selected != null && total > 0L && total <= giftWalletBalance,
-                    onClick = { sendLiveGiftFromDialog() },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFE62E78),
-                        contentColor = Color.White,
-                        disabledContainerColor = Color(0xFF493A50),
-                        disabledContentColor = Color(0xFFB7AEBE)
-                    )
-                ) { Text(if (giftSending) "جارٍ الإرسال..." else "إرسال الهدية", fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !giftSending,
-                    onClick = { showGiftsDialog = false; giftMessage = null },
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFFF6B9D))
-                ) { Text("إلغاء") }
-            }
-        )
-    }
-    if (showReportDialog) {
-        AlertDialog(
-            onDismissRequest = { showReportDialog = false },
-            title = { Text("الإبلاغ عن الغرفة") },
-            text = { Text("ميزة إرسال البلاغات إلى الإدارة غير مربوطة حالياً. الغرفة: $roomName") },
-            confirmButton = { TextButton(onClick = { showReportDialog = false }) { Text("حسناً") } }
-        )
-    }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Keep challenger on the left and opponent on the right on both devices.
         if (liveBattleState?.status == "active" && battleOpponentRoom != null) {
             val mainTrack = if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack
@@ -3770,6 +3401,500 @@ private fun VideoLiveRoomScreen(
                 }
             }
         }
+    }
+
+    VideoLiveRoomDialogs(
+        state = VideoLiveRoomDialogState(
+            showEndBroadcastDialog = showEndBroadcastDialogState,
+            connectionError = connectionErrorState,
+            showBattleChooser = showBattleChooserState,
+            battleSending = battleSendingState,
+            battleError = battleErrorState,
+            battleRoomsLoading = battleRoomsLoadingState,
+            battleRooms = battleRoomsState,
+            liveBattleState = liveBattleStateState,
+            battleResponding = battleRespondingState,
+            showRoomDetailsDialog = showRoomDetailsDialogState,
+            showViewersDialog = showViewersDialogState,
+            showGiftsDialog = showGiftsDialogState,
+            showReportDialog = showReportDialogState,
+            showGuestManager = showGuestManagerState,
+            guestBusy = guestBusyState,
+            guestMessage = guestMessageState,
+            guestRequests = guestRequestsState,
+            selectedBroadcastProfileId = selectedBroadcastProfileIdState
+        ),
+        repository = repository,
+        roomName = roomName,
+        isHost = isHost,
+        scope = scope,
+        liveRoom = liveRoom,
+        onBack = onBack,
+        onSendLiveGift = { sendLiveGiftFromDialog() },
+        liveElapsedSeconds = liveElapsedSeconds,
+        liveGiftRoomStats = liveGiftRoomStats,
+        broadcastOwnerName = broadcastOwnerName,
+        giftOwnerName = giftOwnerName,
+        giftWalletBalance = giftWalletBalance,
+        giftCategory = giftCategory,
+        giftCatalogLoading = giftCatalogLoading,
+        liveGiftCatalog = liveGiftCatalog,
+        selectedGiftKey = selectedGiftKey,
+        selectedGiftQuantity = selectedGiftQuantity,
+        giftReceiverId = giftReceiverId
+    )
+
+
+}
+
+
+private data class VideoLiveRoomDialogState(
+    val showEndBroadcastDialog: androidx.compose.runtime.MutableState<Boolean>,
+    val connectionError: androidx.compose.runtime.MutableState<String?>,
+    val showBattleChooser: androidx.compose.runtime.MutableState<Boolean>,
+    val battleSending: androidx.compose.runtime.MutableState<Boolean>,
+    val battleError: androidx.compose.runtime.MutableState<String?>,
+    val battleRoomsLoading: androidx.compose.runtime.MutableState<Boolean>,
+    val battleRooms: androidx.compose.runtime.MutableState<List<LiveRoomInfo>>,
+    val liveBattleState: androidx.compose.runtime.MutableState<LiveBattleState?>,
+    val battleResponding: androidx.compose.runtime.MutableState<Boolean>,
+    val showRoomDetailsDialog: androidx.compose.runtime.MutableState<Boolean>,
+    val showViewersDialog: androidx.compose.runtime.MutableState<Boolean>,
+    val showGiftsDialog: androidx.compose.runtime.MutableState<Boolean>,
+    val showReportDialog: androidx.compose.runtime.MutableState<Boolean>,
+    val showGuestManager: androidx.compose.runtime.MutableState<Boolean>,
+    val guestBusy: androidx.compose.runtime.MutableState<Boolean>,
+    val guestMessage: androidx.compose.runtime.MutableState<String?>,
+    val guestRequests: androidx.compose.runtime.MutableState<List<LiveRoomGuestRequest>>,
+    val selectedBroadcastProfileId: androidx.compose.runtime.MutableState<String?>
+)
+
+@Composable
+private fun VideoLiveRoomDialogs(
+    state: VideoLiveRoomDialogState,
+    repository: SupabaseRepository,
+    roomName: String,
+    isHost: Boolean,
+    scope: kotlinx.coroutines.CoroutineScope,
+    liveRoom: Room,
+    onBack: () -> Unit,
+    onSendLiveGift: () -> Unit,
+    liveElapsedSeconds: Long,
+    liveGiftRoomStats: LiveGiftRoomStats,
+    broadcastOwnerName: String,
+    giftOwnerName: String,
+    giftWalletBalance: Long,
+    giftCategory: String,
+    giftCatalogLoading: Boolean,
+    liveGiftCatalog: List<LiveGiftItem>,
+    selectedGiftKey: String,
+    selectedGiftQuantity: Int,
+    giftReceiverId: String?
+) {
+    var showEndBroadcastDialog by state.showEndBroadcastDialog
+    var connectionError by state.connectionError
+    var showBattleChooser by state.showBattleChooser
+    var battleSending by state.battleSending
+    var battleError by state.battleError
+    var battleRoomsLoading by state.battleRoomsLoading
+    var battleRooms by state.battleRooms
+    var liveBattleState by state.liveBattleState
+    var battleResponding by state.battleResponding
+    var showRoomDetailsDialog by state.showRoomDetailsDialog
+    var showViewersDialog by state.showViewersDialog
+    var showGiftsDialog by state.showGiftsDialog
+    var showReportDialog by state.showReportDialog
+    var showGuestManager by state.showGuestManager
+    var guestBusy by state.guestBusy
+    var guestMessage by state.guestMessage
+    var guestRequests by state.guestRequests
+    var selectedBroadcastProfileId by state.selectedBroadcastProfileId
+    if (showEndBroadcastDialog) {
+        AlertDialog(
+            onDismissRequest = { showEndBroadcastDialog = false },
+            title = { Text("إنهاء البث؟") },
+            text = { Text("راح ينتهي البث وتطلع من الغرفة وترجع لقائمة البثوث.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showEndBroadcastDialog = false
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { repository.endLiveRoom(roomName) }
+                            runCatching { liveRoom.localParticipant.setCameraEnabled(false) }
+                            runCatching { liveRoom.localParticipant.setMicrophoneEnabled(false) }
+                            runCatching { liveRoom.disconnect() }
+                            onBack()
+                        } catch (e: Exception) {
+                            connectionError = e.message ?: "تعذر إنهاء البث"
+                        }
+                    }
+                }) { Text("إنهاء البث", color = Brand) }
+            },
+            dismissButton = { TextButton(onClick = { showEndBroadcastDialog = false }) { Text("إلغاء") } }
+        )
+    }
+    if (showBattleChooser) {
+        AlertDialog(
+            onDismissRequest = { if (!battleSending) showBattleChooser = false },
+            title = { Text("⚔ تحديات البث المباشر") },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("اختَر حساباً يبث الآن حتى ترسل له دعوة تحدي", color = Muted, fontSize = 12.sp)
+                    battleError?.let { Text(it, color = Brand, fontSize = 11.sp) }
+                    if (battleRoomsLoading) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Brand)
+                        }
+                    } else if (battleRooms.isEmpty()) {
+                        Text("ماكو حسابات ثانية فاتحة بث حالياً.", color = Muted, fontSize = 12.sp)
+                    } else {
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            items(battleRooms) { target ->
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFFF3F0F7))
+                                        .clickable(enabled = !battleSending) {
+                                            scope.launch {
+                                                battleSending = true
+                                                battleError = null
+                                                try {
+                                                    withContext(Dispatchers.IO) {
+                                                        repository.createLiveBattleInvite(roomName, target.roomKey)
+                                                    }
+                                                    showBattleChooser = false
+                                                    liveBattleState = withContext(Dispatchers.IO) { repository.loadLiveBattleState(roomName) }
+                                                } catch (e: Exception) {
+                                                    battleError = e.message ?: "تعذر إرسال دعوة التحدي"
+                                                } finally { battleSending = false }
+                                            }
+                                        }.padding(9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF443452))) {
+                                        if (!target.ownerAvatar.isNullOrBlank()) {
+                                            AsyncImage(model = target.ownerAvatar, contentDescription = target.ownerName,
+                                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                        } else Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.align(Alignment.Center))
+                                    }
+                                    Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
+                                        Text(target.ownerName, color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        Text(target.title, color = Muted, fontSize = 10.sp, maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    }
+                                    Text(if (battleSending) "..." else "دعوة ⚔", color = Brand, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !battleSending, onClick = { showBattleChooser = false }) { Text("إغلاق") }
+            }
+        )
+    }
+    val incomingBattleInvite = liveBattleState?.takeIf {
+        isHost && it.status == "pending" && it.opponentId == repository.currentUserId()
+    }
+    if (incomingBattleInvite != null) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("⚔ وصلتك دعوة تحدي") },
+            text = { Text(incomingBattleInvite.challengerName + " يريد يتحدى بثك لمدة 3 دقائق. تقبل التحدي؟") },
+            confirmButton = {
+                TextButton(enabled = !battleResponding, onClick = {
+                    scope.launch {
+                        battleResponding = true
+                        try {
+                            withContext(Dispatchers.IO) { repository.respondLiveBattleInvite(incomingBattleInvite.id, true) }
+                            liveBattleState = withContext(Dispatchers.IO) { repository.loadLiveBattleState(roomName) }
+                        } catch (e: Exception) { battleError = e.message ?: "تعذر قبول التحدي" }
+                        finally { battleResponding = false }
+                    }
+                }) { Text(if (battleResponding) "..." else "قبول التحدي", color = Brand, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(enabled = !battleResponding, onClick = {
+                    scope.launch {
+                        battleResponding = true
+                        try {
+                            withContext(Dispatchers.IO) { repository.respondLiveBattleInvite(incomingBattleInvite.id, false) }
+                            liveBattleState = null
+                        } catch (e: Exception) { battleError = e.message ?: "تعذر رفض التحدي" }
+                        finally { battleResponding = false }
+                    }
+                }) { Text("رفض") }
+            }
+        )
+    }
+    if (showRoomDetailsDialog) {
+        AlertDialog(
+            onDismissRequest = { showRoomDetailsDialog = false },
+            title = { Text("تفاصيل البث") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("صاحب البث: $broadcastOwnerName")
+                    Text("مدة البث: ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}")
+                    Text("💎 مجموع الدعم: ${formatLiveGiftValue(liveGiftRoomStats.totalDiamonds)}")
+                    Text("🎁 عدد الهدايا: ${liveGiftRoomStats.giftUnits}")
+                    Text("👥 عدد الداعمين: ${liveGiftRoomStats.supporterCount}")
+                    Text("⭐ ${if (isHost) "الماسات المستلمة" else "الماسات التي دعمت بها"}: ${formatLiveGiftValue(if (isHost) liveGiftRoomStats.myReceivedDiamonds else liveGiftRoomStats.mySentDiamonds)}")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRoomDetailsDialog = false }) { Text("إغلاق") }
+            }
+        )
+    }
+    if (showViewersDialog) {
+        val participantIds = liveRoom.remoteParticipants.values.mapNotNull { it.identity?.value }.distinct()
+        AlertDialog(
+            onDismissRequest = { showViewersDialog = false },
+            title = { Text("الموجودون في البث (${participantIds.size + if (isHost) 1 else 0})") },
+            text = {
+                Column {
+                    if (isHost) Text("أنت: صاحب البث", fontWeight = FontWeight.Bold)
+                    if (participantIds.isEmpty()) Text("حالياً ماكو مشاهدين غيرك.")
+                    else participantIds.forEachIndexed { index, participantId ->
+                        Text("${index + 1}. $participantId", modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showViewersDialog = false }) { Text("إغلاق") } }
+        )
+    }
+    LaunchedEffect(roomName, connected, isHost) {
+        if (connected && !isHost) {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    repository.loadLiveRooms().firstOrNull { it.roomKey == roomName }
+                }
+            }.onSuccess { room ->
+                giftReceiverId = room?.ownerId?.takeIf { it.isNotBlank() }
+                giftOwnerName = room?.ownerName?.ifBlank { "صاحب البث" } ?: "صاحب البث"
+            }.onFailure { giftMessage = it.message ?: "تعذر تحميل بيانات صاحب البث" }
+        }
+    }
+    LaunchedEffect(giftReceiverId, connected) {
+        val ownerId = giftReceiverId
+        val myId = repository.currentUserId()
+        if (connected && !ownerId.isNullOrBlank() && ownerId != myId) {
+            isFollowingHost = withContext(Dispatchers.IO) {
+                runCatching { repository.isFollowing(ownerId) }.getOrDefault(false)
+            }
+        } else {
+            isFollowingHost = false
+        }
+    }
+    LaunchedEffect(roomName, connected, isHost) {
+        if (connected) {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    if (isHost) {
+                        val userId = repository.currentUserId() ?: throw IllegalStateException("تعذر تحديد حساب صاحب البث")
+                        repository.loadPublicProfile(userId)
+                    } else {
+                        val ownerId = repository.loadLiveRooms().firstOrNull { it.roomKey == roomName }?.ownerId
+                            ?: throw IllegalStateException("تعذر العثور على صاحب البث")
+                        repository.loadPublicProfile(ownerId)
+                    }
+                }
+            }.onSuccess { profile ->
+                broadcastOwnerId = profile.id
+                broadcastOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "مستخدم" } }
+                broadcastOwnerAvatar = profile.avatarUrl
+                broadcastOwnerCreatorLevel = profile.creatorLevel
+                broadcastOwnerPublicId = profile.publicId.takeIf { it > 0L }?.toString() ?: "—"
+                giftReceiverId = profile.id
+                giftOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "صاحب البث" } }
+            }
+        }
+    }
+    fun openLiveGiftShop() {
+        showGiftsDialog = true
+        if (liveGiftCatalog.isEmpty()) {
+            giftCatalogLoading = true
+            scope.launch {
+                try {
+                    val loaded = withContext(Dispatchers.IO) { repository.loadLiveGiftCatalog() }
+                    liveGiftCatalog = loaded
+                    if (loaded.none { it.key == selectedGiftKey }) selectedGiftKey = loaded.firstOrNull()?.key ?: "rose"
+                    giftWalletBalance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
+                    giftMessage = null
+                } catch (e: Exception) {
+                    giftMessage = e.message ?: "تعذر تحميل متجر الهدايا"
+                } finally { giftCatalogLoading = false }
+            }
+        } else {
+            scope.launch {
+                runCatching { withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() } }
+                    .onSuccess { giftWalletBalance = it }
+            }
+        }
+    }
+    fun onSendLiveGift() {
+        val receiverId = giftReceiverId ?: return
+        val gift = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey } ?: return
+        val total = gift.coinCost.toLong() * selectedGiftQuantity
+        if (total <= 0 || total > giftWalletBalance) {
+            giftMessage = "رصيد الماسات غير كافٍ"
+            return
+        }
+        giftSending = true
+        giftMessage = null
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    repository.sendLiveGift(roomName, receiverId, gift.key, selectedGiftQuantity)
+                }
+                giftWalletBalance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
+                giftMessage = null
+                showGiftsDialog = false
+            } catch (e: Exception) {
+                giftMessage = e.message ?: "تعذر إرسال الهدية"
+            } finally { giftSending = false }
+        }
+    }
+    if (showGiftsDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!giftSending) { showGiftsDialog = false; giftMessage = null } },
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("متجر الهدايا", color = Color.White, fontWeight = FontWeight.Black)
+                    Text("إلى $giftOwnerName", color = Color(0xFFBFB4CB), fontSize = 12.sp)
+                    Text("رصيدك: 💎 $giftWalletBalance", color = Color(0xFFFFD36B), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 490.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    listOf("الكل", "خفيفة", "حيوانات", "ملكية", "أسطورية").chunked(3).forEach { categories ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            categories.forEach { category ->
+                                FilterChip(
+                                    selected = giftCategory == category,
+                                    onClick = { giftCategory = category },
+                                    label = { Text(category, fontSize = 10.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = Color(0xFF2A2035),
+                                        selectedContainerColor = Color(0xFF77305C),
+                                        labelColor = Color(0xFFD8CDE2),
+                                        selectedLabelColor = Color.White
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    if (giftCatalogLoading) {
+                        Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = Brand)
+                        }
+                    } else {
+                        val visible = liveGiftCatalog.filter { item ->
+                            item.coinCost in 1..30000 && when (giftCategory) {
+                                "خفيفة" -> item.coinCost <= 100
+                                "حيوانات" -> item.key in setOf("giraffe","eagle","tiger","lion","dark_lion","dragon","phoenix")
+                                "ملكية" -> item.key in setOf("crown","sports_car","rocket","castle")
+                                "أسطورية" -> item.coinCost >= 2000
+                                else -> true
+                            }
+                        }
+                        visible.chunked(3).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                rowItems.forEach { item ->
+                                    val selectedItem = selectedGiftKey == item.key
+                                    Column(
+                                        Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
+                                            .background(
+                                                Brush.linearGradient(
+                                                    if (selectedItem) listOf(Color(0xFF642748), Color(0xFF311A3D))
+                                                    else listOf(Color(0xFF2A2035), Color(0xFF191321))
+                                                )
+                                            )
+                                            .border(
+                                                if (selectedItem) 2.dp else 1.dp,
+                                                if (selectedItem) Color(0xFFFF4D87) else Color(0xFF493A56),
+                                                RoundedCornerShape(15.dp)
+                                            )
+                                            .clickable {
+                                                selectedGiftKey = item.key
+                                                selectedGiftQuantity = 1
+                                            }.padding(vertical = 9.dp, horizontal = 3.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        LiveGiftArtwork(item.key, item.emoji, size = 58)
+                                        Text(item.name, fontSize = 10.sp, maxLines = 1, fontWeight = FontWeight.Bold, color = Color.White)
+                                        Text("💎 ${item.coinCost}", fontSize = 10.sp, color = Color(0xFFFFD36B), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                    val selected = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey }
+                    if (selected != null) {
+                        Text("الكمية", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(1,5,10,20).forEach { qty ->
+                                FilterChip(
+                                    selected = selectedGiftQuantity == qty,
+                                    onClick = { selectedGiftQuantity = qty },
+                                    label = { Text("×$qty") },
+                                    modifier = Modifier.weight(1f),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = Color(0xFF2A2035),
+                                        selectedContainerColor = Color(0xFF77305C),
+                                        labelColor = Color(0xFFD8CDE2),
+                                        selectedLabelColor = Color.White
+                                    )
+                                )
+                            }
+                        }
+                        Text("الإجمالي: 💎 ${selected.coinCost.toLong() * selectedGiftQuantity} ماسة",
+                            color = Color(0xFFFFD36B), fontWeight = FontWeight.Black)
+                    }
+                    if (giftReceiverId == null) Text("جاري تحميل بيانات صاحب البث...", color = Brand)
+                    giftMessage?.let { Text(it, color = Brand, fontSize = 12.sp) }
+                    if (giftSending) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Brand)
+                }
+            },
+            containerColor = Color(0xFF170F22),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFE8E0EF),
+            shape = RoundedCornerShape(26.dp),
+            confirmButton = {
+                val selected = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey }
+                val total = (selected?.coinCost ?: 0).toLong() * selectedGiftQuantity
+                Button(
+                    enabled = !giftSending && !giftCatalogLoading && giftReceiverId != null &&
+                        selected != null && total > 0L && total <= giftWalletBalance,
+                    onClick = { onSendLiveGift() },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFE62E78),
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF493A50),
+                        disabledContentColor = Color(0xFFB7AEBE)
+                    )
+                ) { Text(if (giftSending) "جارٍ الإرسال..." else "إرسال الهدية", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !giftSending,
+                    onClick = { showGiftsDialog = false; giftMessage = null },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFFF6B9D))
+                ) { Text("إلغاء") }
+            }
+        )
+    }
+    if (showReportDialog) {
+        AlertDialog(
+            onDismissRequest = { showReportDialog = false },
+            title = { Text("الإبلاغ عن الغرفة") },
+            text = { Text("ميزة إرسال البلاغات إلى الإدارة غير مربوطة حالياً. الغرفة: $roomName") },
+            confirmButton = { TextButton(onClick = { showReportDialog = false }) { Text("حسناً") } }
+        )
     }
     if (showGuestManager && isHost) {
         AlertDialog(
