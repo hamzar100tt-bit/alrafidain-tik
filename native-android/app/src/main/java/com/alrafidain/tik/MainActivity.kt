@@ -1434,8 +1434,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(host?.ownerName ?: "صاحب البث", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
                         if (host?.ownerId == DESIGNATED_OWNER_PROFILE_ID) {
-                            Icon(Icons.Default.Verified, contentDescription = "حساب موثق", tint = Color(0xFF168BFA),
-                                modifier = Modifier.padding(start = 4.dp).size(16.dp))
+                            VerifiedBadge(size = 16.dp, modifier = Modifier.padding(start = 4.dp))
                         }
                     }
                     val hostPublicId = (seatProfiles + viewerProfiles).firstOrNull { it.id == host?.ownerId }?.publicId
@@ -1443,14 +1442,16 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                     Text(if (connected) "● بث مباشر" else status, color = Color.White.copy(alpha = .9f), fontSize = 9.sp)
                 }
                 Spacer(Modifier.width(7.dp))
+                val hostIsManager = host?.ownerId == DESIGNATED_OWNER_PROFILE_ID
                 Box(
-                    Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF244F7D))
+                    Modifier.size(if (hostIsManager) 62.dp else 36.dp)
+                        .then(if (hostIsManager) Modifier else Modifier.clip(CircleShape).background(Color(0xFF244F7D)))
                         .clickable(enabled = !host?.ownerId.isNullOrBlank()) { selectedChatUserId = host?.ownerId },
                     contentAlignment = Alignment.Center
                 ) {
                     val avatar = host?.ownerAvatar
-                    if (host?.ownerId == DESIGNATED_OWNER_PROFILE_ID) {
-                        ManagerAvatarWithFrame(avatarUrl = avatar, size = 58.dp, contentDescription = "صورة المدير صاحب البث")
+                    if (hostIsManager) {
+                        ManagerAvatarWithFrame(avatarUrl = avatar, size = 60.dp, contentDescription = "صورة المدير صاحب البث")
                     } else if (!avatar.isNullOrBlank()) AsyncImage(model = avatar, contentDescription = "صورة صاحب البث", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     else Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(23.dp))
                 }
@@ -4677,7 +4678,14 @@ private fun CommentDialog(videoId: String, repository: SupabaseRepository, signe
                 ) {
                     items(comments) { item ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (!item.avatarUrl.isNullOrBlank()) {
+                            if (item.userId == DESIGNATED_OWNER_PROFILE_ID) {
+                                ManagerAvatarWithFrame(
+                                    avatarUrl = item.avatarUrl,
+                                    size = 48.dp,
+                                    contentDescription = item.displayName,
+                                    modifier = Modifier.clickable { selectedCommentProfile = item.userId }
+                                )
+                            } else if (!item.avatarUrl.isNullOrBlank()) {
                                 AsyncImage(model = item.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
                                     modifier = Modifier.size(40.dp).clip(CircleShape).background(Color(0xFFE9E9ED))
                                         .clickable { if (item.userId.isNotBlank()) selectedCommentProfile = item.userId })
