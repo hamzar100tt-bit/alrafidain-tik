@@ -5572,7 +5572,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (isDesignatedAgentAccount) {
                         Box(
-                            Modifier.size(132.dp).clickable { onEdit() },
+                            Modifier.size(156.dp).clickable { onEdit() },
                             contentAlignment = Alignment.Center
                         ) {
                             AndroidView(
@@ -5585,15 +5585,15 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                                     contentDescription = "صورة حساب المدير داخل إطار VIP 8",
                                     contentScale = ContentScale.Crop,
                                     onError = { avatarLoadFailed = true },
-                                    modifier = Modifier.size(82.dp).clip(CircleShape)
+                                    modifier = Modifier.size(97.dp).clip(CircleShape)
                                         .background(Color(0xFF211B24))
                                 )
                             } else {
                                 Box(
-                                    Modifier.size(82.dp).clip(CircleShape).background(Color(0xFF211B24)),
+                                    Modifier.size(97.dp).clip(CircleShape).background(Color(0xFF211B24)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.AddAPhoto, "أضف صورة شخصية", tint = Brand, modifier = Modifier.size(42.dp))
+                                    Icon(Icons.Default.AddAPhoto, "أضف صورة شخصية", tint = Brand, modifier = Modifier.size(48.dp))
                                 }
                             }
                         }
