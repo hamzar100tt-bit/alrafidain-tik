@@ -2624,9 +2624,12 @@ private fun VideoLiveRoomScreen(
     var liveGiftCatalog by remember(roomName) { mutableStateOf<List<LiveGiftItem>>(emptyList()) }
     var giftCatalogLoading by remember(roomName) { mutableStateOf(false) }
     var giftWalletBalance by remember(roomName) { mutableLongStateOf(0L) }
-    var selectedGiftKey by remember(roomName) { mutableStateOf("dark_lion") }
-    var selectedGiftQuantity by remember(roomName) { mutableIntStateOf(1) }
-    var giftCategory by remember(roomName) { mutableStateOf("الكل") }
+    val selectedGiftKeyState = remember(roomName) { mutableStateOf("dark_lion") }
+    var selectedGiftKey by selectedGiftKeyState
+    val selectedGiftQuantityState = remember(roomName) { mutableIntStateOf(1) }
+    var selectedGiftQuantity by selectedGiftQuantityState
+    val giftCategoryState = remember(roomName) { mutableStateOf("الكل") }
+    var giftCategory by giftCategoryState
     var liveGiftFlash by remember(roomName) { mutableStateOf<LiveGiftEvent?>(null) }
     var liveGiftRoomStats by remember(roomName) { mutableStateOf(LiveGiftRoomStats()) }
     var liveGiftQueue by remember(roomName) { mutableStateOf<List<LiveGiftEvent>>(emptyList()) }
@@ -2888,7 +2891,10 @@ private fun VideoLiveRoomScreen(
             guestMessage = guestMessageState,
             guestRequests = guestRequestsState,
             selectedBroadcastProfileId = selectedBroadcastProfileIdState,
-            giftMessage = giftMessageState
+            giftMessage = giftMessageState,
+            giftCategory = giftCategoryState,
+            selectedGiftKey = selectedGiftKeyState,
+            selectedGiftQuantity = selectedGiftQuantityState
         ),
         repository = repository,
         roomName = roomName,
@@ -3012,16 +3018,16 @@ private fun VideoLiveRoomScreen(
             guestMessage = guestMessageState,
             guestRequests = guestRequestsState,
             selectedBroadcastProfileId = selectedBroadcastProfileIdState,
-            giftMessage = giftMessageState
+            giftMessage = giftMessageState,
+            giftCategory = giftCategoryState,
+            selectedGiftKey = selectedGiftKeyState,
+            selectedGiftQuantity = selectedGiftQuantityState
         ),
         roomName = roomName,
         giftOwnerName = giftOwnerName,
         giftWalletBalance = giftWalletBalance,
-        giftCategory = giftCategory,
         giftCatalogLoading = giftCatalogLoading,
         liveGiftCatalog = liveGiftCatalog,
-        selectedGiftKey = selectedGiftKey,
-        selectedGiftQuantity = selectedGiftQuantity,
         giftReceiverId = giftReceiverId,
         giftSending = giftSending,
         onSendLiveGift = { sendLiveGiftFromDialog() }
@@ -3582,7 +3588,10 @@ private fun VideoLiveRoomScreen(
             guestMessage = guestMessageState,
             guestRequests = guestRequestsState,
             selectedBroadcastProfileId = selectedBroadcastProfileIdState,
-            giftMessage = giftMessageState
+            giftMessage = giftMessageState,
+            giftCategory = giftCategoryState,
+            selectedGiftKey = selectedGiftKeyState,
+            selectedGiftQuantity = selectedGiftQuantityState
         ),
         repository = repository,
         roomName = roomName,
@@ -3611,7 +3620,10 @@ private data class VideoLiveRoomDialogState(
     val guestMessage: androidx.compose.runtime.MutableState<String?>,
     val guestRequests: androidx.compose.runtime.MutableState<List<LiveRoomGuestRequest>>,
     val selectedBroadcastProfileId: androidx.compose.runtime.MutableState<String?>,
-    val giftMessage: androidx.compose.runtime.MutableState<String?>
+    val giftMessage: androidx.compose.runtime.MutableState<String?>,
+    val giftCategory: androidx.compose.runtime.MutableState<String>,
+    val selectedGiftKey: androidx.compose.runtime.MutableState<String>,
+    val selectedGiftQuantity: androidx.compose.runtime.MutableState<Int>
 )
 
 @Composable
@@ -3808,11 +3820,8 @@ private fun VideoLiveRoomGiftDialogs(
     roomName: String,
     giftOwnerName: String,
     giftWalletBalance: Long,
-    giftCategory: String,
     giftCatalogLoading: Boolean,
     liveGiftCatalog: List<LiveGiftItem>,
-    selectedGiftKey: String,
-    selectedGiftQuantity: Int,
     giftReceiverId: String?,
     giftSending: Boolean,
     onSendLiveGift: () -> Unit
@@ -3820,6 +3829,9 @@ private fun VideoLiveRoomGiftDialogs(
     var showGiftsDialog by state.showGiftsDialog
     var showReportDialog by state.showReportDialog
     var giftMessage by state.giftMessage
+    var giftCategory by state.giftCategory
+    var selectedGiftKey by state.selectedGiftKey
+    var selectedGiftQuantity by state.selectedGiftQuantity
     if (showGiftsDialog) {
         AlertDialog(
             onDismissRequest = { if (!giftSending) { showGiftsDialog = false; giftMessage = null } },
