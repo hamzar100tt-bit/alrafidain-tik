@@ -2264,18 +2264,18 @@ private fun LiveBattleScoreBoard(battle: LiveBattleState, currentUserId: String,
     val seconds = if (battle.status == "pending") battle.inviteRemainingSeconds else battle.remainingSeconds
     val timerText = String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
 
-    Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier = modifier.widthIn(max = 320.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         // Countdown remains visible directly above the battle ribbon.
         Box(
             Modifier.padding(bottom = 4.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color(0xCC17131F))
-                .padding(horizontal = 10.dp, vertical = 3.dp)
+                .padding(horizontal = 8.dp, vertical = 2.dp)
         ) {
             Text(
                 if (isCompleted) "انتهى التحدي" else "⏱ $timerText",
                 color = Color.White,
-                fontSize = 11.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -2313,25 +2313,25 @@ private fun LiveBattleScoreBoard(battle: LiveBattleState, currentUserId: String,
             }
         }
         BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth().height(34.dp)
+            modifier = Modifier.fillMaxWidth().height(28.dp)
                 .clip(RoundedCornerShape(3.dp))
                 .background(Color(0xFF1DBCE4))
         ) {
-            val markerSize = 24.dp
+            val markerSize = 20.dp
             Box(
                 Modifier.fillMaxHeight()
                     .width(maxWidth * animatedFraction)
                     .background(Color(0xFFFF2E86))
             )
             Row(
-                Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                Modifier.fillMaxSize().padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     formatLiveGiftValue(battle.challengerScore),
                     color = Color.White,
-                    fontSize = 14.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Black
                 )
                 if (isCompleted) {
@@ -2356,7 +2356,7 @@ private fun LiveBattleScoreBoard(battle: LiveBattleState, currentUserId: String,
                     Icons.Default.Bolt,
                     contentDescription = "مؤشر نتيجة التحدي",
                     tint = Color(0xFFFFB52E),
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
@@ -3256,16 +3256,14 @@ private fun VideoLiveRoomScreen(
             // Match the TikTok battle canvas: two portrait feeds side-by-side in a
             // centered landscape frame, leaving black space above and below for live UI.
             Row(
-                Modifier.align(Alignment.Center)
-                    .fillMaxWidth()
-                    .aspectRatio(1.16f)
-                    .clip(RoundedCornerShape(2.dp))
+                Modifier.fillMaxSize()
+                    .clip(RoundedCornerShape(0.dp))
                     .background(Color.Black)
             ) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     if (isChallengerRoom) {
                         LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
-                            mirror = (isHost || credentials?.role == "guest") && cameraEnabled)
+                            mirror = false)
                     } else {
                         LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
                     }
@@ -3304,23 +3302,23 @@ private fun VideoLiveRoomScreen(
                     liveRoom,
                     ownerTrack,
                     Modifier.fillMaxSize(),
-                    mirror = localIsBroadcastOwner && cameraEnabled
+                    mirror = false
                 )
                 if (guestTracks.isNotEmpty()) {
-                    Column(
-                        Modifier.align(Alignment.BottomStart)
-                            .padding(start = 14.dp, bottom = 150.dp)
-                            .width(142.dp)
-                            .heightIn(max = 310.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Row(
+                        Modifier.align(Alignment.BottomEnd)
+                            .padding(end = 12.dp, bottom = 220.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Bottom
                     ) {
-                        guestTracks.forEach { (guestId, guestTrack) ->
+                        guestTracks.forEachIndexed { index, (guestId, guestTrack) ->
+                            val tileWidth = if (guestTracks.size > 1) 98.dp else 118.dp
                             Box(
-                                Modifier.fillMaxWidth()
-                                    .weight(1f, fill = false)
-                                    .aspectRatio(0.68f)
-                                    .clip(RoundedCornerShape(13.dp))
+                                Modifier.width(tileWidth)
+                                    .aspectRatio(0.62f)
+                                    .clip(RoundedCornerShape(16.dp))
                                     .background(Color(0xFF101014))
+                                    .border(1.dp, Color.White.copy(alpha = 0.82f), RoundedCornerShape(16.dp))
                             ) {
                                 LiveKitRemoteVideo(
                                     liveRoom,
@@ -3329,6 +3327,17 @@ private fun VideoLiveRoomScreen(
                                     mirror = credentials?.role == "guest" &&
                                         guestId == repository.currentUserId() && cameraEnabled
                                 )
+                                Box(
+                                    Modifier.align(Alignment.TopStart).padding(6.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xAA17131F))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        if (guestTracks.size > 1) "ضيف ${index + 1}" else "ضيف",
+                                        color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold
+                                    )
+                                }
                                 if (isHost) {
                                     Box(Modifier.align(Alignment.TopEnd).padding(5.dp)) {
                                         IconButton(
@@ -3600,7 +3609,7 @@ private fun VideoLiveRoomScreen(
                 showResult = showBattleResult,
                 modifier = Modifier.align(Alignment.TopCenter)
                     .padding(horizontal = 0.dp)
-                    .padding(top = 210.dp)
+                    .padding(top = 172.dp)
             )
         }
 
@@ -3717,18 +3726,6 @@ private fun VideoLiveRoomScreen(
                                 color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                } else if (pendingBattle == null) {
-                    Box(
-                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Brush.horizontalGradient(listOf(Color(0xFF652DB5), Color(0xFFE52D73))))
-                            .clickable { openBattleRoomPicker() }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("⚔ صندوق التحديات • تحدّى بثاً آخر",
-                            color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
-                    }
                 }
             }
             battleError?.takeIf { it.isNotBlank() }?.let {
@@ -3749,21 +3746,21 @@ private fun VideoLiveRoomScreen(
                 LazyColumn(
                     state = liveChatListState,
                     reverseLayout = true,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 185.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 125.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     items(chatItems.takeLast(40).asReversed()) { item ->
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 5.dp),
+                        Modifier.fillMaxWidth().padding(top = 2.dp),
                         horizontalArrangement = Arrangement.Absolute.Right,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(
                             horizontalAlignment = Alignment.End,
-                            modifier = Modifier.widthIn(max = 250.dp)
-                                .clip(RoundedCornerShape(15.dp))
+                            modifier = Modifier.widthIn(max = 220.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(Color(0x770A0A0F))
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -3774,16 +3771,14 @@ private fun VideoLiveRoomScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(item.displayName, color = Color(0xFFFFD2A5), fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    if (item.username.isNotBlank()) Text("@${item.username}", color = Color.White.copy(alpha = .62f), fontSize = 9.sp,
-                                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    Text("💎 LV.${item.accountLevel.coerceIn(1, 40)}", color = Color(0xFF9FD8FF), fontSize = 9.sp,
+                                    Text("LV.${item.accountLevel.coerceIn(1, 40)}", color = Color(0xFF9FD8FF), fontSize = 9.sp,
                                         fontWeight = FontWeight.ExtraBold, maxLines = 1)
                                 }
                                 if (item.isVerified || item.userId == DESIGNATED_OWNER_PROFILE_ID) {
                                     VerifiedBadge(size = 13.dp, modifier = Modifier.padding(start = 3.dp))
                                 }
                             }
-                            Text(item.text, color = Color.White, fontSize = 12.sp, maxLines = 2,
+                            Text(item.text, color = Color.White, fontSize = 11.sp, maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(6.dp))
@@ -3796,7 +3791,7 @@ private fun VideoLiveRoomScreen(
                             )
                         } else {
                             Box(
-                                Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF302A3A))
+                                Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF302A3A))
                                     .clickable(enabled = item.userId.isNotBlank()) { selectedBroadcastProfileId = item.userId }
                             ) {
                                 if (!item.avatarUrl.isNullOrBlank()) {
@@ -3895,6 +3890,17 @@ private fun VideoLiveRoomScreen(
                     },
                     modifier = Modifier.padding(start = 5.dp).size(42.dp).background(Brand, CircleShape)
                 ) { Icon(Icons.Default.Send, "إرسال التعليق", tint = Color.White) }
+                if (isHost && liveBattleState?.status != "pending" && liveBattleState?.status != "active") {
+                    Box(
+                        Modifier.padding(start = 4.dp).size(38.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Color(0xFFFF8A35), Color(0xFF5AA9FF))))
+                            .clickable { openBattleRoomPicker() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("PK", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                    }
+                }
             }
         }
         liveGiftFlash?.let {
