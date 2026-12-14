@@ -319,7 +319,7 @@ export function LiveGiftStage({ gift }) {
 export function LiveGiftsPanel({ user, giftState, roomRef }) {
   const [isOpen, setIsOpen] = useState(false);
   const [category, setCategory] = useState("all");
-  const [selectedGiftKey, setSelectedGiftKey] = useState("rose");
+  const [selectedGiftKey, setSelectedGiftKey] = useState("dark_lion");
   const [quantity, setQuantity] = useState(1);
   const [localError, setLocalError] = useState("");
   const gifts = useMemo(
@@ -330,7 +330,7 @@ export function LiveGiftsPanel({ user, giftState, roomRef }) {
   const totalCost = Number(selectedGift?.coin_cost || 0) * quantity;
 
   const openShop = () => {
-    setSelectedGiftKey(giftState.catalog.find(gift => gift.gift_key === "rose")?.gift_key || giftState.catalog[0]?.gift_key || "");
+    setSelectedGiftKey(giftState.catalog.find(gift => gift.gift_key === "dark_lion")?.gift_key || giftState.catalog.find(gift => gift.gift_key === "rose")?.gift_key || giftState.catalog[0]?.gift_key || "");
     setQuantity(1);
     setLocalError("");
     setIsOpen(true);
