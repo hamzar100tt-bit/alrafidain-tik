@@ -1520,7 +1520,7 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
-    fun playYummySpin(bet: Int, lines: Int): JSONObject {
+    fun playYummySpin(bet: Long, lines: Int): JSONObject {
         val payload = JSONObject().put("p_bet", bet).put("p_lines", lines)
         val request = authedRequest("$base/rest/v1/rpc/play_yummy_spin")
             .addHeader("Content-Type", "application/json")
