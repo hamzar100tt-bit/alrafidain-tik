@@ -3815,11 +3815,12 @@ private fun VerifiedBadge(size: androidx.compose.ui.unit.Dp, modifier: Modifier 
     androidx.compose.foundation.Canvas(modifier = modifier.size(size)) {
         val d = this.size.minDimension
         val center = Offset(d / 2f, d / 2f)
-        val radius = d * 0.47f
-        val innerRadius = d * 0.39f
+        val radius = d * 0.48f
+        val innerRadius = d * 0.415f
         val rosette = androidx.compose.ui.graphics.Path()
-        for (i in 0 until 16) {
-            val angle = -Math.PI / 2.0 + i * Math.PI / 8.0
+        // TikTok-like scalloped verification seal: 12 rounded-looking zigzag lobes.
+        for (i in 0 until 24) {
+            val angle = -Math.PI / 2.0 + i * Math.PI / 12.0
             val r = if (i % 2 == 0) radius else innerRadius
             val x = center.x + kotlin.math.cos(angle).toFloat() * r
             val y = center.y + kotlin.math.sin(angle).toFloat() * r
@@ -5616,7 +5617,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(displayName, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF171717), maxLines = 1)
-                        if (isVerifiedAccount) {
+                        if (isVerifiedAccount || isDesignatedAgentAccount) {
                             VerifiedBadge(size = 20.dp)
                         }
                     }
