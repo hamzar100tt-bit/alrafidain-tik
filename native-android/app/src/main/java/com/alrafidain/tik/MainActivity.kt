@@ -1557,7 +1557,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                                 }.padding(horizontal = 11.dp, vertical = 6.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(message.displayName, color = Color(0xFF9FE8FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    if (message.isVerified) VerifiedBadge(size = 12.dp)
+                                    if (message.isVerified || message.userId == DESIGNATED_OWNER_PROFILE_ID) VerifiedBadge(size = 12.dp)
                                 }
                                 Text(message.text, color = Color.White, fontSize = 13.sp)
                             }
@@ -3575,7 +3575,7 @@ private fun VideoLiveRoomScreen(
                                     Text("💎 LV.${item.accountLevel.coerceIn(1, 40)}", color = Color(0xFF9FD8FF), fontSize = 9.sp,
                                         fontWeight = FontWeight.ExtraBold, maxLines = 1)
                                 }
-                                if (item.isVerified) {
+                                if (item.isVerified || item.userId == DESIGNATED_OWNER_PROFILE_ID) {
                                     VerifiedBadge(size = 13.dp, modifier = Modifier.padding(start = 3.dp))
                                 }
                             }
@@ -3952,7 +3952,7 @@ private fun PublicCommentProfileScreen(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Text(profile?.displayName.orEmpty(), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                    if (profile?.isVerified == true) {
+                    if (profile?.isVerified == true || userId == DESIGNATED_OWNER_PROFILE_ID) {
                         VerifiedBadge(size = 19.dp, modifier = Modifier.padding(start = 4.dp))
                     }
                 }
@@ -4502,7 +4502,7 @@ private fun VideoFeedPage(video: TikVideo, repository: SupabaseRepository, activ
                 }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(video.creatorName.ifBlank { "مستخدم" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        if (video.creatorIsVerified) VerifiedBadge(size = 15.dp)
+                        if (video.creatorIsVerified || video.userId == DESIGNATED_OWNER_PROFILE_ID) VerifiedBadge(size = 15.dp)
                     }
                     if (video.creatorUsername.isNotBlank()) {
                         Text("@${video.creatorUsername}", color = Color.White.copy(alpha = .78f), fontSize = 11.sp)
@@ -4689,7 +4689,7 @@ private fun CommentDialog(videoId: String, repository: SupabaseRepository, signe
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(item.displayName, fontSize = 13.sp, color = Muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { if (item.userId.isNotBlank()) selectedCommentProfile = item.userId })
-                                    if (item.isVerified) VerifiedBadge(size = 13.dp)
+                                    if (item.isVerified || item.userId == DESIGNATED_OWNER_PROFILE_ID) VerifiedBadge(size = 13.dp)
                                 }
                                 if (item.username.isNotBlank()) Text("@${item.username}", fontSize = 11.sp, color = Muted, modifier = Modifier.clickable { if (item.userId.isNotBlank()) selectedCommentProfile = item.userId })
                                 Text(item.body, fontSize = 14.sp, color = Ink)
@@ -6769,7 +6769,7 @@ private fun DiscoverScreen(repository: SupabaseRepository, onOpenMessage: (Strin
                             Text(video.caption.ifBlank { "منشور بدون وصف" }, color = Ink, maxLines = 2)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(video.creatorName, color = Muted, fontSize = 12.sp)
-                                if (video.creatorIsVerified) VerifiedBadge(size = 12.dp)
+                                if (video.creatorIsVerified || video.userId == DESIGNATED_OWNER_PROFILE_ID) VerifiedBadge(size = 12.dp)
                             }
                         }
                     }
