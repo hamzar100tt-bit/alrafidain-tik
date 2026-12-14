@@ -1991,7 +1991,7 @@ private fun LiveGiftArtwork(
 
 
 @Composable
-private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
+private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier, onFinished: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val remoteGiftVideo = giftKey.equals("dark_lion", ignoreCase = true)
@@ -2023,19 +2023,26 @@ private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
     val player = remember(giftVideoUri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(giftVideoUri))
-            repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+            repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
             volume = 1f
             prepare()
             playWhenReady = true
         }
     }
-    DisposableEffect(player, lifecycleOwner) {
+    DisposableEffect(player, lifecycleOwner, onFinished) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) player.play()
+            if (event == Lifecycle.Event.ON_RESUME && player.playbackState != androidx.media3.common.Player.STATE_ENDED) player.play()
             if (event == Lifecycle.Event.ON_PAUSE) player.pause()
         }
+        val completionListener = object : androidx.media3.common.Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == androidx.media3.common.Player.STATE_ENDED) onFinished()
+            }
+        }
+        player.addListener(completionListener)
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            player.removeListener(completionListener)
             lifecycleOwner.lifecycle.removeObserver(observer)
             player.release()
         }
@@ -2060,7 +2067,8 @@ private fun LiveGiftCelebrationOverlay(
     gift: LiveGiftEvent,
     recipientRoom: Room,
     recipientTrack: VideoTrack?,
-    recipientMirror: Boolean
+    recipientMirror: Boolean,
+    onVideoFinished: () -> Unit
 ) {
     val context = LocalContext.current
     // Play the original gift video audio during the live celebration.
@@ -2097,7 +2105,7 @@ private fun LiveGiftCelebrationOverlay(
             }
             Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFFFFD36B)))
             Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
-                LiveGiftVideo(giftKey = gift.giftKey, modifier = Modifier.fillMaxSize())
+                LiveGiftVideo(giftKey = gift.giftKey, modifier = Modifier.fillMaxSize(), onFinished = onVideoFinished)
                 Row(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
@@ -2753,9 +2761,20 @@ private fun VideoLiveRoomScreen(
         }
     }
     LaunchedEffect(liveGiftFlash?.id) {
-        val currentId = liveGiftFlash?.id ?: return@LaunchedEffect
+        val current = liveGiftFlash ?: return@LaunchedEffect
+        val isVideoGift = current.giftKey.contains("lion", true) ||
+            current.giftKey.contains("dragon", true) ||
+            current.giftKey.contains("phoenix", true) ||
+            current.giftKey.contains("castle", true) ||
+            current.giftKey.contains("qasr", true) ||
+            current.giftKey.contains("tiger", true) ||
+            current.giftKey.contains("giraffe", true) ||
+            current.giftKey.contains("rocket", true) ||
+            current.giftKey.contains("sports_car", true) ||
+            current.giftKey.equals("car", true)
+        if (isVideoGift) return@LaunchedEffect
         delay(5200)
-        if (liveGiftFlash?.id == currentId) {
+        if (liveGiftFlash?.id == current.id) {
             liveGiftFlash = liveGiftQueue.firstOrNull()
             liveGiftQueue = liveGiftQueue.drop(1)
         }
@@ -3717,7 +3736,13 @@ private fun VideoLiveRoomScreen(
                 gift = it,
                 recipientRoom = liveRoom,
                 recipientTrack = if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack,
-                recipientMirror = isHost && cameraEnabled
+                recipientMirror = isHost && cameraEnabled,
+                onVideoFinished = {
+                    if (liveGiftFlash?.id == it.id) {
+                        liveGiftFlash = liveGiftQueue.firstOrNull()
+                        liveGiftQueue = liveGiftQueue.drop(1)
+                    }
+                }
             )
         }
         if (!connected) {
