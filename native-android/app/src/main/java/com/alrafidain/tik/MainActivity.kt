@@ -1449,7 +1449,9 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                     contentAlignment = Alignment.Center
                 ) {
                     val avatar = host?.ownerAvatar
-                    if (!avatar.isNullOrBlank()) AsyncImage(model = avatar, contentDescription = "صورة صاحب البث", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    if (host?.ownerId == DESIGNATED_OWNER_PROFILE_ID) {
+                        ManagerAvatarWithFrame(avatarUrl = avatar, size = 58.dp, contentDescription = "صورة المدير صاحب البث")
+                    } else if (!avatar.isNullOrBlank()) AsyncImage(model = avatar, contentDescription = "صورة صاحب البث", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     else Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(23.dp))
                 }
             }
@@ -1532,13 +1534,22 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                     }
                     chat.takeLast(5).forEach { message ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(29.dp).clip(CircleShape).background(Color(0xFFD2E7F8))
-                                .clickable { if (message.userId.isNotBlank()) selectedChatUserId = message.userId },
-                                contentAlignment = Alignment.Center) {
-                                if (!message.avatarUrl.isNullOrBlank()) AsyncImage(
-                                    model = message.avatarUrl, contentDescription = message.displayName,
-                                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
-                                ) else Icon(Icons.Default.AccountCircle, null, tint = Color(0xFF176B78))
+                            if (message.userId == DESIGNATED_OWNER_PROFILE_ID) {
+                                ManagerAvatarWithFrame(
+                                    avatarUrl = message.avatarUrl,
+                                    size = 40.dp,
+                                    contentDescription = message.displayName,
+                                    modifier = Modifier.clickable { selectedChatUserId = message.userId }
+                                )
+                            } else {
+                                Box(Modifier.size(29.dp).clip(CircleShape).background(Color(0xFFD2E7F8))
+                                    .clickable { if (message.userId.isNotBlank()) selectedChatUserId = message.userId },
+                                    contentAlignment = Alignment.Center) {
+                                    if (!message.avatarUrl.isNullOrBlank()) AsyncImage(
+                                        model = message.avatarUrl, contentDescription = message.displayName,
+                                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+                                    ) else Icon(Icons.Default.AccountCircle, null, tint = Color(0xFF176B78))
+                                }
                             }
                             Column(Modifier.padding(start = 7.dp).clip(RoundedCornerShape(15.dp))
                                 .background(Color(0x55304F7A)).clickable {
@@ -3572,15 +3583,24 @@ private fun VideoLiveRoomScreen(
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(6.dp))
-                        Box(
-                            Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF302A3A))
-                                .clickable(enabled = item.userId.isNotBlank()) { selectedBroadcastProfileId = item.userId }
-                        ) {
-                            if (!item.avatarUrl.isNullOrBlank()) {
-                                AsyncImage(model = item.avatarUrl, contentDescription = item.displayName,
-                                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                            } else {
-                                Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.align(Alignment.Center))
+                        if (item.userId == DESIGNATED_OWNER_PROFILE_ID) {
+                            ManagerAvatarWithFrame(
+                                avatarUrl = item.avatarUrl,
+                                size = 40.dp,
+                                contentDescription = item.displayName,
+                                modifier = Modifier.clickable { selectedBroadcastProfileId = item.userId }
+                            )
+                        } else {
+                            Box(
+                                Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF302A3A))
+                                    .clickable(enabled = item.userId.isNotBlank()) { selectedBroadcastProfileId = item.userId }
+                            ) {
+                                if (!item.avatarUrl.isNullOrBlank()) {
+                                    AsyncImage(model = item.avatarUrl, contentDescription = item.displayName,
+                                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                } else {
+                                    Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.align(Alignment.Center))
+                                }
                             }
                         }
                     }
@@ -3793,9 +3813,54 @@ private fun LiveKitRemoteVideo(room: Room, track: VideoTrack?, modifier: Modifie
 private fun VerifiedBadge(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     androidx.compose.foundation.Canvas(modifier = modifier.size(size)) {
         val d = this.size.minDimension
-        drawCircle(color = Color(0xFF168BFA))
-        drawLine(color = Color.White, start = Offset(d * 0.27f, d * 0.53f), end = Offset(d * 0.44f, d * 0.68f), strokeWidth = d * 0.12f)
-        drawLine(color = Color.White, start = Offset(d * 0.44f, d * 0.68f), end = Offset(d * 0.75f, d * 0.34f), strokeWidth = d * 0.12f)
+        val center = Offset(d / 2f, d / 2f)
+        val radius = d * 0.47f
+        val innerRadius = d * 0.39f
+        val rosette = androidx.compose.ui.graphics.Path()
+        for (i in 0 until 16) {
+            val angle = -Math.PI / 2.0 + i * Math.PI / 8.0
+            val r = if (i % 2 == 0) radius else innerRadius
+            val x = center.x + kotlin.math.cos(angle).toFloat() * r
+            val y = center.y + kotlin.math.sin(angle).toFloat() * r
+            if (i == 0) rosette.moveTo(x, y) else rosette.lineTo(x, y)
+        }
+        rosette.close()
+        drawPath(rosette, Color(0xFF168BFA))
+        drawLine(color = Color.White, start = Offset(d * 0.25f, d * 0.52f), end = Offset(d * 0.43f, d * 0.68f), strokeWidth = d * 0.115f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(color = Color.White, start = Offset(d * 0.43f, d * 0.68f), end = Offset(d * 0.76f, d * 0.32f), strokeWidth = d * 0.115f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun ManagerAvatarWithFrame(
+    avatarUrl: String?,
+    size: androidx.compose.ui.unit.Dp,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+        AndroidView(
+            factory = { viewContext -> Vip8FireAuraView(viewContext) },
+            modifier = Modifier.fillMaxSize()
+        )
+        val photoSize = size * 0.52f
+        if (!avatarUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = avatarUrl,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(photoSize).clip(CircleShape).background(Color(0xFF211B24))
+            )
+        } else {
+            Box(Modifier.size(photoSize).clip(CircleShape).background(Color(0xFF211B24)),
+                contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(photoSize * 0.55f))
+            }
+        }
+        AndroidView(
+            factory = { viewContext -> Vip8DragonFrameView(viewContext) },
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 
@@ -3851,7 +3916,15 @@ private fun PublicCommentProfileScreen(
                             .background(Color.White)
                     )
                     val avatar = profile?.avatarUrl
-                    if (publicOwnerStyle) {
+                    if (userId == DESIGNATED_OWNER_PROFILE_ID) {
+                        Box(Modifier.offset(y = 38.dp)) {
+                            ManagerAvatarWithFrame(
+                                avatarUrl = avatar,
+                                size = 174.dp,
+                                contentDescription = profile?.displayName
+                            )
+                        }
+                    } else if (publicOwnerStyle) {
                         Box(Modifier.offset(y = 38.dp)) {
                             AnimatedWingedProfileAvatar(
                                 avatarUrl = avatar,
