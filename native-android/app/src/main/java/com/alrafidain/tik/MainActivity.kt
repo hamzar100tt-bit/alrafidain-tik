@@ -3102,7 +3102,6 @@ private fun VideoLiveRoomScreen(
             battleOpponentRoom = battleOpponentRoom,
             battleOpponentVideoTrack = battleOpponentVideoTrack,
             guestRequests = guestRequests,
-            guestRequestStatus = guestRequestStatus,
             activeLiveRoomInfo = activeLiveRoomInfo,
             openBattleRoomPicker = ::openBattleRoomPicker,
             openLiveGiftShop = ::openLiveGiftShop,
@@ -3614,8 +3613,6 @@ private data class VideoLiveRoomStageState(
     val sendingChat: androidx.compose.runtime.MutableState<Boolean>,
     val chatRefreshKey: androidx.compose.runtime.MutableState<Int>,
     val showMenu: androidx.compose.runtime.MutableState<Boolean>,
-    val isFollowingHost: androidx.compose.runtime.MutableState<Boolean>,
-    val followHostBusy: androidx.compose.runtime.MutableState<Boolean>,
     val liveGiftFlash: androidx.compose.runtime.MutableState<LiveGiftEvent?>,
     val liveGiftQueue: androidx.compose.runtime.MutableState<List<LiveGiftEvent>>,
     val showEndBroadcastDialog: androidx.compose.runtime.MutableState<Boolean>,
@@ -3677,8 +3674,6 @@ private fun VideoLiveRoomStage(state: VideoLiveRoomStageState) {
     var sendingChat by state.sendingChat
     var chatRefreshKey by state.chatRefreshKey
     var showMenu by state.showMenu
-    var isFollowingHost by state.isFollowingHost
-    var followHostBusy by state.followHostBusy
     var liveGiftFlash by state.liveGiftFlash
     var liveGiftQueue by state.liveGiftQueue
     var showEndBroadcastDialog by state.showEndBroadcastDialog
