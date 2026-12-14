@@ -235,6 +235,24 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    fun sendLiveRoomGuestControl(roomKey: String, guestUserId: String, action: String) {
+        if (action !in setOf("mute_microphone", "disable_camera", "flip_camera")) {
+            throw IOException("أمر التحكم بالضيف غير صالح")
+        }
+        liveGuestRpc("send_live_room_guest_control", JSONObject()
+            .put("p_room_key", roomKey)
+            .put("p_guest_user_id", guestUserId)
+            .put("p_action", action))
+    }
+
+    fun consumeLiveRoomGuestControls(roomKey: String): List<String> {
+        val result = liveGuestRpc("consume_live_room_guest_controls",
+            JSONObject().put("p_room_key", roomKey))
+        val actions = result.optJSONArray("actions") ?: JSONArray()
+        return (0 until actions.length()).map { actions.optString(it) }
+            .filter { it in setOf("mute_microphone", "disable_camera", "flip_camera") }
+    }
+
     fun loadLiveRooms(): List<LiveRoomInfo> {
         val rows = publicRows("live_rooms?is_live=eq.true&room_type=in.(video,private_video)&select=id,title,room_key,room_type,owner_id,cover_url,created_at,is_trending,trending_number&order=is_trending.desc,trending_number.asc,created_at.desc&limit=50")
         val roomRows = (0 until rows.length()).map { rows.getJSONObject(it) }
