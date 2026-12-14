@@ -1115,7 +1115,7 @@ private fun AudioRoomSetupScreen(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             placeholder = { Text("اكتب اسم الغرفة") },
-            colors = OutlinedTextFieldDefaults.colors(
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                 focusedTextColor = Color.White,
                 unfocusedTextColor = Color.White,
                 focusedBorderColor = Color(0xFF24B9F4),
