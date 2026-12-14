@@ -2293,18 +2293,18 @@ private fun LiveBattleScoreBoard(battle: LiveBattleState, currentUserId: String,
     val seconds = if (battle.status == "pending") battle.inviteRemainingSeconds else battle.remainingSeconds
     val timerText = String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
 
-    Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier = modifier.widthIn(max = 320.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         // Countdown remains visible directly above the battle ribbon.
         Box(
             Modifier.padding(bottom = 4.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color(0xCC17131F))
-                .padding(horizontal = 10.dp, vertical = 3.dp)
+                .padding(horizontal = 8.dp, vertical = 2.dp)
         ) {
             Text(
                 if (isCompleted) "انتهى التحدي" else "⏱ $timerText",
                 color = Color.White,
-                fontSize = 11.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -2342,25 +2342,25 @@ private fun LiveBattleScoreBoard(battle: LiveBattleState, currentUserId: String,
             }
         }
         BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth().height(34.dp)
+            modifier = Modifier.fillMaxWidth().height(28.dp)
                 .clip(RoundedCornerShape(3.dp))
                 .background(Color(0xFF1DBCE4))
         ) {
-            val markerSize = 24.dp
+            val markerSize = 20.dp
             Box(
                 Modifier.fillMaxHeight()
                     .width(maxWidth * animatedFraction)
                     .background(Color(0xFFFF2E86))
             )
             Row(
-                Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                Modifier.fillMaxSize().padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     formatLiveGiftValue(battle.challengerScore),
                     color = Color.White,
-                    fontSize = 14.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Black
                 )
                 if (isCompleted) {
@@ -2385,7 +2385,7 @@ private fun LiveBattleScoreBoard(battle: LiveBattleState, currentUserId: String,
                     Icons.Default.Bolt,
                     contentDescription = "مؤشر نتيجة التحدي",
                     tint = Color(0xFFFFB52E),
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
@@ -3955,7 +3955,7 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                 showResult = showBattleResult,
                 modifier = Modifier.align(Alignment.TopCenter)
                     .padding(horizontal = 0.dp)
-                    .padding(top = 210.dp)
+                    .padding(top = 172.dp)
             )
         }
 
