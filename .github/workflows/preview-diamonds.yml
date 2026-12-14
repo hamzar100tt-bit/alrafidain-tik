@@ -1,0 +1,42 @@
+name: Alrafidain Tik - Diamonds Custom Quantity Preview APK
+
+on:
+  push:
+    branches:
+      - preview/diamonds-custom-quantity
+    paths:
+      - "native-android/**"
+      - ".github/workflows/preview-diamonds.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout preview branch
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug preview APK
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+        run: gradle -p native-android -PAPP_VERSION_CODE=706 :app:assembleDebug
+
+      - name: Upload preview APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: alrafidain-tik-preview-diamonds-706
+          path: native-android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
