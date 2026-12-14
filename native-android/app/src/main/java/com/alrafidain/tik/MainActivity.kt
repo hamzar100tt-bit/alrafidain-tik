@@ -1208,8 +1208,10 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
     var inviteOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var liked by remember { mutableStateOf(false) }
-    var isFollowingHost by remember { mutableStateOf(false) }
-    var followHostBusy by remember { mutableStateOf(false) }
+    val isFollowingHostState = remember { mutableStateOf(false) }
+    var isFollowingHost by isFollowingHostState
+    val followHostBusyState = remember { mutableStateOf(false) }
+    var followHostBusy by followHostBusyState
     var showEndAudioBroadcastDialog by remember { mutableStateOf(false) }
 
     fun refreshSeats() {
@@ -2431,9 +2433,11 @@ private fun VideoLiveRoomScreen(
     var showEndBroadcastDialog by showEndBroadcastDialogState
     var liveElapsedSeconds by remember(roomName) { mutableLongStateOf(0L) }
     var permissionPurpose by remember(roomName) { mutableStateOf("startup") }
-    var showChat by remember(roomName) { mutableStateOf(true) }
+    val showChatState = remember(roomName) { mutableStateOf(true) }
+    var showChat by showChatState
     var videoExpanded by remember(roomName) { mutableStateOf(false) }
-    var showHeart by remember(roomName) { mutableStateOf(false) }
+    val showHeartState = remember(roomName) { mutableStateOf(false) }
+    var showHeart by showHeartState
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -2601,14 +2605,20 @@ private fun VideoLiveRoomScreen(
             connectionError = e.message ?: "تعذر الاتصال بالغرفة"
         }
     }
-    var message by remember(roomName) { mutableStateOf("") }
-    var chatItems by remember(roomName) { mutableStateOf<List<LiveChatMessage>>(emptyList()) }
+    val messageState = remember(roomName) { mutableStateOf("") }
+    var message by messageState
+    val chatItemsState = remember(roomName) { mutableStateOf<List<LiveChatMessage>>(emptyList()) }
+    var chatItems by chatItemsState
     var joinNotice by remember(roomName) { mutableStateOf<String?>(null) }
     val liveChatListState = rememberLazyListState()
-    var chatError by remember(roomName) { mutableStateOf<String?>(null) }
-    var sendingChat by remember(roomName) { mutableStateOf(false) }
-    var chatRefreshKey by remember(roomName) { mutableStateOf(0) }
-    var showMenu by remember(roomName) { mutableStateOf(false) }
+    val chatErrorState = remember(roomName) { mutableStateOf<String?>(null) }
+    var chatError by chatErrorState
+    val sendingChatState = remember(roomName) { mutableStateOf(false) }
+    var sendingChat by sendingChatState
+    val chatRefreshKeyState = remember(roomName) { mutableStateOf(0) }
+    var chatRefreshKey by chatRefreshKeyState
+    val showMenuState = remember(roomName) { mutableStateOf(false) }
+    var showMenu by showMenuState
     val showViewersDialogState = remember(roomName) { mutableStateOf(false) }
     var showViewersDialog by showViewersDialogState
     val showRoomDetailsDialogState = remember(roomName) { mutableStateOf(false) }
@@ -2630,9 +2640,11 @@ private fun VideoLiveRoomScreen(
     var selectedGiftQuantity by selectedGiftQuantityState
     val giftCategoryState = remember(roomName) { mutableStateOf("الكل") }
     var giftCategory by giftCategoryState
-    var liveGiftFlash by remember(roomName) { mutableStateOf<LiveGiftEvent?>(null) }
+    val liveGiftFlashState = remember(roomName) { mutableStateOf<LiveGiftEvent?>(null) }
+    var liveGiftFlash by liveGiftFlashState
     var liveGiftRoomStats by remember(roomName) { mutableStateOf(LiveGiftRoomStats()) }
-    var liveGiftQueue by remember(roomName) { mutableStateOf<List<LiveGiftEvent>>(emptyList()) }
+    val liveGiftQueueState = remember(roomName) { mutableStateOf<List<LiveGiftEvent>>(emptyList()) }
+    var liveGiftQueue by liveGiftQueueState
     var seenGiftIds by remember(roomName) { mutableStateOf<Set<String>>(emptySet()) }
     var lastGiftEventAt by remember(roomName) { mutableStateOf(java.time.Instant.now().minusSeconds(5).toString()) }
     var giftOwnerName by remember(roomName) { mutableStateOf("صاحب البث") }
@@ -3033,541 +3045,67 @@ private fun VideoLiveRoomScreen(
         onSendLiveGift = { sendLiveGiftFromDialog() }
     )
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // Keep challenger on the left and opponent on the right on both devices.
-        if (liveBattleState?.status == "active" && battleOpponentRoom != null) {
-            val mainTrack = if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack
-            val isChallengerRoom = roomName == liveBattleState?.challengerRoomKey
-            // Match the TikTok battle canvas: two portrait feeds side-by-side in a
-            // centered landscape frame, leaving black space above and below for live UI.
-            Row(
-                Modifier.align(Alignment.Center)
-                    .fillMaxWidth()
-                    .aspectRatio(1.16f)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color.Black)
-            ) {
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    if (isChallengerRoom) {
-                        LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
-                            mirror = (isHost || credentials?.role == "guest") && cameraEnabled)
-                    } else {
-                        LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
-                    }
-                }
-                Box(Modifier.width(2.dp).fillMaxHeight().background(Color(0xFFFFD36B)))
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    if (isChallengerRoom) {
-                        LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
-                    } else {
-                        LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
-                            mirror = (isHost || credentials?.role == "guest") && cameraEnabled)
-                    }
-                }
-            }
-        } else {
-            val localIsBroadcastOwner = isHost && credentials?.role != "guest"
-            val ownerTrack = if (localIsBroadcastOwner) localVideoTrack else {
-                broadcastOwnerId?.let { remoteVideoTracks[it] } ?: remoteVideoTrack
-            }
-            val remoteGuestTracks = remoteVideoTracks.entries
-                .filter { it.value != ownerTrack && it.key != broadcastOwnerId }
-                .map { it.key to it.value }
-            val guestTracks = (remoteGuestTracks +
-                if (credentials?.role == "guest" && cameraEnabled && localVideoTrack != null) {
-                    listOf(repository.currentUserId() to localVideoTrack!!)
-                } else emptyList()
-            ).distinctBy { it.first }.take(2)
-            Row(
-                Modifier.align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.70f)
-                    .padding(horizontal = 5.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Box(
-                    Modifier.weight(0.78f).fillMaxHeight()
-                        .clip(RoundedCornerShape(12.dp)).background(Color(0xFF101014))
-                ) {
-                    LiveKitRemoteVideo(
-                        liveRoom,
-                        ownerTrack,
-                        Modifier.fillMaxSize(),
-                        mirror = localIsBroadcastOwner && cameraEnabled
-                    )
-                }
-                if (guestTracks.isNotEmpty()) {
-                    Column(
-                        Modifier.weight(0.22f).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        guestTracks.forEach { (_, guestTrack) ->
-                            Box(
-                                Modifier.weight(1f).fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp)).background(Color(0xFF101014))
-                            ) {
-                                LiveKitRemoteVideo(liveRoom, guestTrack, Modifier.fillMaxSize())
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Box(Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent, Color(0xAA000000)))
-        ))
-        Row(
-            Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding()
-                .padding(start = 10.dp, end = 8.dp, top = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (isHost) {
-                IconButton(onClick = { showEndBroadcastDialog = true }, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Default.Close, "إنهاء البث", tint = Color(0xFFFF5268))
-                }
-            } else {
-                IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Default.ArrowBack, "مغادرة البث", tint = Color.White)
-                }
-            }
-            Box(
-                Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF484848))
-                    .clickable(enabled = !broadcastOwnerId.isNullOrBlank()) {
-                        selectedBroadcastProfileId = broadcastOwnerId
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                if (!broadcastOwnerAvatar.isNullOrBlank()) {
-                    AsyncImage(
-                        model = broadcastOwnerAvatar,
-                        contentDescription = "صورة صاحب البث",
-                        modifier = Modifier.fillMaxSize().clip(CircleShape),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Icon(Icons.Default.Person, null, tint = Color.White)
-                }
-            }
-            Column(
-                Modifier.weight(1f).padding(start = 8.dp)
-                    .clickable(enabled = !broadcastOwnerId.isNullOrBlank()) {
-                        selectedBroadcastProfileId = broadcastOwnerId
-                    }
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(broadcastOwnerName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Box(
-                        Modifier.padding(start = 5.dp).clip(RoundedCornerShape(7.dp))
-                            .background(Color(0x663B2C14)).padding(horizontal = 5.dp, vertical = 2.dp)
-                    ) {
-                        Text("LV. $broadcastOwnerCreatorLevel", color = Color(0xFFFFDA85), fontSize = 9.sp, fontWeight = FontWeight.Black)
-                    }
-                    if (broadcastOwnerId == DESIGNATED_OWNER_PROFILE_ID) {
-                        Icon(Icons.Default.Verified, contentDescription = "حساب موثق", tint = Color(0xFF168BFA),
-                            modifier = Modifier.padding(start = 4.dp).size(16.dp))
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (isHost) "أنت تبث الآن" else "بث مباشر", color = Color(0xFFFFB6C4), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                    Text("  •  ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}", color = Color.White.copy(alpha = .88f), fontSize = 10.sp)
-                }
-                Text("ID: $broadcastOwnerPublicId", color = Color.White.copy(alpha = .78f), fontSize = 9.sp)
-                activeLiveRoomInfo?.takeIf { it.isTrending && it.trendingNumber != null }?.let { liveInfo ->
-                    Text("🔥 الترند رقم ${liveInfo.trendingNumber}", color = Color(0xFFFFD36B),
-                        fontSize = 10.sp, fontWeight = FontWeight.Black,
-                        modifier = Modifier.padding(top = 2.dp))
-                }
-            }
-            if (!isHost && !giftReceiverId.isNullOrBlank() && giftReceiverId != repository.currentUserId()) {
-                Box(
-                    Modifier.clip(RoundedCornerShape(20.dp))
-                        .background(if (isFollowingHost) Color(0x553F3F3F) else Brand)
-                        .clickable(enabled = !followHostBusy) {
-                            val ownerId = giftReceiverId
-                            if (!ownerId.isNullOrBlank()) {
-                                followHostBusy = true
-                                scope.launch {
-                                    try {
-                                        isFollowingHost = withContext(Dispatchers.IO) { repository.toggleFollow(ownerId) }
-                                    } catch (e: Exception) {
-                                        connectionError = e.message ?: "تعذر متابعة المضيف"
-                                    } finally { followHostBusy = false }
-                                }
-                            }
-                        }
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
-                ) {
-                    Text(if (followHostBusy) "..." else if (isFollowingHost) "متابَع ✓" else "+ متابعة",
-                        color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x66000000)).padding(horizontal = 8.dp, vertical = 5.dp)) {
-                    Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    Text("  ${liveRoom.remoteParticipants.size + if (isHost) 1 else 0}", color = Color.White, fontSize = 11.sp)
-                }
-                if (isHost) {
-                    Box {
-                        IconButton(
-                            onClick = { showMenu = !showMenu },
-                            modifier = Modifier.size(40.dp).background(Color(0xCC25212B), CircleShape)
-                        ) { Icon(Icons.Default.Menu, "قائمة المضيف", tint = Color.White, modifier = Modifier.size(25.dp)) }
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            DropdownMenuItem(text = { Text("تفاصيل البث") }, leadingIcon = { Icon(Icons.Default.Info, null) },
-                                onClick = { showMenu = false; showRoomDetailsDialog = true })
-                            DropdownMenuItem(text = { Text("دعم البث") }, leadingIcon = { Icon(Icons.Default.Diamond, null) },
-                                onClick = { showMenu = false; showRoomDetailsDialog = true })
-                            DropdownMenuItem(text = { Text("الهدايا") }, leadingIcon = { Icon(Icons.Default.CardGiftcard, null) },
-                                onClick = { showMenu = false; openLiveGiftShop() })
-                            DropdownMenuItem(text = { Text("المشاهدون") }, leadingIcon = { Icon(Icons.Default.Groups, null) },
-                                onClick = { showMenu = false; showViewersDialog = true })
-                            DropdownMenuItem(text = { Text("المضيف") }, leadingIcon = { Icon(Icons.Default.EmojiEvents, null) },
-                                onClick = { showMenu = false; showRoomDetailsDialog = true })
-                            HorizontalDivider()
-                            DropdownMenuItem(text = { Text("مشاركة") }, leadingIcon = { Icon(Icons.Default.Share, null) },
-                                onClick = {
-                                    showMenu = false
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, "شاهد بث $roomName على الرافدين تيك")
-                                    }
-                                    runCatching { context.startActivity(Intent.createChooser(shareIntent, "مشاركة البث")) }
-                                })
-                            DropdownMenuItem(text = { Text("كاميرا") }, leadingIcon = { Icon(if (cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff, null) },
-                                onClick = { showMenu = false; permissionPurpose = "camera"; permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA)) })
-                            DropdownMenuItem(text = { Text("قلب الكاميرا") }, leadingIcon = { Icon(Icons.Default.Cameraswitch, null) },
-                                onClick = {
-                                    showMenu = false
-                                    scope.launch {
-                                        try {
-                                            val track = localVideoTrack as? LocalVideoTrack
-                                            val nextPosition = when (track?.options?.position) {
-                                                CameraPosition.FRONT -> CameraPosition.BACK
-                                                CameraPosition.BACK -> CameraPosition.FRONT
-                                                else -> CameraPosition.FRONT
-                                            }
-                                            track?.switchCamera(position = nextPosition)
-                                        } catch (e: Exception) { connectionError = e.message ?: "تعذر تبديل الكاميرا" }
-                                    }
-                                })
-                            DropdownMenuItem(text = { Text("مايك") }, leadingIcon = { Icon(if (micEnabled) Icons.Default.Mic else Icons.Default.MicOff, null) },
-                                onClick = { showMenu = false; permissionPurpose = "mic"; permissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO)) })
-                            DropdownMenuItem(text = { Text("تعليقات") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
-                                onClick = { showMenu = false; showChat = !showChat })
-                        }
-                    }
-                }
-            }
-
-        }
-
-        liveBattleState?.takeIf { it.status == "active" || it.status == "completed" || (it.status == "pending" && it.challengerId == repository.currentUserId()) }?.let { battle ->
-            LiveBattleScoreBoard(
-                battle = battle,
-                currentUserId = repository.currentUserId().orEmpty(),
-                showResult = showBattleResult,
-                modifier = Modifier.align(Alignment.TopCenter)
-                    .padding(horizontal = 0.dp)
-                    .padding(top = 210.dp)
-            )
-        }
-
-        if (isHost) {
-            Box(
-                Modifier.align(Alignment.TopEnd).padding(top = 82.dp, end = 12.dp)
-                    .clip(RoundedCornerShape(18.dp)).background(Color(0xCC47236D))
-                    .clickable { showGuestManager = true }.padding(horizontal = 13.dp, vertical = 9.dp)
-            ) {
-                Text("👥 الضيوف ${guestRequests.count { it.status == "approved" }}/2 • الطلبات ${guestRequests.count { it.status == "pending" }}",
-                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-        } else {
-            Box(
-                Modifier.align(Alignment.TopStart).padding(top = 132.dp, start = 12.dp)
-                    .clip(RoundedCornerShape(18.dp)).background(Color(0xCC47236D))
-                    .clickable(enabled = !guestBusy && guestRequestStatus != "pending" && guestRequestStatus != "approved") {
-                        scope.launch {
-                            guestBusy = true
-                            guestMessage = null
-                            try {
-                                guestRequestStatus = withContext(Dispatchers.IO) { repository.requestLiveRoomGuest(roomName) }
-                                guestMessage = "تم إرسال طلب الانضمام. انتظر موافقة صاحب البث."
-                            } catch (e: Exception) { guestMessage = e.message ?: "تعذر إرسال طلب الضيف" }
-                            finally { guestBusy = false }
-                        }
-                    }.padding(horizontal = 13.dp, vertical = 9.dp)
-            ) {
-                Text(when (guestRequestStatus) {
-                    "pending" -> "⏳ طلبك قيد الانتظار"
-                    "approved" -> "✓ تمت الموافقة"
-                    "rejected" -> "تم رفض الطلب"
-                    "removed" -> "انتهت مشاركتك"
-                    else -> if (guestBusy) "جارٍ الإرسال..." else "🎥 طلب الصعود كضيف"
-                }, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        guestMessage?.let { msg ->
-            Text(msg, color = Color.White, fontSize = 10.sp,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 175.dp, start = 12.dp, end = 12.dp)
-                    .clip(RoundedCornerShape(10.dp)).background(Color(0xCC21162B)).padding(8.dp))
-        }
-        if (!isHost) {
-            Row(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(top = 82.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x8821162B))
-                    .clickable { showRoomDetailsDialog = true }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
-                    Text("تفاصيل البث", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x882F1458))
-                    .clickable { openLiveGiftShop() }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
-                    Text("🎁 الهدايا", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x8821162B))
-                    .clickable { showViewersDialog = true }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
-                    Text("👥 المشاهدون", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-
-        if (showHeart) {
-            Text("♥", color = Color(0xFFFF3157), fontSize = 42.sp,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 30.dp, bottom = 150.dp))
-            LaunchedEffect(showHeart) { kotlinx.coroutines.delay(700); showHeart = false }
-        }
-
-        Column(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                .padding(start = 10.dp, end = if (isHost) 76.dp else 10.dp, bottom = 8.dp)
-                .navigationBarsPadding()
-                .imePadding()
-                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x66000000))))
-                .padding(horizontal = 3.dp, vertical = 7.dp)
-        ) {
-            if (isHost && liveBattleState?.status != "active") {
-                Box(
-                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Brush.horizontalGradient(listOf(Color(0xFF652DB5), Color(0xFFE52D73))))
-                        .clickable(enabled = liveBattleState?.status != "pending") {
-                            openBattleRoomPicker()
-                        }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        if (liveBattleState?.status == "pending") "⏳ دعوة التحدي مرسلة" else "⚔ صندوق التحديات • تحدّى بثاً آخر",
-                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black
-                    )
-                }
-            }
-            battleError?.takeIf { it.isNotBlank() }?.let {
-                Text(it, color = Color(0xFFFFC1CE), fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
-            }
-            if (connectionError != null) {
-                Text(connectionError!!, color = Color(0xFFFFC1CE), fontSize = 11.sp,
-                    modifier = Modifier.padding(bottom = 5.dp).clip(RoundedCornerShape(8.dp))
-                        .background(Color(0x88000000)).padding(7.dp))
-            }
-            if (showChat) {
-                joinNotice?.let { notice ->
-                    Text(notice, color = Color.White.copy(alpha = .78f), fontSize = 10.sp,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp).clip(RoundedCornerShape(12.dp))
-                            .background(Color(0x55333333)).padding(horizontal = 9.dp, vertical = 4.dp),
-                        textAlign = TextAlign.Center)
-                }
-                LazyColumn(
-                    state = liveChatListState,
-                    reverseLayout = true,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 185.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    items(chatItems.takeLast(40).asReversed()) { item ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 5.dp),
-                        horizontalArrangement = Arrangement.Absolute.Right,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            modifier = Modifier.widthIn(max = 250.dp)
-                                .clip(RoundedCornerShape(15.dp))
-                                .background(Color(0x770A0A0F))
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.clickable(enabled = item.userId.isNotBlank()) {
-                                    selectedBroadcastProfileId = item.userId
-                                }
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(item.displayName, color = Color(0xFFFFD2A5), fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    if (item.username.isNotBlank()) Text("@${item.username}", color = Color.White.copy(alpha = .62f), fontSize = 9.sp,
-                                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    Text("💎 LV.${item.accountLevel.coerceIn(1, 40)}", color = Color(0xFF9FD8FF), fontSize = 9.sp,
-                                        fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                                }
-                                if (item.isVerified || item.userId == DESIGNATED_OWNER_PROFILE_ID) {
-                                    VerifiedBadge(size = 13.dp, modifier = Modifier.padding(start = 3.dp))
-                                }
-                            }
-                            Text(item.text, color = Color.White, fontSize = 12.sp, maxLines = 2,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        if (item.userId == DESIGNATED_OWNER_PROFILE_ID) {
-                            ManagerAvatarWithFrame(
-                                avatarUrl = item.avatarUrl,
-                                size = 40.dp,
-                                contentDescription = item.displayName,
-                                modifier = Modifier.clickable { selectedBroadcastProfileId = item.userId }
-                            )
-                        } else {
-                            Box(
-                                Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF302A3A))
-                                    .clickable(enabled = item.userId.isNotBlank()) { selectedBroadcastProfileId = item.userId }
-                            ) {
-                                if (!item.avatarUrl.isNullOrBlank()) {
-                                    AsyncImage(model = item.avatarUrl, contentDescription = item.displayName,
-                                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                } else {
-                                    Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.align(Alignment.Center))
-                                }
-                            }
-                        }
-                    }
-                    }
-                }
-                chatError?.let { Text(it, color = Color(0xFFFFA8B8), fontSize = 10.sp) }
-            }
-            if (!isHost) {
-                Row(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 5.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = {
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, "شاهد بث $roomName على الرافدين تيك")
-                        }
-                        runCatching { context.startActivity(Intent.createChooser(shareIntent, "مشاركة البث")) }
-                    }, modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
-                        Icon(Icons.Default.Share, "مشاركة البث", tint = Color.White)
-                    }
-                    IconButton(onClick = { openLiveGiftShop() },
-                        modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
-                        Icon(Icons.Default.CardGiftcard, "إرسال هدية", tint = Color(0xFFFFB1CF))
-                    }
-                    IconButton(enabled = !giftSending && giftReceiverId != null,
-                        onClick = { openLiveGiftShop() },
-                        modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
-                        Text("🌹", fontSize = 22.sp)
-                    }
-                    IconButton(onClick = { showViewersDialog = true },
-                        modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
-                        Icon(Icons.Default.Groups, "المشاهدون", tint = Color.White)
-                    }
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = message, onValueChange = { message = it },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                        onSend = {
-                            val textToSend = message.trim()
-                            if (textToSend.isNotBlank() && !sendingChat) {
-                                message = ""
-                                chatItems = chatItems + LiveChatMessage("local", textToSend, "أنت", null)
-                                scope.launch {
-                                    sendingChat = true
-                                    try {
-                                        withContext(Dispatchers.IO) { repository.sendLiveChatMessage(roomName, textToSend) }
-                                        chatError = null
-                                        chatRefreshKey++
-                                    } catch (e: Exception) {
-                                        chatError = e.message ?: "تعذر إرسال التعليق"
-                                    } finally { sendingChat = false }
-                                }
-                            }
-                        }
-                    ),
-                    placeholder = { Text(if (isHost) "أضف تعليقاً..." else "اكتب تعليقاً...") },
-                    shape = RoundedCornerShape(24.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                        focusedBorderColor = Color.White.copy(alpha = .6f),
-                        unfocusedBorderColor = Color.White.copy(alpha = .35f),
-                        cursorColor = Color.White,
-                        focusedContainerColor = Color(0x66000000),
-                        unfocusedContainerColor = Color(0x66000000)
-                    )
-                )
-                IconButton(
-                    enabled = message.isNotBlank() && !sendingChat,
-                    onClick = {
-                        val textToSend = message.trim()
-                        if (textToSend.isNotBlank()) {
-                            message = ""
-                            chatItems = chatItems + LiveChatMessage("local", textToSend, "أنت", null)
-                            scope.launch {
-                                sendingChat = true
-                                try {
-                                    withContext(Dispatchers.IO) { repository.sendLiveChatMessage(roomName, textToSend) }
-                                    chatError = null
-                                    chatRefreshKey++
-                                } catch (e: Exception) { chatError = e.message ?: "تعذر إرسال التعليق" }
-                                finally { sendingChat = false }
-                            }
-                        }
-                    },
-                    modifier = Modifier.padding(start = 5.dp).size(42.dp).background(Brand, CircleShape)
-                ) { Icon(Icons.Default.Send, "إرسال التعليق", tint = Color.White) }
-            }
-        }
-        liveGiftFlash?.let {
-            LiveGiftCelebrationOverlay(
-                gift = it,
-                recipientRoom = liveRoom,
-                recipientTrack = if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack,
-                recipientMirror = isHost && cameraEnabled,
-                onVideoFinished = {
-                    if (liveGiftFlash?.id == it.id) {
-                        liveGiftFlash = liveGiftQueue.firstOrNull()
-                        liveGiftQueue = liveGiftQueue.drop(1)
-                    }
-                }
-            )
-        }
-        if (!connected) {
-            if (connectionError != null) {
-                Column(
-                    Modifier.align(Alignment.Center).padding(horizontal = 24.dp)
-                        .fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xE6201724)).padding(18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(Icons.Default.WifiOff, null, tint = Color(0xFFFF8798), modifier = Modifier.size(30.dp))
-                    Text("تعذر الاتصال بالبث", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text(connectionError.orEmpty(), color = Color.White.copy(alpha = .86f), fontSize = 12.sp, textAlign = TextAlign.Center)
-                    TextButton(onClick = onBack) { Text("رجوع إلى قائمة البثوث", color = Color.White) }
-                }
-            } else {
-                Row(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xAA000000)).padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(color = Brand, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text("  ${connectionState}", color = Color.White, fontSize = 12.sp)
-                }
-            }
-        }
-    }
+        VideoLiveRoomStage(
+        state = VideoLiveRoomStageState(
+            showChat = showChatState,
+            showHeart = showHeartState,
+            message = messageState,
+            chatItems = chatItemsState,
+            chatError = chatErrorState,
+            sendingChat = sendingChatState,
+            chatRefreshKey = chatRefreshKeyState,
+            showMenu = showMenuState,
+            isFollowingHost = isFollowingHostState,
+            followHostBusy = followHostBusyState,
+            liveGiftFlash = liveGiftFlashState,
+            liveGiftQueue = liveGiftQueueState,
+            showEndBroadcastDialog = showEndBroadcastDialogState,
+            connectionError = connectionErrorState,
+            showViewersDialog = showViewersDialogState,
+            showRoomDetailsDialog = showRoomDetailsDialogState,
+            selectedBroadcastProfileId = selectedBroadcastProfileIdState,
+            guestBusy = guestBusyState,
+            showGuestManager = showGuestManagerState,
+            guestMessage = guestMessageState,
+            context = context,
+            repository = repository,
+            roomName = roomName,
+            isHost = isHost,
+            liveRoom = liveRoom,
+            scope = scope,
+            onBack = onBack,
+            cameraEnabled = cameraEnabled,
+            micEnabled = micEnabled,
+            connectionState = connectionState,
+            connected = connected,
+            credentials = credentials,
+            remoteVideoTrack = remoteVideoTrack,
+            remoteVideoTracks = remoteVideoTracks,
+            localVideoTrack = localVideoTrack,
+            liveElapsedSeconds = liveElapsedSeconds,
+            joinNotice = joinNotice,
+            liveChatListState = liveChatListState,
+            giftReceiverId = giftReceiverId,
+            giftSending = giftSending,
+            broadcastOwnerName = broadcastOwnerName,
+            broadcastOwnerAvatar = broadcastOwnerAvatar,
+            broadcastOwnerCreatorLevel = broadcastOwnerCreatorLevel,
+            broadcastOwnerPublicId = broadcastOwnerPublicId,
+            broadcastOwnerId = broadcastOwnerId,
+            battleError = battleError,
+            liveBattleState = liveBattleState,
+            showBattleResult = showBattleResult,
+            battleOpponentRoom = battleOpponentRoom,
+            battleOpponentVideoTrack = battleOpponentVideoTrack,
+            guestRequests = guestRequests,
+            guestRequestStatus = guestRequestStatus,
+            activeLiveRoomInfo = activeLiveRoomInfo,
+            openBattleRoomPicker = openBattleRoomPicker,
+            openLiveGiftShop = openLiveGiftShop,
+            onRequestCameraPermission = { permissionPurpose = "camera"; permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA)) },
+            onRequestMicPermission = { permissionPurpose = "mic"; permissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO)) }
+        )
+    )
     VideoLiveRoomGuestDialogs(
         state = VideoLiveRoomDialogState(
             showEndBroadcastDialog = showEndBroadcastDialogState,
@@ -4054,6 +3592,664 @@ private fun VideoLiveRoomGuestDialogs(
                 userId = profileId,
                 onBack = { selectedBroadcastProfileId = null }
             )
+        }
+    }
+}
+
+
+
+private data class VideoLiveRoomStageState(
+    val showChat: androidx.compose.runtime.MutableState<Boolean>,
+    val showHeart: androidx.compose.runtime.MutableState<Boolean>,
+    val message: androidx.compose.runtime.MutableState<String>,
+    val chatItems: androidx.compose.runtime.MutableState<List<LiveChatMessage>>,
+    val chatError: androidx.compose.runtime.MutableState<String?>,
+    val sendingChat: androidx.compose.runtime.MutableState<Boolean>,
+    val chatRefreshKey: androidx.compose.runtime.MutableState<Int>,
+    val showMenu: androidx.compose.runtime.MutableState<Boolean>,
+    val isFollowingHost: androidx.compose.runtime.MutableState<Boolean>,
+    val followHostBusy: androidx.compose.runtime.MutableState<Boolean>,
+    val liveGiftFlash: androidx.compose.runtime.MutableState<LiveGiftEvent?>,
+    val liveGiftQueue: androidx.compose.runtime.MutableState<List<LiveGiftEvent>>,
+    val showEndBroadcastDialog: androidx.compose.runtime.MutableState<Boolean>,
+    val connectionError: androidx.compose.runtime.MutableState<String?>,
+    val showViewersDialog: androidx.compose.runtime.MutableState<Boolean>,
+    val showRoomDetailsDialog: androidx.compose.runtime.MutableState<Boolean>,
+    val selectedBroadcastProfileId: androidx.compose.runtime.MutableState<String?>,
+    val guestBusy: androidx.compose.runtime.MutableState<Boolean>,
+    val showGuestManager: androidx.compose.runtime.MutableState<Boolean>,
+    val guestMessage: androidx.compose.runtime.MutableState<String?>,
+    val context: android.content.Context,
+    val repository: SupabaseRepository,
+    val roomName: String,
+    val isHost: Boolean,
+    val liveRoom: Room,
+    val scope: kotlinx.coroutines.CoroutineScope,
+    val onBack: () -> Unit,
+    val cameraEnabled: Boolean,
+    val micEnabled: Boolean,
+    val connectionState: String,
+    val connected: Boolean,
+    val credentials: LiveKitCredentials?,
+    val remoteVideoTrack: VideoTrack?,
+    val remoteVideoTracks: Map<String, VideoTrack>,
+    val localVideoTrack: VideoTrack?,
+    val liveElapsedSeconds: Long,
+    val joinNotice: String?,
+    val liveChatListState: androidx.compose.foundation.lazy.LazyListState,
+    val giftReceiverId: String?,
+    val giftSending: Boolean,
+    val broadcastOwnerName: String,
+    val broadcastOwnerAvatar: String?,
+    val broadcastOwnerCreatorLevel: Int,
+    val broadcastOwnerPublicId: String,
+    val broadcastOwnerId: String?,
+    val battleError: String?,
+    val liveBattleState: LiveBattleState?,
+    val showBattleResult: Boolean,
+    val battleOpponentRoom: Room?,
+    val battleOpponentVideoTrack: VideoTrack?,
+    val guestRequests: List<LiveRoomGuestRequest>,
+    val guestRequestStatus: String?,
+    val activeLiveRoomInfo: LiveRoomInfo?,
+    val openBattleRoomPicker: () -> Unit,
+    val openLiveGiftShop: () -> Unit,
+    val onRequestCameraPermission: () -> Unit,
+    val onRequestMicPermission: () -> Unit
+)
+
+@Composable
+private fun VideoLiveRoomStage(state: VideoLiveRoomStageState) {
+    var showChat by state.showChat
+    var showHeart by state.showHeart
+    var message by state.message
+    var chatItems by state.chatItems
+    var chatError by state.chatError
+    var sendingChat by state.sendingChat
+    var chatRefreshKey by state.chatRefreshKey
+    var showMenu by state.showMenu
+    var isFollowingHost by state.isFollowingHost
+    var followHostBusy by state.followHostBusy
+    var liveGiftFlash by state.liveGiftFlash
+    var liveGiftQueue by state.liveGiftQueue
+    var showEndBroadcastDialog by state.showEndBroadcastDialog
+    var connectionError by state.connectionError
+    var showViewersDialog by state.showViewersDialog
+    var showRoomDetailsDialog by state.showRoomDetailsDialog
+    var selectedBroadcastProfileId by state.selectedBroadcastProfileId
+    var guestBusy by state.guestBusy
+    var showGuestManager by state.showGuestManager
+    var guestMessage by state.guestMessage
+    val context = state.context
+    val repository = state.repository
+    val roomName = state.roomName
+    val isHost = state.isHost
+    val liveRoom = state.liveRoom
+    val scope = state.scope
+    val onBack = state.onBack
+    val cameraEnabled = state.cameraEnabled
+    val micEnabled = state.micEnabled
+    val connectionState = state.connectionState
+    val connected = state.connected
+    val credentials = state.credentials
+    val remoteVideoTrack = state.remoteVideoTrack
+    val remoteVideoTracks = state.remoteVideoTracks
+    val localVideoTrack = state.localVideoTrack
+    val liveElapsedSeconds = state.liveElapsedSeconds
+    val joinNotice = state.joinNotice
+    val liveChatListState = state.liveChatListState
+    val giftReceiverId = state.giftReceiverId
+    val giftSending = state.giftSending
+    val broadcastOwnerName = state.broadcastOwnerName
+    val broadcastOwnerAvatar = state.broadcastOwnerAvatar
+    val broadcastOwnerCreatorLevel = state.broadcastOwnerCreatorLevel
+    val broadcastOwnerPublicId = state.broadcastOwnerPublicId
+    val broadcastOwnerId = state.broadcastOwnerId
+    val battleError = state.battleError
+    val liveBattleState = state.liveBattleState
+    val showBattleResult = state.showBattleResult
+    val battleOpponentRoom = state.battleOpponentRoom
+    val battleOpponentVideoTrack = state.battleOpponentVideoTrack
+    val guestRequests = state.guestRequests
+    val guestRequestStatus = state.guestRequestStatus
+    val activeLiveRoomInfo = state.activeLiveRoomInfo
+    val openBattleRoomPicker = state.openBattleRoomPicker
+    val openLiveGiftShop = state.openLiveGiftShop
+    val onRequestCameraPermission = state.onRequestCameraPermission
+    val onRequestMicPermission = state.onRequestMicPermission
+Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // Keep challenger on the left and opponent on the right on both devices.
+        if (liveBattleState?.status == "active" && battleOpponentRoom != null) {
+            val mainTrack = if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack
+            val isChallengerRoom = roomName == liveBattleState?.challengerRoomKey
+            // Match the TikTok battle canvas: two portrait feeds side-by-side in a
+            // centered landscape frame, leaving black space above and below for live UI.
+            Row(
+                Modifier.align(Alignment.Center)
+                    .fillMaxWidth()
+                    .aspectRatio(1.16f)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.Black)
+            ) {
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    if (isChallengerRoom) {
+                        LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
+                            mirror = (isHost || credentials?.role == "guest") && cameraEnabled)
+                    } else {
+                        LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
+                    }
+                }
+                Box(Modifier.width(2.dp).fillMaxHeight().background(Color(0xFFFFD36B)))
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    if (isChallengerRoom) {
+                        LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
+                    } else {
+                        LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
+                            mirror = (isHost || credentials?.role == "guest") && cameraEnabled)
+                    }
+                }
+            }
+        } else {
+            val localIsBroadcastOwner = isHost && credentials?.role != "guest"
+            val ownerTrack = if (localIsBroadcastOwner) localVideoTrack else {
+                broadcastOwnerId?.let { remoteVideoTracks[it] } ?: remoteVideoTrack
+            }
+            val remoteGuestTracks = remoteVideoTracks.entries
+                .filter { it.value != ownerTrack && it.key != broadcastOwnerId }
+                .map { it.key to it.value }
+            val guestTracks = (remoteGuestTracks +
+                if (credentials?.role == "guest" && cameraEnabled && localVideoTrack != null) {
+                    listOf(repository.currentUserId() to localVideoTrack!!)
+                } else emptyList()
+            ).distinctBy { it.first }.take(2)
+            Row(
+                Modifier.align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.70f)
+                    .padding(horizontal = 5.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    Modifier.weight(0.78f).fillMaxHeight()
+                        .clip(RoundedCornerShape(12.dp)).background(Color(0xFF101014))
+                ) {
+                    LiveKitRemoteVideo(
+                        liveRoom,
+                        ownerTrack,
+                        Modifier.fillMaxSize(),
+                        mirror = localIsBroadcastOwner && cameraEnabled
+                    )
+                }
+                if (guestTracks.isNotEmpty()) {
+                    Column(
+                        Modifier.weight(0.22f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        guestTracks.forEach { (_, guestTrack) ->
+                            Box(
+                                Modifier.weight(1f).fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp)).background(Color(0xFF101014))
+                            ) {
+                                LiveKitRemoteVideo(liveRoom, guestTrack, Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent, Color(0xAA000000)))
+        ))
+        Row(
+            Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding()
+                .padding(start = 10.dp, end = 8.dp, top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isHost) {
+                IconButton(onClick = { showEndBroadcastDialog = true }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Default.Close, "إنهاء البث", tint = Color(0xFFFF5268))
+                }
+            } else {
+                IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Default.ArrowBack, "مغادرة البث", tint = Color.White)
+                }
+            }
+            Box(
+                Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF484848))
+                    .clickable(enabled = !broadcastOwnerId.isNullOrBlank()) {
+                        selectedBroadcastProfileId = broadcastOwnerId
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                if (!broadcastOwnerAvatar.isNullOrBlank()) {
+                    AsyncImage(
+                        model = broadcastOwnerAvatar,
+                        contentDescription = "صورة صاحب البث",
+                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Icon(Icons.Default.Person, null, tint = Color.White)
+                }
+            }
+            Column(
+                Modifier.weight(1f).padding(start = 8.dp)
+                    .clickable(enabled = !broadcastOwnerId.isNullOrBlank()) {
+                        selectedBroadcastProfileId = broadcastOwnerId
+                    }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(broadcastOwnerName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Box(
+                        Modifier.padding(start = 5.dp).clip(RoundedCornerShape(7.dp))
+                            .background(Color(0x663B2C14)).padding(horizontal = 5.dp, vertical = 2.dp)
+                    ) {
+                        Text("LV. $broadcastOwnerCreatorLevel", color = Color(0xFFFFDA85), fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    }
+                    if (broadcastOwnerId == DESIGNATED_OWNER_PROFILE_ID) {
+                        Icon(Icons.Default.Verified, contentDescription = "حساب موثق", tint = Color(0xFF168BFA),
+                            modifier = Modifier.padding(start = 4.dp).size(16.dp))
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (isHost) "أنت تبث الآن" else "بث مباشر", color = Color(0xFFFFB6C4), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    Text("  •  ${String.format(java.util.Locale.US, "%02d:%02d", liveElapsedSeconds / 60, liveElapsedSeconds % 60)}", color = Color.White.copy(alpha = .88f), fontSize = 10.sp)
+                }
+                Text("ID: $broadcastOwnerPublicId", color = Color.White.copy(alpha = .78f), fontSize = 9.sp)
+                activeLiveRoomInfo?.takeIf { it.isTrending && it.trendingNumber != null }?.let { liveInfo ->
+                    Text("🔥 الترند رقم ${liveInfo.trendingNumber}", color = Color(0xFFFFD36B),
+                        fontSize = 10.sp, fontWeight = FontWeight.Black,
+                        modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+            if (!isHost && !giftReceiverId.isNullOrBlank() && giftReceiverId != repository.currentUserId()) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(20.dp))
+                        .background(if (isFollowingHost) Color(0x553F3F3F) else Brand)
+                        .clickable(enabled = !followHostBusy) {
+                            val ownerId = giftReceiverId
+                            if (!ownerId.isNullOrBlank()) {
+                                followHostBusy = true
+                                scope.launch {
+                                    try {
+                                        isFollowingHost = withContext(Dispatchers.IO) { repository.toggleFollow(ownerId) }
+                                    } catch (e: Exception) {
+                                        connectionError = e.message ?: "تعذر متابعة المضيف"
+                                    } finally { followHostBusy = false }
+                                }
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Text(if (followHostBusy) "..." else if (isFollowingHost) "متابَع ✓" else "+ متابعة",
+                        color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x66000000)).padding(horizontal = 8.dp, vertical = 5.dp)) {
+                    Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    Text("  ${liveRoom.remoteParticipants.size + if (isHost) 1 else 0}", color = Color.White, fontSize = 11.sp)
+                }
+                if (isHost) {
+                    Box {
+                        IconButton(
+                            onClick = { showMenu = !showMenu },
+                            modifier = Modifier.size(40.dp).background(Color(0xCC25212B), CircleShape)
+                        ) { Icon(Icons.Default.Menu, "قائمة المضيف", tint = Color.White, modifier = Modifier.size(25.dp)) }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(text = { Text("تفاصيل البث") }, leadingIcon = { Icon(Icons.Default.Info, null) },
+                                onClick = { showMenu = false; showRoomDetailsDialog = true })
+                            DropdownMenuItem(text = { Text("دعم البث") }, leadingIcon = { Icon(Icons.Default.Diamond, null) },
+                                onClick = { showMenu = false; showRoomDetailsDialog = true })
+                            DropdownMenuItem(text = { Text("الهدايا") }, leadingIcon = { Icon(Icons.Default.CardGiftcard, null) },
+                                onClick = { showMenu = false; openLiveGiftShop() })
+                            DropdownMenuItem(text = { Text("المشاهدون") }, leadingIcon = { Icon(Icons.Default.Groups, null) },
+                                onClick = { showMenu = false; showViewersDialog = true })
+                            DropdownMenuItem(text = { Text("المضيف") }, leadingIcon = { Icon(Icons.Default.EmojiEvents, null) },
+                                onClick = { showMenu = false; showRoomDetailsDialog = true })
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text("مشاركة") }, leadingIcon = { Icon(Icons.Default.Share, null) },
+                                onClick = {
+                                    showMenu = false
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, "شاهد بث $roomName على الرافدين تيك")
+                                    }
+                                    runCatching { context.startActivity(Intent.createChooser(shareIntent, "مشاركة البث")) }
+                                })
+                            DropdownMenuItem(text = { Text("كاميرا") }, leadingIcon = { Icon(if (cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff, null) },
+                                onClick = { showMenu = false; onRequestCameraPermission() })
+                            DropdownMenuItem(text = { Text("قلب الكاميرا") }, leadingIcon = { Icon(Icons.Default.Cameraswitch, null) },
+                                onClick = {
+                                    showMenu = false
+                                    scope.launch {
+                                        try {
+                                            val track = localVideoTrack as? LocalVideoTrack
+                                            val nextPosition = when (track?.options?.position) {
+                                                CameraPosition.FRONT -> CameraPosition.BACK
+                                                CameraPosition.BACK -> CameraPosition.FRONT
+                                                else -> CameraPosition.FRONT
+                                            }
+                                            track?.switchCamera(position = nextPosition)
+                                        } catch (e: Exception) { connectionError = e.message ?: "تعذر تبديل الكاميرا" }
+                                    }
+                                })
+                            DropdownMenuItem(text = { Text("مايك") }, leadingIcon = { Icon(if (micEnabled) Icons.Default.Mic else Icons.Default.MicOff, null) },
+                                onClick = { showMenu = false; onRequestMicPermission() })
+                            DropdownMenuItem(text = { Text("تعليقات") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
+                                onClick = { showMenu = false; showChat = !showChat })
+                        }
+                    }
+                }
+            }
+
+        }
+
+        liveBattleState?.takeIf { it.status == "active" || it.status == "completed" || (it.status == "pending" && it.challengerId == repository.currentUserId()) }?.let { battle ->
+            LiveBattleScoreBoard(
+                battle = battle,
+                currentUserId = repository.currentUserId().orEmpty(),
+                showResult = showBattleResult,
+                modifier = Modifier.align(Alignment.TopCenter)
+                    .padding(horizontal = 0.dp)
+                    .padding(top = 210.dp)
+            )
+        }
+
+        if (isHost) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = 82.dp, end = 12.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(Color(0xCC47236D))
+                    .clickable { showGuestManager = true }.padding(horizontal = 13.dp, vertical = 9.dp)
+            ) {
+                Text("👥 الضيوف ${guestRequests.count { it.status == "approved" }}/2 • الطلبات ${guestRequests.count { it.status == "pending" }}",
+                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            Box(
+                Modifier.align(Alignment.TopStart).padding(top = 132.dp, start = 12.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(Color(0xCC47236D))
+                    .clickable(enabled = !guestBusy && guestRequestStatus != "pending" && guestRequestStatus != "approved") {
+                        scope.launch {
+                            guestBusy = true
+                            guestMessage = null
+                            try {
+                                guestRequestStatus = withContext(Dispatchers.IO) { repository.requestLiveRoomGuest(roomName) }
+                                guestMessage = "تم إرسال طلب الانضمام. انتظر موافقة صاحب البث."
+                            } catch (e: Exception) { guestMessage = e.message ?: "تعذر إرسال طلب الضيف" }
+                            finally { guestBusy = false }
+                        }
+                    }.padding(horizontal = 13.dp, vertical = 9.dp)
+            ) {
+                Text(when (guestRequestStatus) {
+                    "pending" -> "⏳ طلبك قيد الانتظار"
+                    "approved" -> "✓ تمت الموافقة"
+                    "rejected" -> "تم رفض الطلب"
+                    "removed" -> "انتهت مشاركتك"
+                    else -> if (guestBusy) "جارٍ الإرسال..." else "🎥 طلب الصعود كضيف"
+                }, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        guestMessage?.let { msg ->
+            Text(msg, color = Color.White, fontSize = 10.sp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 175.dp, start = 12.dp, end = 12.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(Color(0xCC21162B)).padding(8.dp))
+        }
+        if (!isHost) {
+            Row(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(top = 82.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x8821162B))
+                    .clickable { showRoomDetailsDialog = true }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    Text("تفاصيل البث", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x882F1458))
+                    .clickable { openLiveGiftShop() }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    Text("🎁 الهدايا", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x8821162B))
+                    .clickable { showViewersDialog = true }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    Text("👥 المشاهدون", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        if (showHeart) {
+            Text("♥", color = Color(0xFFFF3157), fontSize = 42.sp,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 30.dp, bottom = 150.dp))
+            LaunchedEffect(showHeart) { kotlinx.coroutines.delay(700); showHeart = false }
+        }
+
+        Column(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .padding(start = 10.dp, end = if (isHost) 76.dp else 10.dp, bottom = 8.dp)
+                .navigationBarsPadding()
+                .imePadding()
+                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x66000000))))
+                .padding(horizontal = 3.dp, vertical = 7.dp)
+        ) {
+            if (isHost && liveBattleState?.status != "active") {
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF652DB5), Color(0xFFE52D73))))
+                        .clickable(enabled = liveBattleState?.status != "pending") {
+                            openBattleRoomPicker()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (liveBattleState?.status == "pending") "⏳ دعوة التحدي مرسلة" else "⚔ صندوق التحديات • تحدّى بثاً آخر",
+                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black
+                    )
+                }
+            }
+            battleError?.takeIf { it.isNotBlank() }?.let {
+                Text(it, color = Color(0xFFFFC1CE), fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+            }
+            if (connectionError != null) {
+                Text(connectionError!!, color = Color(0xFFFFC1CE), fontSize = 11.sp,
+                    modifier = Modifier.padding(bottom = 5.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Color(0x88000000)).padding(7.dp))
+            }
+            if (showChat) {
+                joinNotice?.let { notice ->
+                    Text(notice, color = Color.White.copy(alpha = .78f), fontSize = 10.sp,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp).clip(RoundedCornerShape(12.dp))
+                            .background(Color(0x55333333)).padding(horizontal = 9.dp, vertical = 4.dp),
+                        textAlign = TextAlign.Center)
+                }
+                LazyColumn(
+                    state = liveChatListState,
+                    reverseLayout = true,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 185.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    items(chatItems.takeLast(40).asReversed()) { item ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 5.dp),
+                        horizontalArrangement = Arrangement.Absolute.Right,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            modifier = Modifier.widthIn(max = 250.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(Color(0x770A0A0F))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.clickable(enabled = item.userId.isNotBlank()) {
+                                    selectedBroadcastProfileId = item.userId
+                                }
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(item.displayName, color = Color(0xFFFFD2A5), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    if (item.username.isNotBlank()) Text("@${item.username}", color = Color.White.copy(alpha = .62f), fontSize = 9.sp,
+                                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text("💎 LV.${item.accountLevel.coerceIn(1, 40)}", color = Color(0xFF9FD8FF), fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                }
+                                if (item.isVerified || item.userId == DESIGNATED_OWNER_PROFILE_ID) {
+                                    VerifiedBadge(size = 13.dp, modifier = Modifier.padding(start = 3.dp))
+                                }
+                            }
+                            Text(item.text, color = Color.White, fontSize = 12.sp, maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        if (item.userId == DESIGNATED_OWNER_PROFILE_ID) {
+                            ManagerAvatarWithFrame(
+                                avatarUrl = item.avatarUrl,
+                                size = 40.dp,
+                                contentDescription = item.displayName,
+                                modifier = Modifier.clickable { selectedBroadcastProfileId = item.userId }
+                            )
+                        } else {
+                            Box(
+                                Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF302A3A))
+                                    .clickable(enabled = item.userId.isNotBlank()) { selectedBroadcastProfileId = item.userId }
+                            ) {
+                                if (!item.avatarUrl.isNullOrBlank()) {
+                                    AsyncImage(model = item.avatarUrl, contentDescription = item.displayName,
+                                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                } else {
+                                    Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.align(Alignment.Center))
+                                }
+                            }
+                        }
+                    }
+                    }
+                }
+                chatError?.let { Text(it, color = Color(0xFFFFA8B8), fontSize = 10.sp) }
+            }
+            if (!isHost) {
+                Row(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "شاهد بث $roomName على الرافدين تيك")
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(shareIntent, "مشاركة البث")) }
+                    }, modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
+                        Icon(Icons.Default.Share, "مشاركة البث", tint = Color.White)
+                    }
+                    IconButton(onClick = { openLiveGiftShop() },
+                        modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
+                        Icon(Icons.Default.CardGiftcard, "إرسال هدية", tint = Color(0xFFFFB1CF))
+                    }
+                    IconButton(enabled = !giftSending && giftReceiverId != null,
+                        onClick = { openLiveGiftShop() },
+                        modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
+                        Text("🌹", fontSize = 22.sp)
+                    }
+                    IconButton(onClick = { showViewersDialog = true },
+                        modifier = Modifier.size(40.dp).background(Color(0x88332A40), CircleShape)) {
+                        Icon(Icons.Default.Groups, "المشاهدون", tint = Color.White)
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = message, onValueChange = { message = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                        onSend = {
+                            val textToSend = message.trim()
+                            if (textToSend.isNotBlank() && !sendingChat) {
+                                message = ""
+                                chatItems = chatItems + LiveChatMessage("local", textToSend, "أنت", null)
+                                scope.launch {
+                                    sendingChat = true
+                                    try {
+                                        withContext(Dispatchers.IO) { repository.sendLiveChatMessage(roomName, textToSend) }
+                                        chatError = null
+                                        chatRefreshKey++
+                                    } catch (e: Exception) {
+                                        chatError = e.message ?: "تعذر إرسال التعليق"
+                                    } finally { sendingChat = false }
+                                }
+                            }
+                        }
+                    ),
+                    placeholder = { Text(if (isHost) "أضف تعليقاً..." else "اكتب تعليقاً...") },
+                    shape = RoundedCornerShape(24.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = Color.White.copy(alpha = .6f),
+                        unfocusedBorderColor = Color.White.copy(alpha = .35f),
+                        cursorColor = Color.White,
+                        focusedContainerColor = Color(0x66000000),
+                        unfocusedContainerColor = Color(0x66000000)
+                    )
+                )
+                IconButton(
+                    enabled = message.isNotBlank() && !sendingChat,
+                    onClick = {
+                        val textToSend = message.trim()
+                        if (textToSend.isNotBlank()) {
+                            message = ""
+                            chatItems = chatItems + LiveChatMessage("local", textToSend, "أنت", null)
+                            scope.launch {
+                                sendingChat = true
+                                try {
+                                    withContext(Dispatchers.IO) { repository.sendLiveChatMessage(roomName, textToSend) }
+                                    chatError = null
+                                    chatRefreshKey++
+                                } catch (e: Exception) { chatError = e.message ?: "تعذر إرسال التعليق" }
+                                finally { sendingChat = false }
+                            }
+                        }
+                    },
+                    modifier = Modifier.padding(start = 5.dp).size(42.dp).background(Brand, CircleShape)
+                ) { Icon(Icons.Default.Send, "إرسال التعليق", tint = Color.White) }
+            }
+        }
+        liveGiftFlash?.let {
+            LiveGiftCelebrationOverlay(
+                gift = it,
+                recipientRoom = liveRoom,
+                recipientTrack = if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack,
+                recipientMirror = isHost && cameraEnabled,
+                onVideoFinished = {
+                    if (liveGiftFlash?.id == it.id) {
+                        liveGiftFlash = liveGiftQueue.firstOrNull()
+                        liveGiftQueue = liveGiftQueue.drop(1)
+                    }
+                }
+            )
+        }
+        if (!connected) {
+            if (connectionError != null) {
+                Column(
+                    Modifier.align(Alignment.Center).padding(horizontal = 24.dp)
+                        .fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xE6201724)).padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Default.WifiOff, null, tint = Color(0xFFFF8798), modifier = Modifier.size(30.dp))
+                    Text("تعذر الاتصال بالبث", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(connectionError.orEmpty(), color = Color.White.copy(alpha = .86f), fontSize = 12.sp, textAlign = TextAlign.Center)
+                    TextButton(onClick = onBack) { Text("رجوع إلى قائمة البثوث", color = Color.White) }
+                }
+            } else {
+                Row(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xAA000000)).padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(color = Brand, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text("  ${connectionState}", color = Color.White, fontSize = 12.sp)
+                }
+            }
         }
     }
 }
