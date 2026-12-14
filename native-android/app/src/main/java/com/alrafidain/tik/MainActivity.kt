@@ -3728,16 +3728,14 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
             // Match the TikTok battle canvas: two portrait feeds side-by-side in a
             // centered landscape frame, leaving black space above and below for live UI.
             Row(
-                Modifier.align(Alignment.Center)
-                    .fillMaxWidth()
-                    .aspectRatio(1.16f)
-                    .clip(RoundedCornerShape(2.dp))
+                Modifier.fillMaxSize()
+                    .clip(RoundedCornerShape(0.dp))
                     .background(Color.Black)
             ) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     if (isChallengerRoom) {
                         LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
-                            mirror = (isHost || credentials?.role == "guest") && cameraEnabled)
+                            mirror = false)
                     } else {
                         LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
                     }
@@ -3766,21 +3764,18 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                 } else emptyList()
             ).distinctBy { it.first }.take(2)
             Row(
-                Modifier.align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.70f)
-                    .padding(horizontal = 5.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 Box(
-                    Modifier.weight(0.78f).fillMaxHeight()
-                        .clip(RoundedCornerShape(12.dp)).background(Color(0xFF101014))
+                    Modifier.weight(if (guestTracks.isNotEmpty()) 0.78f else 1f).fillMaxSize()
+                        .clip(RoundedCornerShape(0.dp)).background(Color(0xFF101014))
                 ) {
                     LiveKitRemoteVideo(
                         liveRoom,
                         ownerTrack,
                         Modifier.fillMaxSize(),
-                        mirror = localIsBroadcastOwner && cameraEnabled
+                        mirror = false
                     )
                 }
                 if (guestTracks.isNotEmpty()) {
