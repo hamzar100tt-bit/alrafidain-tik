@@ -2608,7 +2608,7 @@ private fun VideoLiveRoomScreen(
     var liveGiftCatalog by remember(roomName) { mutableStateOf<List<LiveGiftItem>>(emptyList()) }
     var giftCatalogLoading by remember(roomName) { mutableStateOf(false) }
     var giftWalletBalance by remember(roomName) { mutableLongStateOf(0L) }
-    var selectedGiftKey by remember(roomName) { mutableStateOf("rose") }
+    var selectedGiftKey by remember(roomName) { mutableStateOf("dark_lion") }
     var selectedGiftQuantity by remember(roomName) { mutableIntStateOf(1) }
     var giftCategory by remember(roomName) { mutableStateOf("الكل") }
     var liveGiftFlash by remember(roomName) { mutableStateOf<LiveGiftEvent?>(null) }
@@ -3114,7 +3114,7 @@ private fun VideoLiveRoomScreen(
                         val visible = liveGiftCatalog.filter { item ->
                             item.coinCost in 1..30000 && when (giftCategory) {
                                 "خفيفة" -> item.coinCost <= 100
-                                "حيوانات" -> item.key in setOf("giraffe","eagle","tiger","lion","dragon","phoenix")
+                                "حيوانات" -> item.key in setOf("giraffe","eagle","tiger","lion","dark_lion","dragon","phoenix")
                                 "ملكية" -> item.key in setOf("crown","sports_car","rocket","castle")
                                 "أسطورية" -> item.coinCost >= 2000
                                 else -> true
