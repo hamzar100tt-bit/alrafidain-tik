@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Confirm preview-only target
-        run: echo "Building preview/merged-official-test-704 only; no production release."
+        run: echo "Building merged preview 704 with recent 706 live-room fixes; no production release."
 
       - name: Checkout preview branch
         uses: actions/checkout@v4
