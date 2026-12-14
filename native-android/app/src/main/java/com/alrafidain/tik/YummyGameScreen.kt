@@ -120,6 +120,8 @@ private fun evaluateYummyGrid(grid: List<List<YummySymbol>>, activeLines: Int, b
 @Composable
 fun YummyGameScreen(onBack: () -> Unit) {
     var credits by rememberSaveable { mutableIntStateOf(0) }
+    var managerChestVisible by rememberSaveable { mutableStateOf(false) }
+    var managerChestClaiming by remember { mutableStateOf(false) }
     var walletLoading by remember { mutableStateOf(true) }
     var bet by rememberSaveable { mutableIntStateOf(1) }
     var lines by rememberSaveable { mutableIntStateOf(1) }
@@ -158,6 +160,10 @@ fun YummyGameScreen(onBack: () -> Unit) {
         runCatching { withContext(Dispatchers.IO) { repository.loadMyGamePoints() } }
             .onSuccess { credits = it.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt() }
             .onFailure { infoDialog = it.message ?: "تعذر تحميل رصيد الماسات" }
+        runCatching { withContext(Dispatchers.IO) { repository.getMyYummyManagerChest() } }
+            .onSuccess { chest ->
+                managerChestVisible = chest.optBoolean("is_manager") && chest.optString("status") == "pending"
+            }
         walletLoading = false
     }
 
@@ -274,6 +280,42 @@ fun YummyGameScreen(onBack: () -> Unit) {
                 Text("🎰",fontSize=18.sp)
                 Text("YUMMY",color=Color(0xFF272727),fontSize=16.sp)
                 Text("›",color=Color.DarkGray,fontSize=28.sp,modifier=Modifier.clickable { autoMode=false; onBack() })
+            }
+            if (managerChestVisible) {
+                Spacer(Modifier.height(7.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFFFE4A6),
+                    modifier = Modifier.fillMaxWidth().shadow(5.dp, RoundedCornerShape(14.dp)).clickable {
+                        if (!managerChestClaiming) {
+                            managerChestClaiming = true
+                            scope.launch {
+                                try {
+                                    val result = withContext(Dispatchers.IO) { repository.claimMyYummyManagerChest() }
+                                    credits = result.optLong("balance", credits.toLong()).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                                    managerChestVisible = false
+                                    infoDialog = "مبروك! استلمت صندوق المدير بقيمة 1,500,000 ماسة ألعاب افتراضية."
+                                } catch (error: Exception) {
+                                    infoDialog = error.message ?: "تعذر استلام صندوق المدير"
+                                } finally {
+                                    managerChestClaiming = false
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal=14.dp, vertical=12.dp),
+                        verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text("🎁 صندوق المدير الخاص", color=Color(0xFF713D00), fontSize=15.sp, fontWeight=FontWeight.Black)
+                            Text(if (managerChestClaiming) "جارٍ الاستلام..." else "اضغط لاستلام 1,500,000", color=Color(0xFF8B5200), fontSize=13.sp, fontWeight=FontWeight.Bold)
+                        }
+                        Text("1.5M ◆", color=Color(0xFF9B4D00), fontSize=19.sp, fontWeight=FontWeight.Black)
+                    }
+                }
             }
             Spacer(Modifier.height(7.dp))
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
