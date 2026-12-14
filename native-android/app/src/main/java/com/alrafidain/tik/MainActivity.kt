@@ -2867,7 +2867,195 @@ private fun VideoLiveRoomScreen(
             }
         }
     }
-Box(Modifier.fillMaxSize().background(Color.Black)) {
+
+    VideoLiveRoomCoreDialogs(
+        state = VideoLiveRoomDialogState(
+            showEndBroadcastDialog = showEndBroadcastDialogState,
+            connectionError = connectionErrorState,
+            showBattleChooser = showBattleChooserState,
+            battleSending = battleSendingState,
+            battleError = battleErrorState,
+            battleRoomsLoading = battleRoomsLoadingState,
+            battleRooms = battleRoomsState,
+            liveBattleState = liveBattleStateState,
+            battleResponding = battleRespondingState,
+            showRoomDetailsDialog = showRoomDetailsDialogState,
+            showViewersDialog = showViewersDialogState,
+            showGiftsDialog = showGiftsDialogState,
+            showReportDialog = showReportDialogState,
+            showGuestManager = showGuestManagerState,
+            guestBusy = guestBusyState,
+            guestMessage = guestMessageState,
+            guestRequests = guestRequestsState,
+            selectedBroadcastProfileId = selectedBroadcastProfileIdState
+        ),
+        repository = repository,
+        roomName = roomName,
+        isHost = isHost,
+        scope = scope,
+        liveRoom = liveRoom,
+        onBack = onBack,
+        liveElapsedSeconds = liveElapsedSeconds,
+        liveGiftRoomStats = liveGiftRoomStats,
+        broadcastOwnerName = broadcastOwnerName
+    )
+
+Dialog = false }) { Text("إغلاق") }
+            }
+        )
+    }
+    if (showViewersDialog) {
+        val participantIds = liveRoom.remoteParticipants.values.mapNotNull { it.identity?.value }.distinct()
+        AlertDialog(
+            onDismissRequest = { showViewersDialog = false },
+            title = { Text("الموجودون في البث (${participantIds.size + if (isHost) 1 else 0})") },
+            text = {
+                Column {
+                    if (isHost) Text("أنت: صاحب البث", fontWeight = FontWeight.Bold)
+                    if (participantIds.isEmpty()) Text("حالياً ماكو مشاهدين غيرك.")
+                    else participantIds.forEachIndexed { index, participantId ->
+                        Text("${index + 1}. $participantId", modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showViewersDialog = false }) { Text("إغلاق") } }
+        )
+    }
+    LaunchedEffect(roomName, connected, isHost) {
+        if (connected && !isHost) {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    repository.loadLiveRooms().firstOrNull { it.roomKey == roomName }
+                }
+            }.onSuccess { room ->
+                giftReceiverId = room?.ownerId?.takeIf { it.isNotBlank() }
+                giftOwnerName = room?.ownerName?.ifBlank { "صاحب البث" } ?: "صاحب البث"
+            }.onFailure { giftMessage = it.message ?: "تعذر تحميل بيانات صاحب البث" }
+        }
+    }
+    LaunchedEffect(giftReceiverId, connected) {
+        val ownerId = giftReceiverId
+        val myId = repository.currentUserId()
+        if (connected && !ownerId.isNullOrBlank() && ownerId != myId) {
+            isFollowingHost = withContext(Dispatchers.IO) {
+                runCatching { repository.isFollowing(ownerId) }.getOrDefault(false)
+            }
+        } else {
+            isFollowingHost = false
+        }
+    }
+    LaunchedEffect(roomName, connected, isHost) {
+        if (connected) {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    if (isHost) {
+                        val userId = repository.currentUserId() ?: throw IllegalStateException("تعذر تحديد حساب صاحب البث")
+                        repository.loadPublicProfile(userId)
+                    } else {
+                        val ownerId = repository.loadLiveRooms().firstOrNull { it.roomKey == roomName }?.ownerId
+                            ?: throw IllegalStateException("تعذر العثور على صاحب البث")
+                        repository.loadPublicProfile(ownerId)
+                    }
+                }
+            }.onSuccess { profile ->
+                broadcastOwnerId = profile.id
+                broadcastOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "مستخدم" } }
+                broadcastOwnerAvatar = profile.avatarUrl
+                broadcastOwnerCreatorLevel = profile.creatorLevel
+                broadcastOwnerPublicId = profile.publicId.takeIf { it > 0L }?.toString() ?: "—"
+                giftReceiverId = profile.id
+                giftOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "صاحب البث" } }
+            }
+        }
+    }
+    fun openLiveGiftShop() {
+        showGiftsDialog = true
+        if (liveGiftCatalog.isEmpty()) {
+            giftCatalogLoading = true
+            scope.launch {
+                try {
+                    val loaded = withContext(Dispatchers.IO) { repository.loadLiveGiftCatalog() }
+                    liveGiftCatalog = loaded
+                    if (loaded.none { it.key == selectedGiftKey }) selectedGiftKey = loaded.firstOrNull()?.key ?: "rose"
+                    giftWalletBalance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
+                    giftMessage = null
+                } catch (e: Exception) {
+                    giftMessage = e.message ?: "تعذر تحميل متجر الهدايا"
+                } finally { giftCatalogLoading = false }
+            }
+        } else {
+            scope.launch {
+                runCatching { withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() } }
+                    .onSuccess { giftWalletBalance = it }
+            }
+        }
+    }
+    fun sendLiveGiftFromDialog() {
+        val receiverId = giftReceiverId ?: return
+        val gift = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey } ?: return
+        val total = gift.coinCost.toLong() * selectedGiftQuantity
+        if (total <= 0 || total > giftWalletBalance) {
+            giftMessage = "رصيد الماسات غير كافٍ"
+            return
+        }
+        giftSending = true
+        giftMessage = null
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    repository.sendLiveGift(roomName, receiverId, gift.key, selectedGiftQuantity)
+                }
+                giftWalletBalance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
+                giftMessage = null
+                showGiftsDialog = false
+            } catch (e: Exception) {
+                giftMessage = e.message ?: "تعذر إرسال الهدية"
+            } finally { giftSending = false }
+        }
+    }
+
+    VideoLiveRoomGiftDialogs(
+        state = VideoLiveRoomDialogState(
+            showEndBroadcastDialog = showEndBroadcastDialogState,
+            connectionError = connectionErrorState,
+            showBattleChooser = showBattleChooserState,
+            battleSending = battleSendingState,
+            battleError = battleErrorState,
+            battleRoomsLoading = battleRoomsLoadingState,
+            battleRooms = battleRoomsState,
+            liveBattleState = liveBattleStateState,
+            battleResponding = battleRespondingState,
+            showRoomDetailsDialog = showRoomDetailsDialogState,
+            showViewersDialog = showViewersDialogState,
+            showGiftsDialog = showGiftsDialogState,
+            showReportDialog = showReportDialogState,
+            showGuestManager = showGuestManagerState,
+            guestBusy = guestBusyState,
+            guestMessage = guestMessageState,
+            guestRequests = guestRequestsState,
+            selectedBroadcastProfileId = selectedBroadcastProfileIdState
+        ),
+        roomName = roomName,
+        giftOwnerName = giftOwnerName,
+        giftWalletBalance = giftWalletBalance,
+        giftCategory = giftCategory,
+        giftCatalogLoading = giftCatalogLoading,
+        liveGiftCatalog = liveGiftCatalog,
+        selectedGiftKey = selectedGiftKey,
+        selectedGiftQuantity = selectedGiftQuantity,
+        giftReceiverId = giftReceiverId,
+        giftSending = giftSending,
+        giftMessage = giftMessage,
+        onSendLiveGift = { sendLiveGiftFromDialog() }
+    )
+
+,
+            title = { Text("الإبلاغ عن الغرفة") },
+            text = { Text("ميزة إرسال البلاغات إلى الإدارة غير مربوطة حالياً. الغرفة: $roomName") },
+            confirmButton = { TextButton(onClick = { showReportDialog = false }) { Text("حسناً") } }
+        )
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Keep challenger on the left and opponent on the right on both devices.
         if (liveBattleState?.status == "active" && battleOpponentRoom != null) {
             val mainTrack = if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack
@@ -3403,7 +3591,7 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
         }
     }
 
-    VideoLiveRoomDialogs(
+    VideoLiveRoomGuestDialogs(
         state = VideoLiveRoomDialogState(
             showEndBroadcastDialog = showEndBroadcastDialogState,
             connectionError = connectionErrorState,
@@ -3427,21 +3615,7 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
         repository = repository,
         roomName = roomName,
         isHost = isHost,
-        scope = scope,
-        liveRoom = liveRoom,
-        onBack = onBack,
-        onSendLiveGift = { sendLiveGiftFromDialog() },
-        liveElapsedSeconds = liveElapsedSeconds,
-        liveGiftRoomStats = liveGiftRoomStats,
-        broadcastOwnerName = broadcastOwnerName,
-        giftOwnerName = giftOwnerName,
-        giftWalletBalance = giftWalletBalance,
-        giftCategory = giftCategory,
-        giftCatalogLoading = giftCatalogLoading,
-        liveGiftCatalog = liveGiftCatalog,
-        selectedGiftKey = selectedGiftKey,
-        selectedGiftQuantity = selectedGiftQuantity,
-        giftReceiverId = giftReceiverId
+        scope = scope
     )
 
 
@@ -3470,7 +3644,7 @@ private data class VideoLiveRoomDialogState(
 )
 
 @Composable
-private fun VideoLiveRoomDialogs(
+private fun VideoLiveRoomCoreDialogs(
     state: VideoLiveRoomDialogState,
     repository: SupabaseRepository,
     roomName: String,
@@ -3478,18 +3652,9 @@ private fun VideoLiveRoomDialogs(
     scope: kotlinx.coroutines.CoroutineScope,
     liveRoom: Room,
     onBack: () -> Unit,
-    onSendLiveGift: () -> Unit,
     liveElapsedSeconds: Long,
     liveGiftRoomStats: LiveGiftRoomStats,
-    broadcastOwnerName: String,
-    giftOwnerName: String,
-    giftWalletBalance: Long,
-    giftCategory: String,
-    giftCatalogLoading: Boolean,
-    liveGiftCatalog: List<LiveGiftItem>,
-    selectedGiftKey: String,
-    selectedGiftQuantity: Int,
-    giftReceiverId: String?
+    broadcastOwnerName: String
 ) {
     var showEndBroadcastDialog by state.showEndBroadcastDialog
     var connectionError by state.connectionError
@@ -3663,98 +3828,27 @@ private fun VideoLiveRoomDialogs(
             confirmButton = { TextButton(onClick = { showViewersDialog = false }) { Text("إغلاق") } }
         )
     }
-    LaunchedEffect(roomName, connected, isHost) {
-        if (connected && !isHost) {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    repository.loadLiveRooms().firstOrNull { it.roomKey == roomName }
-                }
-            }.onSuccess { room ->
-                giftReceiverId = room?.ownerId?.takeIf { it.isNotBlank() }
-                giftOwnerName = room?.ownerName?.ifBlank { "صاحب البث" } ?: "صاحب البث"
-            }.onFailure { giftMessage = it.message ?: "تعذر تحميل بيانات صاحب البث" }
-        }
-    }
-    LaunchedEffect(giftReceiverId, connected) {
-        val ownerId = giftReceiverId
-        val myId = repository.currentUserId()
-        if (connected && !ownerId.isNullOrBlank() && ownerId != myId) {
-            isFollowingHost = withContext(Dispatchers.IO) {
-                runCatching { repository.isFollowing(ownerId) }.getOrDefault(false)
-            }
-        } else {
-            isFollowingHost = false
-        }
-    }
-    LaunchedEffect(roomName, connected, isHost) {
-        if (connected) {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    if (isHost) {
-                        val userId = repository.currentUserId() ?: throw IllegalStateException("تعذر تحديد حساب صاحب البث")
-                        repository.loadPublicProfile(userId)
-                    } else {
-                        val ownerId = repository.loadLiveRooms().firstOrNull { it.roomKey == roomName }?.ownerId
-                            ?: throw IllegalStateException("تعذر العثور على صاحب البث")
-                        repository.loadPublicProfile(ownerId)
-                    }
-                }
-            }.onSuccess { profile ->
-                broadcastOwnerId = profile.id
-                broadcastOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "مستخدم" } }
-                broadcastOwnerAvatar = profile.avatarUrl
-                broadcastOwnerCreatorLevel = profile.creatorLevel
-                broadcastOwnerPublicId = profile.publicId.takeIf { it > 0L }?.toString() ?: "—"
-                giftReceiverId = profile.id
-                giftOwnerName = profile.displayName.ifBlank { profile.username.ifBlank { "صاحب البث" } }
-            }
-        }
-    }
-    fun openLiveGiftShop() {
-        showGiftsDialog = true
-        if (liveGiftCatalog.isEmpty()) {
-            giftCatalogLoading = true
-            scope.launch {
-                try {
-                    val loaded = withContext(Dispatchers.IO) { repository.loadLiveGiftCatalog() }
-                    liveGiftCatalog = loaded
-                    if (loaded.none { it.key == selectedGiftKey }) selectedGiftKey = loaded.firstOrNull()?.key ?: "rose"
-                    giftWalletBalance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
-                    giftMessage = null
-                } catch (e: Exception) {
-                    giftMessage = e.message ?: "تعذر تحميل متجر الهدايا"
-                } finally { giftCatalogLoading = false }
-            }
-        } else {
-            scope.launch {
-                runCatching { withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() } }
-                    .onSuccess { giftWalletBalance = it }
-            }
-        }
-    }
-    fun onSendLiveGift() {
-        val receiverId = giftReceiverId ?: return
-        val gift = liveGiftCatalog.firstOrNull { it.key == selectedGiftKey } ?: return
-        val total = gift.coinCost.toLong() * selectedGiftQuantity
-        if (total <= 0 || total > giftWalletBalance) {
-            giftMessage = "رصيد الماسات غير كافٍ"
-            return
-        }
-        giftSending = true
-        giftMessage = null
-        scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    repository.sendLiveGift(roomName, receiverId, gift.key, selectedGiftQuantity)
-                }
-                giftWalletBalance = withContext(Dispatchers.IO) { repository.loadWalletDiamondBalance() }
-                giftMessage = null
-                showGiftsDialog = false
-            } catch (e: Exception) {
-                giftMessage = e.message ?: "تعذر إرسال الهدية"
-            } finally { giftSending = false }
-        }
-    }
+}
+
+
+@Composable
+private fun VideoLiveRoomGiftDialogs(
+    state: VideoLiveRoomDialogState,
+    roomName: String,
+    giftOwnerName: String,
+    giftWalletBalance: Long,
+    giftCategory: String,
+    giftCatalogLoading: Boolean,
+    liveGiftCatalog: List<LiveGiftItem>,
+    selectedGiftKey: String,
+    selectedGiftQuantity: Int,
+    giftReceiverId: String?,
+    giftSending: Boolean,
+    giftMessage: String?,
+    onSendLiveGift: () -> Unit
+) {
+    var showGiftsDialog by state.showGiftsDialog
+    var showReportDialog by state.showReportDialog
     if (showGiftsDialog) {
         AlertDialog(
             onDismissRequest = { if (!giftSending) { showGiftsDialog = false; giftMessage = null } },
@@ -3890,12 +3984,23 @@ private fun VideoLiveRoomDialogs(
     }
     if (showReportDialog) {
         AlertDialog(
-            onDismissRequest = { showReportDialog = false },
-            title = { Text("الإبلاغ عن الغرفة") },
-            text = { Text("ميزة إرسال البلاغات إلى الإدارة غير مربوطة حالياً. الغرفة: $roomName") },
-            confirmButton = { TextButton(onClick = { showReportDialog = false }) { Text("حسناً") } }
-        )
-    }
+            onDismissRequest = { showReportDialog = false }
+}
+
+
+@Composable
+private fun VideoLiveRoomGuestDialogs(
+    state: VideoLiveRoomDialogState,
+    repository: SupabaseRepository,
+    roomName: String,
+    isHost: Boolean,
+    scope: kotlinx.coroutines.CoroutineScope
+) {
+    var showGuestManager by state.showGuestManager
+    var guestBusy by state.guestBusy
+    var guestMessage by state.guestMessage
+    var guestRequests by state.guestRequests
+    var selectedBroadcastProfileId by state.selectedBroadcastProfileId
     if (showGuestManager && isHost) {
         AlertDialog(
             onDismissRequest = { showGuestManager = false },
