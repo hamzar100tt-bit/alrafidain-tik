@@ -4,7 +4,7 @@ name: Alrafidain Tik - Preview APK only
 on:
   push:
     branches:
-      - preview/merged-official-test-706
+      - preview/merged-official-test-704
     paths:
       - "native-android/**"
       - ".github/workflows/android-native.yml"
@@ -36,7 +36,7 @@ jobs:
       - name: Build debug preview APK
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-        run: gradle -p native-android -PAPP_VERSION_CODE=706 :app:assembleDebug
+        run: gradle -p native-android -PAPP_VERSION_CODE=704 :app:assembleDebug
 
       - name: Print preview signing certificate SHA-1
         run: gradle -p native-android :app:signingReport
@@ -44,7 +44,7 @@ jobs:
       - name: Upload preview APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: alrafidain-tik-preview-706
+          name: alrafidain-tik-preview-704
           path: native-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
