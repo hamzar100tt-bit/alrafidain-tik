@@ -3324,8 +3324,7 @@ private fun VideoLiveRoomScreen(
                                     liveRoom,
                                     guestTrack,
                                     Modifier.fillMaxSize(),
-                                    mirror = credentials?.role == "guest" &&
-                                        guestId == repository.currentUserId() && cameraEnabled
+                                    mirror = false
                                 )
                                 Box(
                                     Modifier.align(Alignment.TopStart).padding(6.dp)
