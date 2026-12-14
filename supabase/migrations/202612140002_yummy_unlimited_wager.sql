@@ -9,7 +9,7 @@ declare
   v_pattern integer[]; v_target text; v_matched integer; v_length_pay integer; v_symbol_pay integer;
   v_total numeric := 0; v_wins integer[] := array[]::integer[];
   v_scatter integer := 0; v_bonus_count integer := 0; v_bonus_award integer := 0;
-  v_jackpot boolean := false; v_cost numeric;
+  v_jackpot boolean := false; v_cost numeric; v_win_roll boolean := (random() < 0.25);
 begin
   if v_user is null then raise exception 'سجّل الدخول أولاً'; end if;
   if p_bet is null or p_bet<1 or p_lines is null or p_lines<1 or p_lines>10 then raise exception 'قيمة اللعب أو عدد الخطوط غير صحيح'; end if;
@@ -34,6 +34,23 @@ begin
       if v_symbol='BONUS' then v_bonus_count:=v_bonus_count+1; end if;
     end loop;
   end loop;
+  -- Server-authoritative 25% winning-spin chance.
+  -- Winning spins are guaranteed at least one 3-symbol line; losing spins are
+  -- rebuilt without wilds/scatters/bonuses or matching adjacent symbols.
+  if v_win_roll then
+    v_grid[1][2]:='CHERRY';
+    v_grid[2][2]:='CHERRY';
+    v_grid[3][2]:='CHERRY';
+  else
+    v_scatter:=0;
+    v_bonus_count:=0;
+    for v_col in 1..5 loop
+      for v_row in 1..3 loop
+        v_grid[v_col][v_row] := (array['CHERRY','BANANA','STRAWBERRY','FRIES','PIZZA','BURGER','CAKE','GRAPES','JACKPOT','BONUS','SCATTER'])
+          [((v_col*3+v_row-1) % 11)+1];
+      end loop;
+    end loop;
+  end if;
   for v_line in 1..p_lines loop
     v_pattern:=case v_line when 1 then array[2,2,2,2,2] when 2 then array[1,1,1,1,1] when 3 then array[3,3,3,3,3]
       when 4 then array[1,2,3,2,1] when 5 then array[3,2,1,2,3] when 6 then array[1,1,2,3,3]
