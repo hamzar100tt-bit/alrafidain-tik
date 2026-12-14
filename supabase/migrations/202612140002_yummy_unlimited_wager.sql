@@ -7,9 +7,9 @@ declare
   v_grid text[][] := array_fill('CHERRY'::text, array[5,3]);
   v_roll integer; v_symbol text; v_col integer; v_row integer; v_line integer;
   v_pattern integer[]; v_target text; v_matched integer; v_length_pay integer; v_symbol_pay integer;
-  v_total bigint := 0; v_wins integer[] := array[]::integer[];
+  v_total numeric := 0; v_wins integer[] := array[]::integer[];
   v_scatter integer := 0; v_bonus_count integer := 0; v_bonus_award integer := 0;
-  v_jackpot boolean := false; v_cost bigint;
+  v_jackpot boolean := false; v_cost numeric;
 begin
   if v_user is null then raise exception 'سجّل الدخول أولاً'; end if;
   if p_bet is null or p_bet<1 or p_lines is null or p_lines<1 or p_lines>10 then raise exception 'قيمة اللعب أو عدد الخطوط غير صحيح'; end if;
@@ -20,7 +20,7 @@ begin
     update public.game_points_wallet set free_spins=free_spins-1,updated_at=now() where user_id=v_user returning free_spins into v_free;
   else
     if v_balance<v_cost then raise exception 'رصيد ماسات الألعاب غير كافٍ'; end if;
-    update public.game_points_wallet set balance=balance-v_cost,updated_at=now() where user_id=v_user returning balance into v_balance;
+    update public.game_points_wallet set balance=(balance::numeric-v_cost)::bigint,updated_at=now() where user_id=v_user returning balance into v_balance;
   end if;
   for v_col in 1..5 loop
     for v_row in 1..3 loop
@@ -58,7 +58,8 @@ begin
   end loop;
   if v_scatter>=3 then v_total:=v_total+p_bet::bigint*case v_scatter when 3 then 4 when 4 then 9 else 20 end; end if;
   v_bonus_award:=case when v_bonus_count>=5 then 12 when v_bonus_count=4 then 8 when v_bonus_count=3 then 5 else 0 end;
-  update public.game_points_wallet set balance=balance+v_total,free_spins=free_spins+v_bonus_award,updated_at=now()
+  if v_balance::numeric+v_total>9223372036854775807::numeric then raise exception 'قيمة الفوز تتجاوز الحد الأعلى للرصيد'; end if;
+  update public.game_points_wallet set balance=(balance::numeric+v_total)::bigint,free_spins=free_spins+v_bonus_award,updated_at=now()
     where user_id=v_user returning balance,free_spins into v_balance,v_free;
   return jsonb_build_object('grid',to_jsonb(v_grid),'points',v_total,'winning_lines',to_jsonb(v_wins),
     'bonus_spins',v_bonus_award,'free_spins',v_free,'scatter_count',v_scatter,'jackpot',v_jackpot,'balance',v_balance);
