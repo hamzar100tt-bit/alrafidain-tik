@@ -2621,7 +2621,31 @@ private fun VideoLiveRoomScreen(
     var guestBusy by remember(roomName) { mutableStateOf(false) }
     var showGuestManager by remember(roomName) { mutableStateOf(false) }
     var guestMessage by remember(roomName) { mutableStateOf<String?>(null) }
+    var guestControlMenuId by remember(roomName) { mutableStateOf<String?>(null) }
+    var guestControlBusyId by remember(roomName) { mutableStateOf<String?>(null) }
     var activeLiveRoomInfo by remember(roomName) { mutableStateOf<LiveRoomInfo?>(null) }
+
+    fun sendGuestControl(targetId: String, action: String, successMessage: String) {
+        if (!isHost || guestControlBusyId != null) return
+        guestControlBusyId = targetId
+        guestControlMenuId = null
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (action == "remove_guest") repository.removeLiveRoomGuest(roomName, targetId)
+                    else repository.sendLiveRoomGuestControl(roomName, targetId, action)
+                }
+                if (action == "remove_guest") {
+                    guestRequests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
+                }
+                guestMessage = successMessage
+            } catch (e: Exception) {
+                guestMessage = e.message ?: "تعذر تنفيذ أمر الضيف"
+            } finally {
+                guestControlBusyId = null
+            }
+        }
+    }
 
     fun openBattleRoomPicker() {
         showBattleChooser = true
@@ -2779,8 +2803,24 @@ private fun VideoLiveRoomScreen(
             while (true) {
                 try {
                     val requests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
-                    guestRequests = requests
-                    if (!isHost) guestRequestStatus = requests.firstOrNull { it.userId == repository.currentUserId() }?.status
+                    if (isHost) {
+                        guestRequests = requests.filter { it.status != "removed" }
+                    } else {
+                        val myStatus = requests.firstOrNull { it.userId == repository.currentUserId() }?.status
+                        guestRequestStatus = myStatus
+                        if (credentials?.role == "guest" && myStatus == "removed") {
+                            cameraEnabled = false
+                            micEnabled = false
+                            localVideoTrack = null
+                            remoteVideoTracks = emptyMap()
+                            remoteVideoTrack = null
+                            connectionState = "تم إخراجك من البث"
+                            connectionError = "أخرجك صاحب البث من مقعد الضيف."
+                            runCatching { liveRoom.disconnect() }
+                            connected = false
+                            break
+                        }
+                    }
                 } catch (e: Exception) { guestMessage = e.message ?: "تعذر تحديث طلبات الضيوف" }
                 delay(2500)
             }
@@ -2796,6 +2836,48 @@ private fun VideoLiveRoomScreen(
                     }
                 }.onSuccess { activeLiveRoomInfo = it }
                 delay(15000)
+            }
+        }
+    }
+
+    LaunchedEffect(roomName, connected, credentials?.role) {
+        if (connected && credentials?.role == "guest") {
+            while (true) {
+                try {
+                    val commands = withContext(Dispatchers.IO) {
+                        repository.consumeLiveRoomGuestControls(roomName)
+                    }
+                    commands.forEach { command ->
+                        when (command) {
+                            "mute_microphone" -> {
+                                micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(false)
+                                guestMessage = "تم كتم المايك من صاحب البث."
+                            }
+                            "disable_camera" -> {
+                                cameraEnabled = liveRoom.localParticipant.setCameraEnabled(false)
+                                localVideoTrack = null
+                                guestMessage = "تم إغلاق الكاميرا من صاحب البث."
+                            }
+                            "flip_camera" -> {
+                                val track = localVideoTrack as? LocalVideoTrack
+                                if (track != null) {
+                                    val nextPosition = when (track.options?.position) {
+                                        CameraPosition.FRONT -> CameraPosition.BACK
+                                        CameraPosition.BACK -> CameraPosition.FRONT
+                                        else -> CameraPosition.FRONT
+                                    }
+                                    track.switchCamera(position = nextPosition)
+                                    guestMessage = "تم قلب الكاميرا."
+                                } else {
+                                    guestMessage = "شغّل الكاميرا أولاً حتى يتم قلبها."
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    guestMessage = e.message ?: "تعذر تطبيق أمر صاحب البث."
+                }
+                delay(1200)
             }
         }
     }
@@ -3242,35 +3324,72 @@ private fun VideoLiveRoomScreen(
                     listOf(repository.currentUserId() to localVideoTrack!!)
                 } else emptyList()
             ).distinctBy { it.first }.take(2)
-            Row(
-                Modifier.align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.70f)
-                    .padding(horizontal = 5.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Box(
-                    Modifier.weight(0.78f).fillMaxHeight()
-                        .clip(RoundedCornerShape(12.dp)).background(Color(0xFF101014))
-                ) {
-                    LiveKitRemoteVideo(
-                        liveRoom,
-                        ownerTrack,
-                        Modifier.fillMaxSize(),
-                        mirror = localIsBroadcastOwner && cameraEnabled
-                    )
-                }
+            Box(Modifier.fillMaxSize()) {
+                LiveKitRemoteVideo(
+                    liveRoom,
+                    ownerTrack,
+                    Modifier.fillMaxSize(),
+                    mirror = localIsBroadcastOwner && cameraEnabled
+                )
                 if (guestTracks.isNotEmpty()) {
                     Column(
-                        Modifier.weight(0.22f).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                        Modifier.align(Alignment.BottomStart)
+                            .padding(start = 14.dp, bottom = 150.dp)
+                            .width(142.dp)
+                            .heightIn(max = 310.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        guestTracks.forEach { (_, guestTrack) ->
+                        guestTracks.forEach { (guestId, guestTrack) ->
                             Box(
-                                Modifier.weight(1f).fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp)).background(Color(0xFF101014))
+                                Modifier.fillMaxWidth()
+                                    .weight(1f, fill = false)
+                                    .aspectRatio(0.68f)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(Color(0xFF101014))
                             ) {
                                 LiveKitRemoteVideo(liveRoom, guestTrack, Modifier.fillMaxSize())
+                                if (isHost) {
+                                    Box(Modifier.align(Alignment.TopEnd).padding(5.dp)) {
+                                        IconButton(
+                                            onClick = { guestControlMenuId = guestId },
+                                            modifier = Modifier.size(30.dp)
+                                                .background(Color(0xCC15121A), CircleShape)
+                                        ) {
+                                            Icon(Icons.Default.MoreVert, "خيارات الضيف", tint = Color.White,
+                                                modifier = Modifier.size(18.dp))
+                                        }
+                                        DropdownMenu(
+                                            expanded = guestControlMenuId == guestId,
+                                            onDismissRequest = { guestControlMenuId = null }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("كتم صوت الضيف") },
+                                                leadingIcon = { Icon(Icons.Default.MicOff, null) },
+                                                enabled = guestControlBusyId == null,
+                                                onClick = { sendGuestControl(guestId, "mute_microphone", "تم إرسال أمر كتم صوت الضيف.") }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("إغلاق كاميرا الضيف") },
+                                                leadingIcon = { Icon(Icons.Default.VideocamOff, null) },
+                                                enabled = guestControlBusyId == null,
+                                                onClick = { sendGuestControl(guestId, "disable_camera", "تم إرسال أمر إغلاق كاميرا الضيف.") }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("قلب كاميرا الضيف") },
+                                                leadingIcon = { Icon(Icons.Default.Cameraswitch, null) },
+                                                enabled = guestControlBusyId == null,
+                                                onClick = { sendGuestControl(guestId, "flip_camera", "تم إرسال أمر قلب كاميرا الضيف.") }
+                                            )
+                                            HorizontalDivider()
+                                            DropdownMenuItem(
+                                                text = { Text("إخراج من البث", color = Brand) },
+                                                leadingIcon = { Icon(Icons.Default.PersonRemove, null, tint = Brand) },
+                                                enabled = guestControlBusyId == null,
+                                                onClick = { sendGuestControl(guestId, "remove_guest", "تم إخراج الضيف من البث.") }
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

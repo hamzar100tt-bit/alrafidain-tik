@@ -198,12 +198,31 @@ class SupabaseRepository(private val context: Context) {
             .put("p_room_key", roomKey).put("p_guest_user_id", guestUserId))
     }
 
+    fun sendLiveRoomGuestControl(roomKey: String, guestUserId: String, action: String) {
+        if (action !in setOf("mute_microphone", "disable_camera", "flip_camera")) {
+            throw IOException("أمر التحكم بالضيف غير صالح")
+        }
+        liveGuestRpc("send_live_room_guest_control", JSONObject()
+            .put("p_room_key", roomKey)
+            .put("p_guest_user_id", guestUserId)
+            .put("p_action", action))
+    }
+
+    fun consumeLiveRoomGuestControls(roomKey: String): List<String> {
+        val result = liveGuestRpc("consume_live_room_guest_controls", JSONObject()
+            .put("p_room_key", roomKey))
+        val commands = result.optJSONArray("commands") ?: JSONArray()
+        return (0 until commands.length()).mapNotNull { index ->
+            commands.optJSONObject(index)?.optString("action")?.takeIf { it.isNotBlank() }
+        }
+    }
+
     fun loadLiveRoomGuestRequests(roomKey: String): List<LiveRoomGuestRequest> {
         val encoded = java.net.URLEncoder.encode(roomKey, "UTF-8")
         val rooms = publicRows("live_rooms?room_key=eq.$encoded&is_live=eq.true&select=id&limit=1")
         if (rooms.length() == 0) return emptyList()
         val roomId = rooms.getJSONObject(0).optString("id")
-        val rows = publicRows("live_video_guest_requests?room_id=eq.$roomId&status=in.(pending,approved)&select=requester_id,status,created_at&order=created_at.asc")
+        val rows = publicRows("live_video_guest_requests?room_id=eq.$roomId&status=in.(pending,approved,left)&select=requester_id,status,created_at&order=created_at.asc")
         return (0 until rows.length()).map { index ->
             val row = rows.getJSONObject(index)
             val rawStatus = row.optString("status")
