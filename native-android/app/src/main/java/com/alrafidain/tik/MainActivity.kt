@@ -5287,6 +5287,69 @@ private fun RechargePackagesScreen(onBack: () -> Unit) {
 
 
 @Composable
+private fun ManagerVideoFrameAvatar(
+    avatarUrl: String?,
+    avatarLoadFailed: Boolean,
+    onAvatarError: () -> Unit,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val frameVideoUrl = "https://raw.githubusercontent.com/hamzar100tt-bit/alrafidain-tik/preview/merged-official-test-704/1000027964%282%29.mp4"
+    val player = remember(frameVideoUrl) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(frameVideoUrl))
+            repeatMode = ExoPlayer.REPEAT_MODE_ONE
+            volume = 0f
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) player.pause()
+            if (event == Lifecycle.Event.ON_RESUME) player.play()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            player.release()
+        }
+    }
+    Box(
+        Modifier.size(112.dp).clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        AndroidView(
+            factory = { viewContext ->
+                PlayerView(viewContext).apply {
+                    this.player = player
+                    useController = false
+                    setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                }
+            },
+            update = { it.player = player },
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(Modifier.size(78.dp).clip(CircleShape).background(Color.White))
+        if (!avatarUrl.isNullOrBlank() && !avatarLoadFailed) {
+            AsyncImage(
+                model = avatarUrl,
+                contentDescription = "صورة حساب المدير",
+                contentScale = ContentScale.Crop,
+                onError = { onAvatarError() },
+                modifier = Modifier.size(72.dp).clip(CircleShape).background(Color(0xFF211B24))
+            )
+        } else {
+            Box(Modifier.size(72.dp).clip(CircleShape).background(Color(0xFF211B24)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(38.dp))
+            }
+        }
+    }
+}
+
+@Composable
 private fun AnimatedWingedProfileAvatar(
     avatarUrl: String?,
     frameWidth: androidx.compose.ui.unit.Dp,
@@ -5570,7 +5633,14 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     // The virtual-character disclosure is kept inside the followers list, not under the profile stats.
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
+                    if (isDesignatedAgentAccount) {
+                        ManagerVideoFrameAvatar(
+                            avatarUrl = avatar,
+                            avatarLoadFailed = avatarLoadFailed,
+                            onAvatarError = { avatarLoadFailed = true },
+                            onClick = onEdit
+                        )
+                    } else if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
                         AsyncImage(
                             model = avatar,
                             contentDescription = "الصورة الشخصية - اضغط للتغيير",
