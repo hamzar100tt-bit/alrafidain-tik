@@ -1982,9 +1982,15 @@ private fun LiveGiftArtwork(
 
 
 @Composable
-private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
+private fun LiveGiftVideo(
+    giftKey: String,
+    modifier: Modifier = Modifier,
+    onFinished: () -> Unit
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val latestOnFinished by rememberUpdatedState(onFinished)
+    val remoteGiftVideo = giftKey.equals("dark_lion", ignoreCase = true)
     val rawVideo = when {
         giftKey.contains("sports_car", ignoreCase = true) ||
             giftKey.contains("car", ignoreCase = true) -> R.raw.gift_sports_car
@@ -2003,10 +2009,17 @@ private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
         giftKey.contains("dragon", ignoreCase = true) -> R.raw.gift_dragon
         else -> R.raw.gift_lion_roar
     }
-    val player = remember(rawVideo) {
+    val giftVideoUri = remember(giftKey, rawVideo) {
+        if (remoteGiftVideo) {
+            "https://raw.githubusercontent.com/hamzar100tt-bit/alrafidain-tik/preview/merged-official-test-706/public/gifts/dark-lion-new-upload/dark-lion-support.mp4"
+        } else {
+            "android.resource://${context.packageName}/$rawVideo"
+        }
+    }
+    val player = remember(giftVideoUri) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri("android.resource://${context.packageName}/$rawVideo"))
-            repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+            setMediaItem(MediaItem.fromUri(giftVideoUri))
+            repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
             volume = 1f
             prepare()
             playWhenReady = true
@@ -2014,11 +2027,18 @@ private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
     }
     DisposableEffect(player, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) player.play()
+            if (event == Lifecycle.Event.ON_RESUME && player.playbackState != androidx.media3.common.Player.STATE_ENDED) player.play()
             if (event == Lifecycle.Event.ON_PAUSE) player.pause()
         }
+        val completionListener = object : androidx.media3.common.Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == androidx.media3.common.Player.STATE_ENDED) latestOnFinished()
+            }
+        }
+        player.addListener(completionListener)
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            player.removeListener(completionListener)
             lifecycleOwner.lifecycle.removeObserver(observer)
             player.release()
         }
@@ -2043,7 +2063,8 @@ private fun LiveGiftCelebrationOverlay(
     gift: LiveGiftEvent,
     recipientRoom: Room,
     recipientTrack: VideoTrack?,
-    recipientMirror: Boolean
+    recipientMirror: Boolean,
+    onVideoFinished: () -> Unit
 ) {
     val context = LocalContext.current
     // Play the original gift video audio during the live celebration.
@@ -2058,6 +2079,7 @@ private fun LiveGiftCelebrationOverlay(
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "gift-rotation"
     )
+    val isDarkLion = gift.giftKey.equals("dark_lion", ignoreCase = true)
     val isLion = gift.giftKey.contains("lion", ignoreCase = true)
     val isFlyingDragon = gift.giftKey.contains("phoenix", ignoreCase = true) ||
         gift.giftKey.contains("dragon", ignoreCase = true)
@@ -2070,7 +2092,7 @@ private fun LiveGiftCelebrationOverlay(
     val isSportsCar = gift.giftKey.contains("sports_car", ignoreCase = true) ||
         gift.giftKey.equals("car", ignoreCase = true)
     val isEpic = gift.unitCost * gift.quantity >= 1000
-    if (isLion || isFlyingDragon || isQasr || isTiger || isGiraffe || isRocket || isSportsCar) {
+    if (isLion || isDarkLion || isFlyingDragon || isQasr || isTiger || isGiraffe || isRocket || isSportsCar) {
         // Broadcaster remains visible above; the gift video and horizontal support banner appear below.
         Column(Modifier.fillMaxSize().background(Color.Black)) {
             Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
@@ -2079,7 +2101,7 @@ private fun LiveGiftCelebrationOverlay(
             }
             Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFFFFD36B)))
             Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
-                LiveGiftVideo(giftKey = gift.giftKey, modifier = Modifier.fillMaxSize())
+                LiveGiftVideo(giftKey = gift.giftKey, modifier = Modifier.fillMaxSize(), onFinished = onVideoFinished)
                 Row(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
@@ -2759,9 +2781,21 @@ private fun VideoLiveRoomScreen(
         }
     }
     LaunchedEffect(liveGiftFlash?.id) {
-        val currentId = liveGiftFlash?.id ?: return@LaunchedEffect
+        val current = liveGiftFlash ?: return@LaunchedEffect
+        val isVideoGift = current.giftKey.contains("lion", true) ||
+            current.giftKey.equals("dark_lion", true) ||
+            current.giftKey.contains("dragon", true) ||
+            current.giftKey.contains("phoenix", true) ||
+            current.giftKey.contains("castle", true) ||
+            current.giftKey.contains("qasr", true) ||
+            current.giftKey.contains("tiger", true) ||
+            current.giftKey.contains("giraffe", true) ||
+            current.giftKey.contains("rocket", true) ||
+            current.giftKey.contains("sports_car", true) ||
+            current.giftKey.equals("car", true)
+        if (isVideoGift) return@LaunchedEffect
         delay(5200)
-        if (liveGiftFlash?.id == currentId) {
+        if (liveGiftFlash?.id == current.id) {
             liveGiftFlash = liveGiftQueue.firstOrNull()
             liveGiftQueue = liveGiftQueue.drop(1)
         }
@@ -3902,12 +3936,18 @@ private fun VideoLiveRoomScreen(
                 }
             }
         }
-        liveGiftFlash?.let {
+        liveGiftFlash?.let { gift ->
             LiveGiftCelebrationOverlay(
-                gift = it,
+                gift = gift,
                 recipientRoom = liveRoom,
                 recipientTrack = if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack,
-                recipientMirror = isHost && cameraEnabled
+                recipientMirror = isHost && cameraEnabled,
+                onVideoFinished = {
+                    if (liveGiftFlash?.id == gift.id) {
+                        liveGiftFlash = liveGiftQueue.firstOrNull()
+                        liveGiftQueue = liveGiftQueue.drop(1)
+                    }
+                }
             )
         }
         if (!connected) {
