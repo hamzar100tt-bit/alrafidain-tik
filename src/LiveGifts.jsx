@@ -294,7 +294,9 @@ export function LiveGiftStage({ gift }) {
         <div className="live-gift-orbit orbit-two"/>
         <div className="live-gift-art-wrap">
           {gift.gift_key === "rose" || gift.gift_key === "lion" || gift.gift_key === "dark_lion" || gift.gift_key === "golden_lion"
-            ? {gift.gift_key === "dark_lion" ? <div className="dark-lion-gift-media"><img className="live-gift-art-image" src={DARK_LION_IMAGE} alt={gift.gift_name}/><video className="dark-lion-gift-video" src="/gifts/dark-lion-new-upload/dark-lion-support.mp4" autoPlay muted playsInline preload="auto" onError={event => { event.currentTarget.style.display = "none"; }} /></div> : <img className="live-gift-art-image" src={gift.gift_key === "rose" ? "/gifts/rose.webp" : "/gifts/lion.webp"} alt={gift.gift_name}/>} 
+            ? (gift.gift_key === "dark_lion"
+              ? <div className="dark-lion-gift-media"><img className="live-gift-art-image" src={DARK_LION_IMAGE} alt={gift.gift_name}/><video className="dark-lion-gift-video" src="/gifts/dark-lion-new-upload/dark-lion-support.mp4" autoPlay muted playsInline preload="auto" onError={event => { event.currentTarget.style.display = "none"; }} /></div>
+              : <img className="live-gift-art-image" src={gift.gift_key === "rose" ? "/gifts/rose.webp" : "/gifts/lion.webp"} alt={gift.gift_name}/>)
             : <span className="live-gift-art" role="img" aria-label={gift.gift_name}>{art}</span>}
           <span className="live-gift-art-spark spark-a">✦</span>
           <span className="live-gift-art-spark spark-b">✧</span>
