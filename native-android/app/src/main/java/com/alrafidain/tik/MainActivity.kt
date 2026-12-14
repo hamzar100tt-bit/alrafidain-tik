@@ -3784,7 +3784,7 @@ private fun VideoLiveRoomScreen(
                         if (item.userId == DESIGNATED_OWNER_PROFILE_ID) {
                             ManagerAvatarWithFrame(
                                 avatarUrl = item.avatarUrl,
-                                size = 40.dp,
+                                size = 30.dp,
                                 contentDescription = item.displayName,
                                 modifier = Modifier.clickable { selectedBroadcastProfileId = item.userId }
                             )
