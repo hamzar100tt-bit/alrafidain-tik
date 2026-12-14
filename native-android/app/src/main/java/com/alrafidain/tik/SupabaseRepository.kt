@@ -1511,6 +1511,58 @@ class SupabaseRepository(private val context: Context) {
             tempVideo.delete()
         }
     }
+    /** Uploads the designated manager's looping profile backdrop to their own videos folder. */
+    fun uploadManagerProfileVideo(uri: Uri): String {
+        val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val token = accessToken ?: throw IOException("سجّل الدخول أولاً")
+        if (!isSuperAdmin()) throw IOException("رفع فيديو خلفية الحساب متاح للمدير فقط")
+        val profile = loadProfile()
+        if (profile.optLong("public_id", 0L) != 10000000L) {
+            throw IOException("هذا الخيار مخصص لحساب المدير الرئيسي")
+        }
+        val mime = context.contentResolver.getType(uri) ?: "video/mp4"
+        if (mime != "video/mp4" && mime != "application/mp4") {
+            throw IOException("اختَر فيديو MP4")
+        }
+        val tempVideo = java.io.File.createTempFile("manager_profile_", ".mp4", context.cacheDir)
+        try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IOException("تعذرت قراءة الفيديو")
+            input.use { source ->
+                tempVideo.outputStream().buffered().use { destination ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 100L * 1024L * 1024L) {
+                            throw IOException("حجم الفيديو أكبر من 100 ميغابايت")
+                        }
+                        destination.write(buffer, 0, count)
+                    }
+                }
+            }
+            if (tempVideo.length() == 0L) throw IOException("ملف الفيديو فارغ")
+            val path = "$userId/manager-profile-gold-lion.mp4"
+            val upload = Request.Builder().url("$base/storage/v1/object/videos/$path")
+                .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
+                .addHeader("Content-Type", "video/mp4").addHeader("x-upsert", "true")
+                .put(tempVideo.asRequestBody("video/mp4".toMediaType())).build()
+            client.newCall(upload).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("فشل رفع فيديو خلفية الحساب (${response.code})")
+                }
+            }
+            return managerProfileVideoUrl(userId)
+        } finally {
+            tempVideo.delete()
+        }
+    }
+
+    fun managerProfileVideoUrl(userId: String): String =
+        "$base/storage/v1/object/public/videos/$userId/manager-profile-gold-lion.mp4?v=${System.currentTimeMillis() / 60000L}"
+
     fun loadMyGamePoints(): Long {
         val request = authedRequest("$base/rest/v1/rpc/get_my_game_points")
             .addHeader("Content-Type", "application/json")
