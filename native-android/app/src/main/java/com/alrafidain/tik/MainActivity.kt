@@ -1953,6 +1953,15 @@ private fun LiveGiftArtwork(
 ) {
     val context = LocalContext.current
     // Uses the exact phoenix artwork supplied for the flying-dragon gift.
+    if (giftKey.equals("dark_lion", ignoreCase = true)) {
+        AsyncImage(
+            model = "https://raw.githubusercontent.com/hamzar100tt-bit/alrafidain-tik/preview/merged-official-test-706/public/gifts/dark-lion-cover/Gemini_Generated_Image_cnzubicnzubicnzu.png",
+            contentDescription = "أسد الظلام",
+            modifier = modifier.size(size.dp),
+            contentScale = ContentScale.Fit
+        )
+        return
+    }
     val drawableId = remember(giftKey) {
         when (giftKey.lowercase()) {
             "phoenix", "flying_dragon", "dragon_fly" -> R.drawable.gift_phoenix
@@ -1985,6 +1994,7 @@ private fun LiveGiftArtwork(
 private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val remoteGiftVideo = giftKey.equals("dark_lion", ignoreCase = true)
     val rawVideo = when {
         giftKey.contains("sports_car", ignoreCase = true) ||
             giftKey.contains("car", ignoreCase = true) -> R.raw.gift_sports_car
@@ -2003,9 +2013,16 @@ private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
         giftKey.contains("dragon", ignoreCase = true) -> R.raw.gift_dragon
         else -> R.raw.gift_lion_roar
     }
-    val player = remember(rawVideo) {
+    val giftVideoUri = remember(giftKey, rawVideo) {
+        if (remoteGiftVideo) {
+            "https://raw.githubusercontent.com/hamzar100tt-bit/alrafidain-tik/preview/merged-official-test-706/public/gifts/dark-lion-new-upload/dark-lion-support.mp4"
+        } else {
+            "android.resource://${context.packageName}/$rawVideo"
+        }
+    }
+    val player = remember(giftVideoUri) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri("android.resource://${context.packageName}/$rawVideo"))
+            setMediaItem(MediaItem.fromUri(giftVideoUri))
             repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
             volume = 1f
             prepare()
@@ -2058,6 +2075,7 @@ private fun LiveGiftCelebrationOverlay(
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "gift-rotation"
     )
+    val isDarkLion = gift.giftKey.equals("dark_lion", ignoreCase = true)
     val isLion = gift.giftKey.contains("lion", ignoreCase = true)
     val isFlyingDragon = gift.giftKey.contains("phoenix", ignoreCase = true) ||
         gift.giftKey.contains("dragon", ignoreCase = true)
@@ -2070,7 +2088,7 @@ private fun LiveGiftCelebrationOverlay(
     val isSportsCar = gift.giftKey.contains("sports_car", ignoreCase = true) ||
         gift.giftKey.equals("car", ignoreCase = true)
     val isEpic = gift.unitCost * gift.quantity >= 1000
-    if (isLion || isFlyingDragon || isQasr || isTiger || isGiraffe || isRocket || isSportsCar) {
+    if (isLion || isDarkLion || isFlyingDragon || isQasr || isTiger || isGiraffe || isRocket || isSportsCar) {
         // Broadcaster remains visible above; the gift video and horizontal support banner appear below.
         Column(Modifier.fillMaxSize().background(Color.Black)) {
             Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
@@ -3094,7 +3112,7 @@ private fun VideoLiveRoomScreen(
                         }
                     } else {
                         val visible = liveGiftCatalog.filter { item ->
-                            item.coinCost in 1..20000 && when (giftCategory) {
+                            item.coinCost in 1..30000 && when (giftCategory) {
                                 "خفيفة" -> item.coinCost <= 100
                                 "حيوانات" -> item.key in setOf("giraffe","eagle","tiger","lion","dragon","phoenix")
                                 "ملكية" -> item.key in setOf("crown","sports_car","rocket","castle")
