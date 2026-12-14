@@ -993,7 +993,7 @@ private fun LiveRoomDirectoryScreen(
                 shape = RoundedCornerShape(28.dp)
             ) {
                 Icon(Icons.Default.Videocam, null)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(4.dp))
                 Text(if (selectedRoomType == "private_video") "بدء بث خاص" else "بدء بث عام", maxLines = 1, fontWeight = FontWeight.Bold)
             }
         }
@@ -1540,7 +1540,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                             if (message.userId == DESIGNATED_OWNER_PROFILE_ID) {
                                 ManagerAvatarWithFrame(
                                     avatarUrl = message.avatarUrl,
-                                    size = 40.dp,
+                                    size = 30.dp,
                                     contentDescription = message.displayName,
                                     modifier = Modifier.clickable { selectedChatUserId = message.userId }
                                 )
@@ -1558,7 +1558,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                                 .background(Color(0x55304F7A)).clickable {
                                     if (message.userId.isNotBlank()) selectedChatUserId = message.userId
                                 }.padding(horizontal = 11.dp, vertical = 6.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(message.displayName, color = Color(0xFF9FE8FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     if (message.isVerified || message.userId == DESIGNATED_OWNER_PROFILE_ID) VerifiedBadge(size = 12.dp)
                                 }
@@ -4047,21 +4047,21 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                 LazyColumn(
                     state = liveChatListState,
                     reverseLayout = true,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 185.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 125.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     items(chatItems.takeLast(40).asReversed()) { item ->
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 5.dp),
+                        Modifier.fillMaxWidth().padding(top = 2.dp),
                         horizontalArrangement = Arrangement.Absolute.Right,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(
                             horizontalAlignment = Alignment.End,
-                            modifier = Modifier.widthIn(max = 250.dp)
-                                .clip(RoundedCornerShape(15.dp))
+                            modifier = Modifier.widthIn(max = 220.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(Color(0x770A0A0F))
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -4072,16 +4072,14 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(item.displayName, color = Color(0xFFFFD2A5), fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    if (item.username.isNotBlank()) Text("@${item.username}", color = Color.White.copy(alpha = .62f), fontSize = 9.sp,
-                                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    Text("💎 LV.${item.accountLevel.coerceIn(1, 40)}", color = Color(0xFF9FD8FF), fontSize = 9.sp,
+                                    Text("LV.${item.accountLevel.coerceIn(1, 40)}", color = Color(0xFF9FD8FF), fontSize = 9.sp,
                                         fontWeight = FontWeight.ExtraBold, maxLines = 1)
                                 }
                                 if (item.isVerified || item.userId == DESIGNATED_OWNER_PROFILE_ID) {
                                     VerifiedBadge(size = 13.dp, modifier = Modifier.padding(start = 3.dp))
                                 }
                             }
-                            Text(item.text, color = Color.White, fontSize = 12.sp, maxLines = 2,
+                            Text(item.text, color = Color.White, fontSize = 11.sp, maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(6.dp))
@@ -4094,7 +4092,7 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                             )
                         } else {
                             Box(
-                                Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF302A3A))
+                                Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF302A3A))
                                     .clickable(enabled = item.userId.isNotBlank()) { selectedBroadcastProfileId = item.userId }
                             ) {
                                 if (!item.avatarUrl.isNullOrBlank()) {
