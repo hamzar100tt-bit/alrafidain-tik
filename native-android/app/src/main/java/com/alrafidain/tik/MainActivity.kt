@@ -5597,10 +5597,8 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                                     Icon(Icons.Default.AddAPhoto, "أضف صورة شخصية", tint = Brand, modifier = Modifier.size(42.dp))
                                 }
                             }
-                            Image(
-                                painter = painterResource(R.drawable.vip8_dragon_frame),
-                                contentDescription = "إطار تنين VIP 8 بنار متحركة",
-                                contentScale = ContentScale.FillBounds,
+                            AndroidView(
+                                factory = { viewContext -> Vip8DragonFrameView(viewContext) },
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
