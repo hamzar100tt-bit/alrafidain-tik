@@ -69,7 +69,8 @@ function App() {
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [caption, setCaption] = useState("");
-  const [messagesOpen, setMessagesOpen] = useState(false);\n  const [searchOpen, setSearchOpen] = useState(false);
+  const [messagesOpen, setMessagesOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [messageUsername, setMessageUsername] = useState("");
   const [messagePeer, setMessagePeer] = useState(null);
   const [directMessages, setDirectMessages] = useState([]);
