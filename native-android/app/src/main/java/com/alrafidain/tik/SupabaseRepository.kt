@@ -1489,6 +1489,24 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    fun getMyYummyManagerChest(): JSONObject = yummyManagerChestRpc("get_my_yummy_manager_chest")
+
+    fun claimMyYummyManagerChest(): JSONObject = yummyManagerChestRpc("claim_my_yummy_manager_chest")
+
+    private fun yummyManagerChestRpc(name: String): JSONObject {
+        val request = authedRequest("$base/rest/v1/rpc/$name")
+            .addHeader("Content-Type", "application/json")
+            .post("{}".toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر تحميل صندوق المدير")
+            }
+            return JSONObject(body)
+        }
+    }
+
     fun startNeonDuel(entryFee: Int): JSONObject {
         val payload = JSONObject().put("p_entry_fee", entryFee)
         val request = authedRequest("$base/rest/v1/rpc/start_neon_duel")
