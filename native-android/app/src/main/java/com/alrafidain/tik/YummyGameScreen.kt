@@ -119,9 +119,10 @@ private fun evaluateYummyGrid(grid: List<List<YummySymbol>>, activeLines: Int, b
 
 @Composable
 fun YummyGameScreen(onBack: () -> Unit) {
-    var credits by rememberSaveable { mutableIntStateOf(0) }
+    var credits by rememberSaveable { mutableLongStateOf(0L) }
     var walletLoading by remember { mutableStateOf(true) }
-    var bet by rememberSaveable { mutableIntStateOf(1) }
+    var bet by rememberSaveable { mutableLongStateOf(1L) }
+    var betInput by rememberSaveable { mutableStateOf("1") }
     var lines by rememberSaveable { mutableIntStateOf(1) }
     var reels by remember { mutableStateOf(randomYummyGrid()) }
     val rolling = remember { mutableStateListOf(false, false, false, false, false) }
@@ -130,10 +131,10 @@ fun YummyGameScreen(onBack: () -> Unit) {
     var soundEnabled by rememberSaveable { mutableStateOf(true) }
     var autoMode by rememberSaveable { mutableStateOf(false) }
     var freeSpins by rememberSaveable { mutableIntStateOf(0) }
-    var lastWin by rememberSaveable { mutableIntStateOf(0) }
-    var totalWon by rememberSaveable { mutableIntStateOf(0) }
+    var lastWin by rememberSaveable { mutableLongStateOf(0L) }
+    var totalWon by rememberSaveable { mutableLongStateOf(0L) }
     var totalSpins by rememberSaveable { mutableIntStateOf(0) }
-    var biggestWin by rememberSaveable { mutableIntStateOf(0) }
+    var biggestWin by rememberSaveable { mutableLongStateOf(0L) }
     var winningLines by remember { mutableStateOf(emptyList<Int>()) }
     var showWin by remember { mutableStateOf(false) }
     var winCaption by remember { mutableStateOf("WIN") }
@@ -151,12 +152,12 @@ fun YummyGameScreen(onBack: () -> Unit) {
         }
     }
     val repository = remember(context) { SupabaseRepository(context) }
-    val spinCost = bet * lines
+    val spinCost = if (bet > Long.MAX_VALUE / lines) Long.MAX_VALUE else bet * lines
 
     LaunchedEffect(repository) {
         walletLoading = true
         runCatching { withContext(Dispatchers.IO) { repository.loadMyGamePoints() } }
-            .onSuccess { credits = it.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt() }
+            .onSuccess { credits = it.coerceAtLeast(0L) }
             .onFailure { infoDialog = it.message ?: "تعذر تحميل رصيد الماسات" }
         walletLoading = false
     }
@@ -176,7 +177,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
                     }
                 }
                 showWin = false
-                lastWin = 0
+                lastWin = 0L
                 winningLines = emptyList()
                 scope.launch {
                     try {
@@ -189,7 +190,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
                                 runCatching { YummySymbol.valueOf(column.getString(row)) }.getOrDefault(YummySymbol.CHERRY)
                             }
                         }
-                        val points = response.optLong("points", 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                        val points = response.optLong("points", 0L).coerceAtLeast(0L)
                         val bonusAward = response.optInt("bonus_spins", 0)
                         val serverFreeSpins = response.optInt("free_spins", 0)
                         val scatterCount = response.optInt("scatter_count", 0)
@@ -213,7 +214,7 @@ fun YummyGameScreen(onBack: () -> Unit) {
                         }
                         winningLines = wins
                         lastWin = points
-                        credits = response.optLong("balance", credits.toLong()).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                        credits = response.optLong("balance", credits).coerceAtLeast(0L)
                         freeSpins = serverFreeSpins
                         totalWon += points
                         if (points > biggestWin) biggestWin = points
@@ -359,11 +360,21 @@ fun YummyGameScreen(onBack: () -> Unit) {
                 }
                 Row(Modifier.fillMaxWidth().padding(top=2.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                     Text("قيمة اللعب",color=Color.White,fontSize=13.sp,fontWeight=FontWeight.Bold)
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        SmallControl("＋",!spinning && bet<200) { bet=(bet+1).coerceAtMost(200) }
-                        Text("$bet",color=Color(0xFFFFE45B),fontSize=18.sp,fontWeight=FontWeight.Black,modifier=Modifier.padding(horizontal=10.dp))
-                        SmallControl("－",!spinning && bet>1) { bet=(bet-1).coerceAtLeast(1) }
-                    }
+                    androidx.compose.material3.OutlinedTextField(
+                        value = betInput,
+                        onValueChange = { raw ->
+                            val digits = raw.filter(Char::isDigit).take(18)
+                            betInput = digits
+                            digits.toLongOrNull()?.takeIf { it > 0L }?.let { bet = it }
+                        },
+                        modifier = Modifier.width(132.dp).height(54.dp),
+                        singleLine = true,
+                        enabled = !spinning,
+                        label = { Text("الماسات", fontSize = 10.sp) },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                        )
+                    )
                     Text("رصيد الماسات",color=Color.White,fontSize=13.sp,fontWeight=FontWeight.Bold)
                 }
                 if(freeSpins>0) Text("🎁 لديك ${freeSpins} دورات مجانية",color=Color(0xFFFFF176),fontSize=15.sp,fontWeight=FontWeight.Black)
