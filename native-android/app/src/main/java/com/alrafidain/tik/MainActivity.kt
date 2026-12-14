@@ -2626,8 +2626,10 @@ private fun VideoLiveRoomScreen(
     val showGiftsDialogState = remember(roomName) { mutableStateOf(false) }
     var showGiftsDialog by showGiftsDialogState
     var giftReceiverId by remember(roomName) { mutableStateOf<String?>(null) }
-    var isFollowingHost by remember(roomName) { mutableStateOf(false) }
-    var followHostBusy by remember(roomName) { mutableStateOf(false) }
+    val isFollowingHostState = remember(roomName) { mutableStateOf(false) }
+    var isFollowingHost by isFollowingHostState
+    val followHostBusyState = remember(roomName) { mutableStateOf(false) }
+    var followHostBusy by followHostBusyState
     var giftSending by remember(roomName) { mutableStateOf(false) }
     val giftMessageState = remember(roomName) { mutableStateOf<String?>(null) }
     var giftMessage by giftMessageState
@@ -2676,7 +2678,8 @@ private fun VideoLiveRoomScreen(
     var battleOpponentVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
     val guestRequestsState = remember(roomName) { mutableStateOf<List<LiveRoomGuestRequest>>(emptyList()) }
     var guestRequests by guestRequestsState
-    var guestRequestStatus by remember(roomName) { mutableStateOf<String?>(null) }
+    val guestRequestStatusState = remember(roomName) { mutableStateOf<String?>(null) }
+    var guestRequestStatus by guestRequestStatusState
     val guestBusyState = remember(roomName) { mutableStateOf(false) }
     var guestBusy by guestBusyState
     val showGuestManagerState = remember(roomName) { mutableStateOf(false) }
@@ -3057,6 +3060,7 @@ private fun VideoLiveRoomScreen(
             showMenu = showMenuState,
             isFollowingHost = isFollowingHostState,
             followHostBusy = followHostBusyState,
+            guestRequestStatus = guestRequestStatusState,
             liveGiftFlash = liveGiftFlashState,
             liveGiftQueue = liveGiftQueueState,
             showEndBroadcastDialog = showEndBroadcastDialogState,
@@ -3100,8 +3104,8 @@ private fun VideoLiveRoomScreen(
             guestRequests = guestRequests,
             guestRequestStatus = guestRequestStatus,
             activeLiveRoomInfo = activeLiveRoomInfo,
-            openBattleRoomPicker = openBattleRoomPicker,
-            openLiveGiftShop = openLiveGiftShop,
+            openBattleRoomPicker = ::openBattleRoomPicker,
+            openLiveGiftShop = ::openLiveGiftShop,
             onRequestCameraPermission = { permissionPurpose = "camera"; permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA)) },
             onRequestMicPermission = { permissionPurpose = "mic"; permissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO)) }
         )
@@ -3600,6 +3604,9 @@ private fun VideoLiveRoomGuestDialogs(
 
 private data class VideoLiveRoomStageState(
     val showChat: androidx.compose.runtime.MutableState<Boolean>,
+    val isFollowingHost: androidx.compose.runtime.MutableState<Boolean>,
+    val followHostBusy: androidx.compose.runtime.MutableState<Boolean>,
+    val guestRequestStatus: androidx.compose.runtime.MutableState<String?>,
     val showHeart: androidx.compose.runtime.MutableState<Boolean>,
     val message: androidx.compose.runtime.MutableState<String>,
     val chatItems: androidx.compose.runtime.MutableState<List<LiveChatMessage>>,
@@ -3650,7 +3657,6 @@ private data class VideoLiveRoomStageState(
     val battleOpponentRoom: Room?,
     val battleOpponentVideoTrack: VideoTrack?,
     val guestRequests: List<LiveRoomGuestRequest>,
-    val guestRequestStatus: String?,
     val activeLiveRoomInfo: LiveRoomInfo?,
     val openBattleRoomPicker: () -> Unit,
     val openLiveGiftShop: () -> Unit,
@@ -3661,6 +3667,9 @@ private data class VideoLiveRoomStageState(
 @Composable
 private fun VideoLiveRoomStage(state: VideoLiveRoomStageState) {
     var showChat by state.showChat
+    var isFollowingHost by state.isFollowingHost
+    var followHostBusy by state.followHostBusy
+    var guestRequestStatus by state.guestRequestStatus
     var showHeart by state.showHeart
     var message by state.message
     var chatItems by state.chatItems
@@ -3711,7 +3720,6 @@ private fun VideoLiveRoomStage(state: VideoLiveRoomStageState) {
     val battleOpponentRoom = state.battleOpponentRoom
     val battleOpponentVideoTrack = state.battleOpponentVideoTrack
     val guestRequests = state.guestRequests
-    val guestRequestStatus = state.guestRequestStatus
     val activeLiveRoomInfo = state.activeLiveRoomInfo
     val openBattleRoomPicker = state.openBattleRoomPicker
     val openLiveGiftShop = state.openLiveGiftShop
