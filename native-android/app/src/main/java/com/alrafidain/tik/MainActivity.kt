@@ -4174,11 +4174,27 @@ private fun PublicCommentProfileScreen(
                 }
                 Text("ID: ${profile?.publicId?.takeIf { it > 0L } ?: "—"}", color = Color(0xFF9A9AA3), fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
-                Text(
-                    profile?.bio?.takeIf { it.isNotBlank() } ?: "ما أضاف نبذة عن نفسه بعد",
-                    color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
-                )
+                if (userId == DESIGNATED_OWNER_PROFILE_ID) {
+                    val backdropUrl = remember(userId) { repository.managerProfileVideoUrl(userId) }
+                    Box(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)
+                            .heightIn(min = 118.dp).clip(RoundedCornerShape(16.dp))
+                    ) {
+                        ManagerProfileVideoPlayer(backdropUrl, Modifier.matchParentSize().graphicsLayer(alpha = 0.28f))
+                        Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.64f)))
+                        Text(
+                            profile?.bio?.takeIf { it.isNotBlank() } ?: "ما أضاف نبذة عن نفسه بعد",
+                            color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp)
+                        )
+                    }
+                } else {
+                    Text(
+                        profile?.bio?.takeIf { it.isNotBlank() } ?: "ما أضاف نبذة عن نفسه بعد",
+                        color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
+                    )
+                }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("الداعم" to (profile?.accountLevel ?: 1), "المضيف" to (profile?.creatorLevel ?: 1)).forEach { item ->
@@ -5686,6 +5702,45 @@ private fun ProfilePostsGrid(posts: List<TikVideo>, onPostClick: (TikVideo) -> U
     }
 }
 @Composable
+@Composable
+private fun ManagerProfileVideoPlayer(url: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val player = remember(url) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(url))
+            repeatMode = ExoPlayer.REPEAT_MODE_ONE
+            volume = 0f
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) player.play()
+            if (event == Lifecycle.Event.ON_PAUSE) player.pause()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            player.release()
+        }
+    }
+    AndroidView(
+        modifier = modifier,
+        factory = { viewContext ->
+            PlayerView(viewContext).apply {
+                this.player = player
+                useController = false
+                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            }
+        },
+        update = { it.player = player }
+    )
+}
+
 private fun ProfileScreen(repository: SupabaseRepository, onSignOut: () -> Unit) {
     var editing by remember { mutableStateOf(false) }
     if (editing) {
@@ -5699,6 +5754,24 @@ private fun ProfileScreen(repository: SupabaseRepository, onSignOut: () -> Unit)
 @Composable
 private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit, onSignOut: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var managerVideoUploading by remember { mutableStateOf(false) }
+    var managerVideoUrl by remember { mutableStateOf<String?>(null) }
+    val managerVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                managerVideoUploading = true
+                try {
+                    managerVideoUrl = withContext(Dispatchers.IO) { repository.uploadManagerProfileVideo(uri) }
+                    Toast.makeText(context, "تم رفع فيديو خلفية حساب المدير", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, e.message ?: "تعذر رفع الفيديو", Toast.LENGTH_LONG).show()
+                } finally {
+                    managerVideoUploading = false
+                }
+            }
+        }
+    }
     var profile by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var stats by remember { mutableStateOf<TikProfileStats?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -5798,6 +5871,12 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                             onClick = { menuOpen = false; adminVerificationOpen = true })
                         if (adminAccess) DropdownMenuItem(text = { Text("رفع بث إلى الترند") }, leadingIcon = { Icon(Icons.Default.TrendingUp, null, tint = Color(0xFFFFC857)) },
                             onClick = { menuOpen = false; adminLiveTrendingOpen = true })
+                        if (adminAccess && isDesignatedAgentAccount) DropdownMenuItem(
+                            text = { Text(if (managerVideoUploading) "جارٍ رفع فيديو الخلفية..." else "تغيير فيديو خلفية الحساب") },
+                            leadingIcon = { Icon(Icons.Default.VideoLibrary, null, tint = Color(0xFFD7A64A)) },
+                            enabled = !managerVideoUploading,
+                            onClick = { menuOpen = false; managerVideoPicker.launch("video/mp4") }
+                        )
                         DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
                             onClick = { menuOpen = false; settingsOpen = true })
                         DropdownMenuItem(text = { Text("تبديل الحساب") }, leadingIcon = { Icon(Icons.Default.SwitchAccount, null) },
@@ -5919,13 +5998,33 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     }
                 }
             }
-            Text(
-                bio.ifBlank { "أضف نبذة عنك حتى يعرفك الناس" },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                fontSize = 15.sp,
-                color = if (bio.isBlank()) Color(0xFF888888) else Color(0xFF222222),
-                textAlign = TextAlign.Start
-            )
+            if (isDesignatedAgentAccount) {
+                val backdropUrl = managerVideoUrl ?: remember(publicAccountId) {
+                    repository.managerProfileVideoUrl(repository.currentUserId().orEmpty())
+                }
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)
+                        .heightIn(min = 118.dp).clip(RoundedCornerShape(16.dp))
+                ) {
+                    ManagerProfileVideoPlayer(backdropUrl, Modifier.matchParentSize().graphicsLayer(alpha = 0.28f))
+                    Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.64f)))
+                    Text(
+                        bio.ifBlank { "أضف نبذة عنك حتى يعرفك الناس" },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                        fontSize = 15.sp,
+                        color = if (bio.isBlank()) Color(0xFF888888) else Color(0xFF222222),
+                        textAlign = TextAlign.Start
+                    )
+                }
+            } else {
+                Text(
+                    bio.ifBlank { "أضف نبذة عنك حتى يعرفك الناس" },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    fontSize = 15.sp,
+                    color = if (bio.isBlank()) Color(0xFF888888) else Color(0xFF222222),
+                    textAlign = TextAlign.Start
+                )
+            }
 
             SupportLevelCard(
                 supportPoints = supportPoints,
