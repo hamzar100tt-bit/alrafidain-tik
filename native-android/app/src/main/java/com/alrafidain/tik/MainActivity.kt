@@ -2855,8 +2855,26 @@ private fun VideoLiveRoomScreen(
             while (true) {
                 try {
                     val requests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
-                    guestRequests = requests
-                    if (!isHost) guestRequestStatus = requests.firstOrNull { it.userId == repository.currentUserId() }?.status
+                    if (isHost) {
+                        // Removed seats should disappear from the host's guest list immediately.
+                        guestRequests = requests.filter { it.status != "removed" }
+                    } else {
+                        val myStatus = requests.firstOrNull { it.userId == repository.currentUserId() }?.status
+                        guestRequestStatus = myStatus
+                        if (credentials?.role == "guest" && myStatus == "removed") {
+                            // The host removed this guest: stop publishing and leave the LiveKit room.
+                            cameraEnabled = false
+                            micEnabled = false
+                            localVideoTrack = null
+                            remoteVideoTracks = emptyMap()
+                            remoteVideoTrack = null
+                            connectionState = "تم إخراجك من البث"
+                            connectionError = "أخرجك صاحب البث من مقعد الضيف."
+                            runCatching { liveRoom.disconnect() }
+                            connected = false
+                            break
+                        }
+                    }
                 } catch (e: Exception) { guestMessage = e.message ?: "تعذر تحديث طلبات الضيوف" }
                 delay(2500)
             }
