@@ -2391,6 +2391,7 @@ private fun LiveBattleScoreBoard(battle: LiveBattleState, currentUserId: String,
 }
 
 @Composable
+@androidx.compose.runtime.NonRestartableComposable
 private fun VideoLiveRoomScreen(
     repository: SupabaseRepository,
     roomName: String,
