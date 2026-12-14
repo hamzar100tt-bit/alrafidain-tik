@@ -5741,7 +5741,6 @@ private fun ProfilePostsGrid(posts: List<TikVideo>, onPostClick: (TikVideo) -> U
     }
 }
 @Composable
-@Composable
 private fun ManagerProfileVideoPlayer(url: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -6281,8 +6280,6 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 onBack = { selectedPerson = null }
             )
         }
-        }
-    }
     }
     selectedProfilePost?.let { post ->
         androidx.compose.ui.window.Dialog(onDismissRequest = { selectedProfilePost = null },
