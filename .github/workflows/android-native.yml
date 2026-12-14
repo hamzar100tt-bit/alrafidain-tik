@@ -34,6 +34,9 @@ jobs:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: gradle -p native-android -PAPP_VERSION_CODE=706 :app:assembleDebug
 
+      - name: Print preview signing certificate SHA-1
+        run: gradle -p native-android :app:signingReport
+
       - name: Upload preview APK artifact
         uses: actions/upload-artifact@v4
         with:
