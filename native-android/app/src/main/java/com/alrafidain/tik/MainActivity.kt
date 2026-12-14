@@ -4034,23 +4034,6 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x66000000))))
                 .padding(horizontal = 3.dp, vertical = 7.dp)
         ) {
-            if (isHost && liveBattleState?.status != "active") {
-                Box(
-                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Brush.horizontalGradient(listOf(Color(0xFF652DB5), Color(0xFFE52D73))))
-                        .clickable(enabled = liveBattleState?.status != "pending") {
-                            openBattleRoomPicker()
-                        }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        if (liveBattleState?.status == "pending") "⏳ دعوة التحدي مرسلة" else "⚔ صندوق التحديات • تحدّى بثاً آخر",
-                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black
-                    )
-                }
-            }
             battleError?.takeIf { it.isNotBlank() }?.let {
                 Text(it, color = Color(0xFFFFC1CE), fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
             }
@@ -4215,6 +4198,34 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                     },
                     modifier = Modifier.padding(start = 5.dp).size(42.dp).background(Brand, CircleShape)
                 ) { Icon(Icons.Default.Send, "إرسال التعليق", tint = Color.White) }
+                if (isHost) {
+                    Box(
+                        modifier = Modifier.padding(start = 4.dp).size(38.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFFFF8A35), Color(0xFF5AA9FF))
+                                )
+                            )
+                            .clickable(enabled = liveBattleState?.status != "pending" && liveBattleState?.status != "active") {
+                                openBattleRoomPicker()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            if (liveBattleState?.status == "pending") "…" else "PK",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        if (liveBattleState?.status == "pending") {
+                            Box(
+                                Modifier.align(Alignment.BottomEnd).padding(2.dp)
+                                    .size(7.dp).background(Color(0xFFFFD45C), CircleShape)
+                            )
+                        }
+                    }
+                }
             }
         }
         liveGiftFlash?.let {
