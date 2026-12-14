@@ -2980,35 +2980,72 @@ private fun VideoLiveRoomScreen(
         isHost && it.status == "pending" && it.opponentId == repository.currentUserId()
     }
     if (incomingBattleInvite != null) {
-        AlertDialog(
-            onDismissRequest = { },
-            title = { Text("⚔ وصلتك دعوة تحدي") },
-            text = { Text(incomingBattleInvite.challengerName + " يريد يتحدى بثك لمدة 3 دقائق. تقبل التحدي؟") },
-            confirmButton = {
-                TextButton(enabled = !battleResponding, onClick = {
-                    scope.launch {
-                        battleResponding = true
-                        try {
-                            withContext(Dispatchers.IO) { repository.respondLiveBattleInvite(incomingBattleInvite.id, true) }
-                            liveBattleState = withContext(Dispatchers.IO) { repository.loadLiveBattleState(roomName) }
-                        } catch (e: Exception) { battleError = e.message ?: "تعذر قبول التحدي" }
-                        finally { battleResponding = false }
+        Box(
+            Modifier.align(Alignment.TopCenter)
+                .padding(top = 142.dp, start = 12.dp, end = 12.dp)
+                .widthIn(max = 320.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xEE21172D))
+                .padding(horizontal = 12.dp, vertical = 9.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("⚔ دعوة تحدي مباشرة", color = Color.White, fontSize = 12.sp,
+                    fontWeight = FontWeight.Black)
+                Text("${incomingBattleInvite.challengerName} يريد بدء تحدٍ مع بثك لمدة 3 دقائق.",
+                    color = Color(0xFFE7DDED), fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier.weight(1f).height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Brand)
+                            .clickable(enabled = !battleResponding) {
+                                scope.launch {
+                                    battleResponding = true
+                                    battleError = null
+                                    try {
+                                        val result = withContext(Dispatchers.IO) {
+                                            repository.respondLiveBattleInvite(incomingBattleInvite.id, true)
+                                        }
+                                        liveBattleState = withContext(Dispatchers.IO) {
+                                            repository.loadLiveBattleState(roomName)
+                                        }
+                                        if (result == "active") battleError = null
+                                    } catch (e: Exception) {
+                                        battleError = e.message ?: "تعذر بدء التحدي"
+                                    } finally { battleResponding = false }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (battleResponding) "..." else "ابدأ التحدي",
+                            color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
-                }) { Text(if (battleResponding) "..." else "قبول التحدي", color = Brand, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(enabled = !battleResponding, onClick = {
-                    scope.launch {
-                        battleResponding = true
-                        try {
-                            withContext(Dispatchers.IO) { repository.respondLiveBattleInvite(incomingBattleInvite.id, false) }
-                            liveBattleState = null
-                        } catch (e: Exception) { battleError = e.message ?: "تعذر رفض التحدي" }
-                        finally { battleResponding = false }
+                    Box(
+                        Modifier.weight(1f).height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF51475A))
+                            .clickable(enabled = !battleResponding) {
+                                scope.launch {
+                                    battleResponding = true
+                                    battleError = null
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            repository.respondLiveBattleInvite(incomingBattleInvite.id, false)
+                                        }
+                                        liveBattleState = null
+                                    } catch (e: Exception) {
+                                        battleError = e.message ?: "تعذر إلغاء التحدي"
+                                    } finally { battleResponding = false }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("إلغاء التحدي", color = Color.White, fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold)
                     }
-                }) { Text("رفض") }
+                }
             }
-        )
+        }
     }
     if (showRoomDetailsDialog) {
         AlertDialog(
@@ -3643,20 +3680,55 @@ private fun VideoLiveRoomScreen(
                 .padding(horizontal = 3.dp, vertical = 7.dp)
         ) {
             if (isHost && liveBattleState?.status != "active") {
-                Box(
-                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Brush.horizontalGradient(listOf(Color(0xFF652DB5), Color(0xFFE52D73))))
-                        .clickable(enabled = liveBattleState?.status != "pending") {
-                            openBattleRoomPicker()
+                val pendingBattle = liveBattleState?.takeIf { it.status == "pending" }
+                if (pendingBattle != null && pendingBattle.challengerId == repository.currentUserId()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xCC21172D))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("بانتظار رد ${pendingBattle.opponentName}",
+                            modifier = Modifier.weight(1f), color = Color.White,
+                            fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Box(
+                            Modifier.height(32.dp).clip(RoundedCornerShape(9.dp))
+                                .background(Color(0xFFB52D58))
+                                .clickable(enabled = !battleResponding) {
+                                    scope.launch {
+                                        battleResponding = true
+                                        battleError = null
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                repository.cancelLiveBattleInvite(pendingBattle.id)
+                                            }
+                                            liveBattleState = null
+                                        } catch (e: Exception) {
+                                            battleError = e.message ?: "تعذر إلغاء الدعوة"
+                                        } finally { battleResponding = false }
+                                    }
+                                }.padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(if (battleResponding) "..." else "إلغاء التحدي",
+                                color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        if (liveBattleState?.status == "pending") "⏳ دعوة التحدي مرسلة" else "⚔ صندوق التحديات • تحدّى بثاً آخر",
-                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black
-                    )
+                    }
+                } else if (pendingBattle == null) {
+                    Box(
+                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF652DB5), Color(0xFFE52D73))))
+                            .clickable { openBattleRoomPicker() }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("⚔ صندوق التحديات • تحدّى بثاً آخر",
+                            color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                    }
                 }
             }
             battleError?.takeIf { it.isNotBlank() }?.let {
