@@ -5570,33 +5570,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     // The virtual-character disclosure is kept inside the followers list, not under the profile stats.
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (isDesignatedAgentAccount) {
-                        Box(
-                            Modifier.size(112.dp).clickable { onEdit() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
-                                AsyncImage(
-                                    model = avatar,
-                                    contentDescription = "الصورة الشخصية - اضغط للتغيير",
-                                    contentScale = ContentScale.Crop,
-                                    onError = { avatarLoadFailed = true },
-                                    modifier = Modifier.size(49.dp).clip(CircleShape)
-                                        .background(Color(0xFF211B24))
-                                )
-                            } else {
-                                Box(Modifier.size(49.dp).clip(CircleShape).background(Color(0xFF211B24)), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.AddAPhoto, "أضف صورة شخصية", tint = Brand, modifier = Modifier.size(26.dp))
-                                }
-                            }
-                            AsyncImage(
-                                model = R.drawable.vip8_manager_frame,
-                                contentDescription = "إطار VIP 8 المتحرك",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    } else if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
+                    if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
                         AsyncImage(
                             model = avatar,
                             contentDescription = "الصورة الشخصية - اضغط للتغيير",
