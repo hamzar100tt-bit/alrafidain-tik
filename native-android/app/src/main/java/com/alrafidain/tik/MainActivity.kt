@@ -2619,7 +2619,8 @@ private fun VideoLiveRoomScreen(
     var isFollowingHost by remember(roomName) { mutableStateOf(false) }
     var followHostBusy by remember(roomName) { mutableStateOf(false) }
     var giftSending by remember(roomName) { mutableStateOf(false) }
-    var giftMessage by remember(roomName) { mutableStateOf<String?>(null) }
+    val giftMessageState = remember(roomName) { mutableStateOf<String?>(null) }
+    var giftMessage by giftMessageState
     var liveGiftCatalog by remember(roomName) { mutableStateOf<List<LiveGiftItem>>(emptyList()) }
     var giftCatalogLoading by remember(roomName) { mutableStateOf(false) }
     var giftWalletBalance by remember(roomName) { mutableLongStateOf(0L) }
@@ -3045,7 +3046,6 @@ Dialog = false }) { Text("إغلاق") }
         selectedGiftQuantity = selectedGiftQuantity,
         giftReceiverId = giftReceiverId,
         giftSending = giftSending,
-        giftMessage = giftMessage,
         onSendLiveGift = { sendLiveGiftFromDialog() }
     )
 
@@ -3640,7 +3640,8 @@ private data class VideoLiveRoomDialogState(
     val guestBusy: androidx.compose.runtime.MutableState<Boolean>,
     val guestMessage: androidx.compose.runtime.MutableState<String?>,
     val guestRequests: androidx.compose.runtime.MutableState<List<LiveRoomGuestRequest>>,
-    val selectedBroadcastProfileId: androidx.compose.runtime.MutableState<String?>
+    val selectedBroadcastProfileId: androidx.compose.runtime.MutableState<String?>,
+    val giftMessage: androidx.compose.runtime.MutableState<String?>
 )
 
 @Composable
@@ -3844,11 +3845,11 @@ private fun VideoLiveRoomGiftDialogs(
     selectedGiftQuantity: Int,
     giftReceiverId: String?,
     giftSending: Boolean,
-    giftMessage: String?,
     onSendLiveGift: () -> Unit
 ) {
     var showGiftsDialog by state.showGiftsDialog
     var showReportDialog by state.showReportDialog
+    var giftMessage by state.giftMessage
     if (showGiftsDialog) {
         AlertDialog(
             onDismissRequest = { if (!giftSending) { showGiftsDialog = false; giftMessage = null } },
