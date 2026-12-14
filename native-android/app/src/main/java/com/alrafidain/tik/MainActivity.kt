@@ -1538,7 +1538,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                             if (message.userId == DESIGNATED_OWNER_PROFILE_ID) {
                                 ManagerAvatarWithFrame(
                                     avatarUrl = message.avatarUrl,
-                                    size = 40.dp,
+                                    size = 30.dp,
                                     contentDescription = message.displayName,
                                     modifier = Modifier.clickable { selectedChatUserId = message.userId }
                                 )
@@ -1556,7 +1556,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                                 .background(Color(0x55304F7A)).clickable {
                                     if (message.userId.isNotBlank()) selectedChatUserId = message.userId
                                 }.padding(horizontal = 11.dp, vertical = 6.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(message.displayName, color = Color(0xFF9FE8FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     if (message.isVerified || message.userId == DESIGNATED_OWNER_PROFILE_ID) VerifiedBadge(size = 12.dp)
                                 }
@@ -3274,7 +3274,7 @@ private fun VideoLiveRoomScreen(
                         LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
                     } else {
                         LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
-                            mirror = (isHost || credentials?.role == "guest") && cameraEnabled)
+                            mirror = false)
                     }
                 }
             }
