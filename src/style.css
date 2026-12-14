@@ -695,3 +695,5 @@ html,body,.app-shell{background:var(--app-bg)!important;color:var(--text-main)!i
 .live-gift-art-image{display:block;width:clamp(140px,44vw,225px);height:clamp(140px,44vw,225px);object-fit:contain;filter:drop-shadow(0 16px 20px #000d) drop-shadow(0 0 30px #ffd06c99);animation:gift-art-bounce 1.15s ease-in-out infinite}
 .live-gift-stage.is-major .live-gift-art-image{width:clamp(190px,55vw,290px);height:clamp(190px,55vw,290px);filter:drop-shadow(0 20px 26px #000d) drop-shadow(0 0 42px #ffc45d)}
 @media(prefers-reduced-motion:reduce){.live-gift-art-image{animation:none}}
+
+.live-gift-card-emoji img{width:46px;height:46px;object-fit:cover;border-radius:9px}.live-gift-selected-image{width:34px;height:34px;object-fit:cover;border-radius:7px}
