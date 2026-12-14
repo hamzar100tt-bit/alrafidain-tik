@@ -2889,7 +2889,8 @@ private fun VideoLiveRoomScreen(
             guestBusy = guestBusyState,
             guestMessage = guestMessageState,
             guestRequests = guestRequestsState,
-            selectedBroadcastProfileId = selectedBroadcastProfileIdState
+            selectedBroadcastProfileId = selectedBroadcastProfileIdState,
+            giftMessage = giftMessageState
         ),
         repository = repository,
         roomName = roomName,
@@ -3035,7 +3036,8 @@ Dialog = false }) { Text("إغلاق") }
             guestBusy = guestBusyState,
             guestMessage = guestMessageState,
             guestRequests = guestRequestsState,
-            selectedBroadcastProfileId = selectedBroadcastProfileIdState
+            selectedBroadcastProfileId = selectedBroadcastProfileIdState,
+            giftMessage = giftMessageState
         ),
         roomName = roomName,
         giftOwnerName = giftOwnerName,
@@ -3611,7 +3613,8 @@ Dialog = false }) { Text("إغلاق") }
             guestBusy = guestBusyState,
             guestMessage = guestMessageState,
             guestRequests = guestRequestsState,
-            selectedBroadcastProfileId = selectedBroadcastProfileIdState
+            selectedBroadcastProfileId = selectedBroadcastProfileIdState,
+            giftMessage = giftMessageState
         ),
         repository = repository,
         roomName = roomName,
