@@ -1994,6 +1994,7 @@ private fun LiveGiftArtwork(
 private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier, onFinished: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val latestOnFinished by rememberUpdatedState(onFinished)
     val remoteGiftVideo = giftKey.equals("dark_lion", ignoreCase = true)
     val rawVideo = when {
         giftKey.contains("sports_car", ignoreCase = true) ||
@@ -2029,14 +2030,14 @@ private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier, onFini
             playWhenReady = true
         }
     }
-    DisposableEffect(player, lifecycleOwner, onFinished) {
+    DisposableEffect(player, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && player.playbackState != androidx.media3.common.Player.STATE_ENDED) player.play()
             if (event == Lifecycle.Event.ON_PAUSE) player.pause()
         }
         val completionListener = object : androidx.media3.common.Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == androidx.media3.common.Player.STATE_ENDED) onFinished()
+                if (playbackState == androidx.media3.common.Player.STATE_ENDED) latestOnFinished()
             }
         }
         player.addListener(completionListener)
