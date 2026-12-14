@@ -1,9 +1,6 @@
 name: Build and deploy Alrafidain Tik
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - preview/merged-official-test-704
 
 permissions:
   contents: read
