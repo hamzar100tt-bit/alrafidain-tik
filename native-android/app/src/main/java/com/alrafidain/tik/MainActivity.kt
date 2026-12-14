@@ -1956,6 +1956,7 @@ private fun LiveGiftArtwork(
     val drawableId = remember(giftKey) {
         when (giftKey.lowercase()) {
             "phoenix", "flying_dragon", "dragon_fly" -> R.drawable.gift_phoenix
+            "dark_lion" -> R.drawable.gift_lion
             else -> context.resources.getIdentifier("gift_$giftKey", "drawable", context.packageName)
         }
     }
