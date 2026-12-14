@@ -2620,6 +2620,7 @@ private fun VideoLiveRoomScreen(
     var followHostBusy by remember(roomName) { mutableStateOf(false) }
     var giftSending by remember(roomName) { mutableStateOf(false) }
     val giftMessageState = remember(roomName) { mutableStateOf<String?>(null) }
+    val giftMessageState = giftMessageState
     var giftMessage by giftMessageState
     var liveGiftCatalog by remember(roomName) { mutableStateOf<List<LiveGiftItem>>(emptyList()) }
     var giftCatalogLoading by remember(roomName) { mutableStateOf(false) }
@@ -3849,6 +3850,7 @@ private fun VideoLiveRoomGiftDialogs(
 ) {
     var showGiftsDialog by state.showGiftsDialog
     var showReportDialog by state.showReportDialog
+    var giftMessage by state.giftMessage
     var giftMessage by state.giftMessage
     if (showGiftsDialog) {
         AlertDialog(
