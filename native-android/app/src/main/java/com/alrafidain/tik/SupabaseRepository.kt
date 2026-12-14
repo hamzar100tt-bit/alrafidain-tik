@@ -298,6 +298,20 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
+    fun cancelLiveBattleInvite(battleId: String) {
+        val payload = JSONObject().put("p_battle_id", battleId)
+        val request = authedRequest("$base/rest/v1/rpc/cancel_live_battle_invite")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر إلغاء دعوة التحدي (${response.code})")
+            }
+        }
+    }
+
     fun loadLiveBattleState(roomKey: String): LiveBattleState? {
         val payload = JSONObject().put("p_room_key", roomKey)
         val request = authedRequest("$base/rest/v1/rpc/get_live_battle_state")
