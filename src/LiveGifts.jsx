@@ -294,7 +294,7 @@ export function LiveGiftStage({ gift }) {
         <div className="live-gift-orbit orbit-two"/>
         <div className="live-gift-art-wrap">
           {gift.gift_key === "rose" || gift.gift_key === "lion" || gift.gift_key === "dark_lion" || gift.gift_key === "golden_lion"
-            ? <img className="live-gift-art-image" src={gift.gift_key === "rose" ? "/gifts/rose.webp" : gift.gift_key === "dark_lion" ? DARK_LION_IMAGE : "/gifts/lion.webp"} alt={gift.gift_name}/>
+            ? {gift.gift_key === "dark_lion" ? <div className="dark-lion-gift-media"><img className="live-gift-art-image" src={DARK_LION_IMAGE} alt={gift.gift_name}/><video className="dark-lion-gift-video" src="/gifts/dark-lion-support.mp4" autoPlay muted playsInline preload="auto" onError={event => { event.currentTarget.style.display = "none"; }} /></div> : <img className="live-gift-art-image" src={gift.gift_key === "rose" ? "/gifts/rose.webp" : "/gifts/lion.webp"} alt={gift.gift_name}/>} 
             : <span className="live-gift-art" role="img" aria-label={gift.gift_name}>{art}</span>}
           <span className="live-gift-art-spark spark-a">✦</span>
           <span className="live-gift-art-spark spark-b">✧</span>
@@ -391,7 +391,7 @@ export function LiveGiftsPanel({ user, giftState, roomRef }) {
                     key={gift.gift_key}
                     onClick={() => { setSelectedGiftKey(gift.gift_key); setQuantity(1); setLocalError(""); }}
                   >
-                    <span className="live-gift-card-emoji">{gift.gift_key === "dark_lion" ? <img src="/gifts/dark-lion.webp" alt="" /> : gift.emoji}</span>
+                    <span className="live-gift-card-emoji">{gift.gift_key === "dark_lion" ? <img src={DARK_LION_IMAGE} alt="" /> : gift.emoji}</span>
                     <b>{gift.display_name}</b>
                     <small><span>💎</span> {Number(gift.coin_cost || 0).toLocaleString("en-US")}</small>
                   </button>
@@ -403,7 +403,7 @@ export function LiveGiftsPanel({ user, giftState, roomRef }) {
             {selectedGift && (
               <div className="live-gift-selected">
                 <div className="live-gift-selected-name">
-                  <span>{selectedGift.gift_key === "dark_lion" ? <img className="live-gift-selected-image" src="/gifts/dark-lion.webp" alt="" /> : selectedGift.emoji}</span>
+                  <span>{selectedGift.gift_key === "dark_lion" ? <img className="live-gift-selected-image" src={DARK_LION_IMAGE} alt="" /> : selectedGift.emoji}</span>
                   <div><b>{selectedGift.display_name}</b><small>💎 {Number(selectedGift.coin_cost).toLocaleString("en-US")} لكل هدية</small></div>
                 </div>
                 <div className="live-gift-quantity">
