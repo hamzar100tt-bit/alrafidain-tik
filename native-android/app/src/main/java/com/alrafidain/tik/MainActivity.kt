@@ -2620,7 +2620,6 @@ private fun VideoLiveRoomScreen(
     var followHostBusy by remember(roomName) { mutableStateOf(false) }
     var giftSending by remember(roomName) { mutableStateOf(false) }
     val giftMessageState = remember(roomName) { mutableStateOf<String?>(null) }
-    val giftMessageState = giftMessageState
     var giftMessage by giftMessageState
     var liveGiftCatalog by remember(roomName) { mutableStateOf<List<LiveGiftItem>>(emptyList()) }
     var giftCatalogLoading by remember(roomName) { mutableStateOf(false) }
@@ -2869,7 +2868,6 @@ private fun VideoLiveRoomScreen(
             }
         }
     }
-
     VideoLiveRoomCoreDialogs(
         state = VideoLiveRoomDialogState(
             showEndBroadcastDialog = showEndBroadcastDialogState,
@@ -2902,28 +2900,6 @@ private fun VideoLiveRoomScreen(
         liveGiftRoomStats = liveGiftRoomStats,
         broadcastOwnerName = broadcastOwnerName
     )
-
-Dialog = false }) { Text("إغلاق") }
-            }
-        )
-    }
-    if (showViewersDialog) {
-        val participantIds = liveRoom.remoteParticipants.values.mapNotNull { it.identity?.value }.distinct()
-        AlertDialog(
-            onDismissRequest = { showViewersDialog = false },
-            title = { Text("الموجودون في البث (${participantIds.size + if (isHost) 1 else 0})") },
-            text = {
-                Column {
-                    if (isHost) Text("أنت: صاحب البث", fontWeight = FontWeight.Bold)
-                    if (participantIds.isEmpty()) Text("حالياً ماكو مشاهدين غيرك.")
-                    else participantIds.forEachIndexed { index, participantId ->
-                        Text("${index + 1}. $participantId", modifier = Modifier.padding(vertical = 4.dp))
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showViewersDialog = false }) { Text("إغلاق") } }
-        )
-    }
     LaunchedEffect(roomName, connected, isHost) {
         if (connected && !isHost) {
             runCatching {
@@ -3016,7 +2992,6 @@ Dialog = false }) { Text("إغلاق") }
             } finally { giftSending = false }
         }
     }
-
     VideoLiveRoomGiftDialogs(
         state = VideoLiveRoomDialogState(
             showEndBroadcastDialog = showEndBroadcastDialogState,
@@ -3052,12 +3027,6 @@ Dialog = false }) { Text("إغلاق") }
         onSendLiveGift = { sendLiveGiftFromDialog() }
     )
 
-,
-            title = { Text("الإبلاغ عن الغرفة") },
-            text = { Text("ميزة إرسال البلاغات إلى الإدارة غير مربوطة حالياً. الغرفة: $roomName") },
-            confirmButton = { TextButton(onClick = { showReportDialog = false }) { Text("حسناً") } }
-        )
-    }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Keep challenger on the left and opponent on the right on both devices.
         if (liveBattleState?.status == "active" && battleOpponentRoom != null) {
@@ -3593,7 +3562,6 @@ Dialog = false }) { Text("إغلاق") }
             }
         }
     }
-
     VideoLiveRoomGuestDialogs(
         state = VideoLiveRoomDialogState(
             showEndBroadcastDialog = showEndBroadcastDialogState,
@@ -3622,9 +3590,7 @@ Dialog = false }) { Text("إغلاق") }
         scope = scope
     )
 
-
 }
-
 
 private data class VideoLiveRoomDialogState(
     val showEndBroadcastDialog: androidx.compose.runtime.MutableState<Boolean>,
@@ -3679,6 +3645,7 @@ private fun VideoLiveRoomCoreDialogs(
     var guestMessage by state.guestMessage
     var guestRequests by state.guestRequests
     var selectedBroadcastProfileId by state.selectedBroadcastProfileId
+    var giftMessage by state.giftMessage
     if (showEndBroadcastDialog) {
         AlertDialog(
             onDismissRequest = { showEndBroadcastDialog = false },
@@ -3835,7 +3802,6 @@ private fun VideoLiveRoomCoreDialogs(
     }
 }
 
-
 @Composable
 private fun VideoLiveRoomGiftDialogs(
     state: VideoLiveRoomDialogState,
@@ -3853,7 +3819,6 @@ private fun VideoLiveRoomGiftDialogs(
 ) {
     var showGiftsDialog by state.showGiftsDialog
     var showReportDialog by state.showReportDialog
-    var giftMessage by state.giftMessage
     var giftMessage by state.giftMessage
     if (showGiftsDialog) {
         AlertDialog(
@@ -3990,9 +3955,13 @@ private fun VideoLiveRoomGiftDialogs(
     }
     if (showReportDialog) {
         AlertDialog(
-            onDismissRequest = { showReportDialog = false }
+            onDismissRequest = { showReportDialog = false },
+            title = { Text("الإبلاغ عن الغرفة") },
+            text = { Text("ميزة إرسال البلاغات إلى الإدارة غير مربوطة حالياً. الغرفة: $roomName") },
+            confirmButton = { TextButton(onClick = { showReportDialog = false }) { Text("حسناً") } }
+        )
+    }
 }
-
 
 @Composable
 private fun VideoLiveRoomGuestDialogs(
