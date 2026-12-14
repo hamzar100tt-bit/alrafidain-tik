@@ -4105,7 +4105,13 @@ private fun PublicCommentProfileScreen(
         } catch (e: Exception) { error = e.message ?: "تعذر تحميل الحساب" }
         finally { loading = false }
     }
-    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding().navigationBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(Color.White)) {
+        if (userId == DESIGNATED_OWNER_PROFILE_ID) {
+            val backdropUrl = remember(userId) { repository.managerProfileVideoUrl(userId) }
+            ManagerProfileVideoPlayer(backdropUrl, Modifier.matchParentSize().graphicsLayer(alpha = 0.44f))
+            Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.70f)))
+        }
+        Column(Modifier.fillMaxSize().background(Color.Transparent).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Ink) }
             Text("الملف الشخصي", color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
@@ -4175,19 +4181,11 @@ private fun PublicCommentProfileScreen(
                 Text("ID: ${profile?.publicId?.takeIf { it > 0L } ?: "—"}", color = Color(0xFF9A9AA3), fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
                 if (userId == DESIGNATED_OWNER_PROFILE_ID) {
-                    val backdropUrl = remember(userId) { repository.managerProfileVideoUrl(userId) }
-                    Box(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)
-                            .heightIn(min = 118.dp).clip(RoundedCornerShape(16.dp))
-                    ) {
-                        ManagerProfileVideoPlayer(backdropUrl, Modifier.matchParentSize().graphicsLayer(alpha = 0.28f))
-                        Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.64f)))
-                        Text(
-                            profile?.bio?.takeIf { it.isNotBlank() } ?: "ما أضاف نبذة عن نفسه بعد",
-                            color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp)
-                        )
-                    }
+                    Text(
+                        profile?.bio?.takeIf { it.isNotBlank() } ?: "ما أضاف نبذة عن نفسه بعد",
+                        color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
+                    )
                 } else {
                     Text(
                         profile?.bio?.takeIf { it.isNotBlank() } ?: "ما أضاف نبذة عن نفسه بعد",
@@ -4310,6 +4308,7 @@ private fun PublicCommentProfileScreen(
                     modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
                 Spacer(Modifier.height(18.dp))
             }
+        }
         }
     }
     selectedProfilePost?.let { post ->
@@ -5846,7 +5845,16 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     val isVerifiedAccount = profile?.optBoolean("is_verified", false) == true
     var avatarLoadFailed by remember(avatar) { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState()).padding(bottom = 82.dp)) {
+    val managerBackdropUrl = remember(publicAccountId) {
+        if (isDesignatedAgentAccount) repository.managerProfileVideoUrl(repository.currentUserId().orEmpty()) else ""
+    }
+    val profileBackdropUrl = managerVideoUrl ?: managerBackdropUrl
+    Box(Modifier.fillMaxSize().background(Color.White)) {
+        if (isDesignatedAgentAccount && profileBackdropUrl.isNotBlank()) {
+            ManagerProfileVideoPlayer(profileBackdropUrl, Modifier.matchParentSize().graphicsLayer(alpha = 0.44f))
+            Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.70f)))
+        }
+        Column(Modifier.fillMaxSize().background(Color.Transparent).verticalScroll(rememberScrollState()).padding(bottom = 82.dp)) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 1.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -5999,23 +6007,13 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 }
             }
             if (isDesignatedAgentAccount) {
-                val backdropUrl = managerVideoUrl ?: remember(publicAccountId) {
-                    repository.managerProfileVideoUrl(repository.currentUserId().orEmpty())
-                }
-                Box(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)
-                        .heightIn(min = 118.dp).clip(RoundedCornerShape(16.dp))
-                ) {
-                    ManagerProfileVideoPlayer(backdropUrl, Modifier.matchParentSize().graphicsLayer(alpha = 0.28f))
-                    Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.64f)))
-                    Text(
-                        bio.ifBlank { "أضف نبذة عنك حتى يعرفك الناس" },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                        fontSize = 15.sp,
-                        color = if (bio.isBlank()) Color(0xFF888888) else Color(0xFF222222),
-                        textAlign = TextAlign.Start
-                    )
-                }
+                Text(
+                    bio.ifBlank { "أضف نبذة عنك حتى يعرفك الناس" },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    fontSize = 15.sp,
+                    color = if (bio.isBlank()) Color(0xFF888888) else Color(0xFF222222),
+                    textAlign = TextAlign.Start
+                )
             } else {
                 Text(
                     bio.ifBlank { "أضف نبذة عنك حتى يعرفك الناس" },
@@ -6243,6 +6241,8 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                 onBack = { selectedPerson = null }
             )
         }
+        }
+    }
     }
     selectedProfilePost?.let { post ->
         androidx.compose.ui.window.Dialog(onDismissRequest = { selectedProfilePost = null },
