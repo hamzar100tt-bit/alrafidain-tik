@@ -5570,14 +5570,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     // The virtual-character disclosure is kept inside the followers list, not under the profile stats.
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (isDesignatedAgentAccount && !avatar.isNullOrBlank() && !avatarLoadFailed) {
-                        AnimatedWingedProfileAvatar(
-                            avatarUrl = avatar,
-                            frameWidth = 126.dp,
-                            contentDescription = "الصورة الشخصية",
-                            onClick = onEdit
-                        )
-                    } else if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
+                    if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
                         AsyncImage(
                             model = avatar,
                             contentDescription = "الصورة الشخصية - اضغط للتغيير",
