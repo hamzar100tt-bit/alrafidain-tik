@@ -5779,6 +5779,7 @@ private fun ManagerProfileVideoPlayer(url: String, modifier: Modifier = Modifier
     )
 }
 
+@Composable
 private fun ProfileScreen(repository: SupabaseRepository, onSignOut: () -> Unit) {
     var editing by remember { mutableStateOf(false) }
     if (editing) {
@@ -6305,6 +6306,8 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
             }
         }
     }
+}
+
 }
 
 @Composable
