@@ -1,4 +1,5 @@
 name: Alrafidain Tik - Preview APK only
+# Preview-only validation; this workflow never publishes to stores or GitHub Pages.
 
 on:
   push:
