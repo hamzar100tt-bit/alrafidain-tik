@@ -3383,7 +3383,7 @@ private fun VideoLiveRoomScreen(
                                             HorizontalDivider()
                                             DropdownMenuItem(
                                                 text = { Text("إخراج من البث", color = Brand) },
-                                                leadingIcon = { Icon(Icons.Default.PersonRemove, null, tint = Brand) },
+                                                leadingIcon = { Icon(Icons.Default.Close, null, tint = Brand) },
                                                 enabled = guestControlBusyId == null,
                                                 onClick = { sendGuestControl(guestId, "remove_guest", "تم إخراج الضيف من البث.") }
                                             )
