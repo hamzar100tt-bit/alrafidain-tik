@@ -5575,10 +5575,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                             Modifier.size(156.dp).clickable { onEdit() },
                             contentAlignment = Alignment.Center
                         ) {
-                            AndroidView(
-                                factory = { viewContext -> Vip8AvatarFrameView(viewContext) },
-                                modifier = Modifier.fillMaxSize()
-                            )
+                            // Draw the manager photo first; the transparent VIP frame overlays it.
                             if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
                                 AsyncImage(
                                     model = avatar,
@@ -5596,6 +5593,13 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                                     Icon(Icons.Default.AddAPhoto, "أضف صورة شخصية", tint = Brand, modifier = Modifier.size(48.dp))
                                 }
                             }
+                            AndroidView(
+                                factory = { viewContext -> Vip8AvatarFrameView(viewContext).apply {
+                                    isClickable = false
+                                    isFocusable = false
+                                } },
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
                     } else if (!avatar.isNullOrBlank() && !avatarLoadFailed) {
                         AsyncImage(
