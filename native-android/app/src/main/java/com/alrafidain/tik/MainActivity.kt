@@ -3316,8 +3316,12 @@ private fun VideoLiveRoomScreen(
             val ownerTrack = if (localIsBroadcastOwner) localVideoTrack else {
                 broadcastOwnerId?.let { remoteVideoTracks[it] } ?: remoteVideoTrack
             }
+            val approvedGuestIds = guestRequests
+                .filter { it.status == "approved" }
+                .map { it.userId }
+                .toSet()
             val remoteGuestTracks = remoteVideoTracks.entries
-                .filter { it.value != ownerTrack && it.key != broadcastOwnerId }
+                .filter { it.key in approvedGuestIds && it.value != ownerTrack && it.key != broadcastOwnerId }
                 .map { it.key to it.value }
             val guestTracks = (remoteGuestTracks +
                 if (credentials?.role == "guest" && cameraEnabled && localVideoTrack != null) {
@@ -3347,7 +3351,13 @@ private fun VideoLiveRoomScreen(
                                     .clip(RoundedCornerShape(13.dp))
                                     .background(Color(0xFF101014))
                             ) {
-                                LiveKitRemoteVideo(liveRoom, guestTrack, Modifier.fillMaxSize())
+                                LiveKitRemoteVideo(
+                                    liveRoom,
+                                    guestTrack,
+                                    Modifier.fillMaxSize(),
+                                    mirror = credentials?.role == "guest" &&
+                                        guestId == repository.currentUserId() && cameraEnabled
+                                )
                                 if (isHost) {
                                     Box(Modifier.align(Alignment.TopEnd).padding(5.dp)) {
                                         IconButton(
