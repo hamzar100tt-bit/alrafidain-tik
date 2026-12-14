@@ -2847,7 +2847,7 @@ private fun VideoLiveRoomScreen(
                     val commands = withContext(Dispatchers.IO) {
                         repository.consumeLiveRoomGuestControls(roomName)
                     }
-                    commands.forEach { command ->
+                    for (command in commands) {
                         when (command) {
                             "mute_microphone" -> {
                                 micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(false)
@@ -3325,7 +3325,9 @@ private fun VideoLiveRoomScreen(
                 .map { it.key to it.value }
             val guestTracks = (remoteGuestTracks +
                 if (credentials?.role == "guest" && cameraEnabled && localVideoTrack != null) {
-                    listOf(repository.currentUserId() to localVideoTrack!!)
+                    repository.currentUserId()?.let { currentGuestId ->
+                    listOf(currentGuestId to localVideoTrack!!)
+                } ?: emptyList()
                 } else emptyList()
             ).distinctBy { it.first }.take(2)
             Box(Modifier.fillMaxSize()) {
