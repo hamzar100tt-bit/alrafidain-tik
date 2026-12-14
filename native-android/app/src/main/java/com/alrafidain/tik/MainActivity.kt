@@ -5305,7 +5305,7 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
 private fun RechargePackagesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val phone = "9647723756476"
-    val pricePerDiamond = 20L
+    val pricePerDiamond = 20L // Existing recharge rate: 2,000 IQD per 100 diamonds
     var paymentMethod by remember { mutableStateOf("ماستر كارد") }
     var diamondInput by remember { mutableStateOf("200") }
     val quantity = diamondInput.toLongOrNull()?.takeIf { it > 0L }
