@@ -3763,32 +3763,57 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                     listOf(repository.currentUserId() to localVideoTrack!!)
                 } else emptyList()
             ).distinctBy { it.first }.take(2)
-            Row(
-                Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(0.dp)
+
+            // Keep the broadcaster as the full-screen background.
+            // Guest cameras are floating picture-in-picture windows, not a side rail.
+            Box(
+                Modifier.fillMaxSize()
+                    .clip(RoundedCornerShape(0.dp))
+                    .background(Color(0xFF101014))
             ) {
-                Box(
-                    Modifier.weight(if (guestTracks.isNotEmpty()) 0.78f else 1f).fillMaxSize()
-                        .clip(RoundedCornerShape(0.dp)).background(Color(0xFF101014))
-                ) {
-                    LiveKitRemoteVideo(
-                        liveRoom,
-                        ownerTrack,
-                        Modifier.fillMaxSize(),
-                        mirror = false
-                    )
-                }
+                LiveKitRemoteVideo(
+                    liveRoom,
+                    ownerTrack,
+                    Modifier.fillMaxSize(),
+                    mirror = false
+                )
+
                 if (guestTracks.isNotEmpty()) {
-                    Column(
-                        Modifier.weight(0.22f).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    Row(
+                        Modifier.align(Alignment.BottomEnd)
+                            .padding(end = 12.dp, bottom = 220.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Bottom
                     ) {
-                        guestTracks.forEach { (_, guestTrack) ->
+                        guestTracks.forEachIndexed { index, (_, guestTrack) ->
+                            val tileWidth = if (guestTracks.size > 1) 98.dp else 118.dp
                             Box(
-                                Modifier.weight(1f).fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp)).background(Color(0xFF101014))
+                                Modifier.width(tileWidth)
+                                    .aspectRatio(0.62f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color(0xFF101014))
+                                    .border(1.dp, Color.White.copy(alpha = 0.82f), RoundedCornerShape(16.dp))
                             ) {
-                                LiveKitRemoteVideo(liveRoom, guestTrack, Modifier.fillMaxSize())
+                                LiveKitRemoteVideo(
+                                    liveRoom,
+                                    guestTrack,
+                                    Modifier.fillMaxSize(),
+                                    mirror = false
+                                )
+                                Box(
+                                    Modifier.align(Alignment.TopStart)
+                                        .padding(6.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xAA17131F))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        if (guestTracks.size > 1) "ضيف ${index + 1}" else "ضيف",
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
