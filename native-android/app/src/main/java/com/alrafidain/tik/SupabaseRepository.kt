@@ -203,7 +203,7 @@ class SupabaseRepository(private val context: Context) {
         val rooms = publicRows("live_rooms?room_key=eq.$encoded&is_live=eq.true&select=id&limit=1")
         if (rooms.length() == 0) return emptyList()
         val roomId = rooms.getJSONObject(0).optString("id")
-        val rows = publicRows("live_video_guest_requests?room_id=eq.$roomId&status=in.(pending,approved)&select=requester_id,status,created_at&order=created_at.asc")
+        val rows = publicRows("live_video_guest_requests?room_id=eq.$roomId&status=in.(pending,approved,left)&select=requester_id,status,created_at&order=created_at.asc")
         return (0 until rows.length()).map { index ->
             val row = rows.getJSONObject(index)
             val rawStatus = row.optString("status")
