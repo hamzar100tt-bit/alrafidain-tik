@@ -5885,12 +5885,16 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     val isVerifiedAccount = profile?.optBoolean("is_verified", false) == true
     var avatarLoadFailed by remember(avatar) { mutableStateOf(false) }
 
-    val managerBackdropUrl = remember(publicAccountId) {
-        if (isDesignatedAgentAccount) repository.managerProfileVideoUrl(repository.currentUserId().orEmpty()) else ""
+    // Resolve the manager backdrop for the authenticated admin profile.
+    // The upload endpoint still enforces the designated owner account server-side.
+    val managerBackdropUrl = remember(publicAccountId, adminAccess) {
+        if (adminAccess && publicAccountId == "10000000") {
+            repository.managerProfileVideoUrl(repository.currentUserId().orEmpty())
+        } else ""
     }
     val profileBackdropUrl = managerVideoUrl ?: managerBackdropUrl
     Box(Modifier.fillMaxSize().background(Color.White)) {
-        if (isDesignatedAgentAccount && profileBackdropUrl.isNotBlank()) {
+        if (adminAccess && publicAccountId == "10000000" && profileBackdropUrl.isNotBlank()) {
             ManagerProfileVideoPlayer(profileBackdropUrl, Modifier.matchParentSize().graphicsLayer(alpha = 0.44f))
             Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.70f)))
         }
@@ -5919,7 +5923,7 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                             onClick = { menuOpen = false; adminVerificationOpen = true })
                         if (adminAccess) DropdownMenuItem(text = { Text("رفع بث إلى الترند") }, leadingIcon = { Icon(Icons.Default.TrendingUp, null, tint = Color(0xFFFFC857)) },
                             onClick = { menuOpen = false; adminLiveTrendingOpen = true })
-                        if (adminAccess && isDesignatedAgentAccount) DropdownMenuItem(
+                        if (adminAccess && publicAccountId == "10000000") DropdownMenuItem(
                             text = { Text(if (managerVideoUploading) "جارٍ رفع فيديو الخلفية..." else "تغيير فيديو خلفية الحساب") },
                             leadingIcon = { Icon(Icons.Default.VideoLibrary, null, tint = Color(0xFFD7A64A)) },
                             enabled = !managerVideoUploading,
