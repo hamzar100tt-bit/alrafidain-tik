@@ -23,7 +23,7 @@ create or replace function public.send_live_room_guest_control(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_room_id uuid;
@@ -61,7 +61,7 @@ create or replace function public.consume_live_room_guest_controls(p_room_key te
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_room_id uuid;
