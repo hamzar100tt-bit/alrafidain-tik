@@ -2745,8 +2745,10 @@ private fun VideoLiveRoomScreen(
             showBattleResult = false
         }
     }
-    LaunchedEffect(liveBattleState?.id, liveBattleState?.status, connected) {
-        val battle = liveBattleState?.takeIf { it.status == "active" }
+    // Keep the opponent LiveKit connection for the whole battle record, including
+    // the completed result screen. It is disconnected only after a participant cancels.
+    LaunchedEffect(liveBattleState?.id, connected) {
+        val battle = liveBattleState?.takeIf { it.status == "active" || it.status == "completed" }
         if (connected && battle != null) {
             val opponentRoomKey = if (roomName == battle.challengerRoomKey) battle.opponentRoomKey else battle.challengerRoomKey
             val secondRoom = LiveKit.create(context.applicationContext)
@@ -3283,32 +3285,99 @@ private fun VideoLiveRoomScreen(
         )
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // Keep challenger on the left and opponent on the right on both devices.
-        if (liveBattleState?.status == "active" && battleOpponentRoom != null) {
+        // TikTok-style PK layout: two compact square camera tiles with the score ribbon
+        // immediately above them. Challenger stays on the left on both broadcasters.
+        val currentBattle = liveBattleState?.takeIf { it.status == "active" || it.status == "completed" }
+        if (currentBattle != null && battleOpponentRoom != null) {
             val mainTrack = if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack
-            val isChallengerRoom = roomName == liveBattleState?.challengerRoomKey
-            // Match the TikTok battle canvas: two portrait feeds side-by-side in a
-            // centered landscape frame, leaving black space above and below for live UI.
-            Row(
-                Modifier.fillMaxSize()
-                    .clip(RoundedCornerShape(0.dp))
-                    .background(Color.Black)
-            ) {
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    if (isChallengerRoom) {
-                        LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
-                            mirror = false)
-                    } else {
-                        LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
+            val isChallengerRoom = roomName == currentBattle.challengerRoomKey
+            val leftRoom = if (isChallengerRoom) liveRoom else battleOpponentRoom!!
+            val leftTrack = if (isChallengerRoom) mainTrack else battleOpponentVideoTrack
+            val leftName = currentBattle.challengerName
+            val rightRoom = if (isChallengerRoom) battleOpponentRoom!! else liveRoom
+            val rightTrack = if (isChallengerRoom) battleOpponentVideoTrack else mainTrack
+            val rightName = currentBattle.opponentName
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val battleWidth = (maxWidth - 24.dp).coerceAtMost(320.dp)
+                Column(
+                    Modifier.width(battleWidth).align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LiveBattleScoreBoard(
+                        battle = currentBattle,
+                        currentUserId = repository.currentUserId().orEmpty(),
+                        showResult = showBattleResult,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.weight(1f).aspectRatio(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFF101014))
+                                .border(1.dp, Color.White.copy(alpha = 0.82f), RoundedCornerShape(14.dp))
+                        ) {
+                            LiveKitRemoteVideo(leftRoom, leftTrack, Modifier.fillMaxSize(), mirror = false)
+                            Box(
+                                Modifier.align(Alignment.TopStart).padding(6.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xAA17131F))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(leftName, color = Color.White, fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                        Box(
+                            Modifier.weight(1f).aspectRatio(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFF101014))
+                                .border(1.dp, Color(0xFFFFD36B), RoundedCornerShape(14.dp))
+                        ) {
+                            LiveKitRemoteVideo(rightRoom, rightTrack, Modifier.fillMaxSize(), mirror = false)
+                            Box(
+                                Modifier.align(Alignment.TopStart).padding(6.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xAA17131F))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(rightName, color = Color.White, fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
                     }
-                }
-                Box(Modifier.width(2.dp).fillMaxHeight().background(Color(0xFFFFD36B)))
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    if (isChallengerRoom) {
-                        LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
-                    } else {
-                        LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
-                            mirror = false)
+                    val currentUserId = repository.currentUserId().orEmpty()
+                    if (isHost && (currentUserId == currentBattle.challengerId || currentUserId == currentBattle.opponentId)) {
+                        Box(
+                            Modifier.fillMaxWidth().height(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFB52D58))
+                                .clickable(enabled = !battleResponding) {
+                                    scope.launch {
+                                        battleResponding = true
+                                        battleError = null
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                repository.cancelLiveBattleInvite(currentBattle.id)
+                                            }
+                                            liveBattleState = null
+                                            showBattleResult = false
+                                        } catch (e: Exception) {
+                                            battleError = e.message ?: "تعذر إلغاء التحدي"
+                                        } finally {
+                                            battleResponding = false
+                                        }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(if (battleResponding) "جارٍ إلغاء التحدي..." else "إلغاء التحدي",
+                                color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -3635,7 +3704,7 @@ private fun VideoLiveRoomScreen(
             }
         }
     }
-        liveBattleState?.takeIf { it.status == "active" || it.status == "completed" || (it.status == "pending" && it.challengerId == repository.currentUserId()) }?.let { battle ->
+        liveBattleState?.takeIf { it.status == "pending" && it.challengerId == repository.currentUserId() }?.let { battle ->
             LiveBattleScoreBoard(
                 battle = battle,
                 currentUserId = repository.currentUserId().orEmpty(),
@@ -3923,7 +3992,7 @@ private fun VideoLiveRoomScreen(
                     },
                     modifier = Modifier.padding(start = 5.dp).size(42.dp).background(Brand, CircleShape)
                 ) { Icon(Icons.Default.Send, "إرسال التعليق", tint = Color.White) }
-                if (isHost && liveBattleState?.status != "pending" && liveBattleState?.status != "active") {
+                if (isHost && liveBattleState?.status !in setOf("pending", "active", "completed")) {
                     Box(
                         Modifier.padding(start = 4.dp).size(38.dp)
                             .clip(CircleShape)
