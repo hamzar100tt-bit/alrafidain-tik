@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - preview/merged-official-test-706
+      - fix/full-merged-707-video-verifyerror-20261215
     paths:
       - "native-android/**"
       - ".github/workflows/android-native.yml"
