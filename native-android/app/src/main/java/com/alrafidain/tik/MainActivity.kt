@@ -2683,7 +2683,37 @@ private fun VideoLiveRoomScreen(
     var showGuestManager by showGuestManagerState
     val guestMessageState = remember(roomName) { mutableStateOf<String?>(null) }
     var guestMessage by guestMessageState
+    val guestControlMenuIdState = remember(roomName) { mutableStateOf<String?>(null) }
+    val guestControlBusyIdState = remember(roomName) { mutableStateOf<String?>(null) }
+    var guestControlMenuId by guestControlMenuIdState
+    var guestControlBusyId by guestControlBusyIdState
     var activeLiveRoomInfo by remember(roomName) { mutableStateOf<LiveRoomInfo?>(null) }
+
+    fun sendGuestControl(targetId: String, action: String, successMessage: String) {
+        if (!isHost || guestControlBusyId != null || targetId.isBlank()) return
+        guestControlBusyId = targetId
+        guestControlMenuId = null
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (action == "remove_guest") repository.removeLiveRoomGuest(roomName, targetId)
+                    else repository.sendLiveRoomGuestControl(roomName, targetId, action)
+                }
+                if (action == "remove_guest") {
+                    guestRequests = withContext(Dispatchers.IO) {
+                        repository.loadLiveRoomGuestRequests(roomName).filter { it.status != "removed" }
+                    }
+                    remoteVideoTracks = remoteVideoTracks - targetId
+                    remoteVideoTrack = remoteVideoTracks.values.firstOrNull()
+                }
+                guestMessage = successMessage
+            } catch (e: Exception) {
+                guestMessage = e.message ?: "تعذر تنفيذ أمر الضيف"
+            } finally {
+                guestControlBusyId = null
+            }
+        }
+    }
 
     fun openBattleRoomPicker() {
         showBattleChooser = true
@@ -2874,6 +2904,48 @@ private fun VideoLiveRoomScreen(
                     }
                 } catch (e: Exception) { guestMessage = e.message ?: "تعذر تحديث طلبات الضيوف" }
                 delay(2500)
+            }
+        }
+    }
+
+    LaunchedEffect(roomName, connected, credentials?.role) {
+        if (connected && credentials?.role == "guest") {
+            while (true) {
+                try {
+                    val commands = withContext(Dispatchers.IO) {
+                        repository.consumeLiveRoomGuestControls(roomName)
+                    }
+                    for (command in commands) {
+                        when (command) {
+                            "mute_microphone" -> {
+                                micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(false)
+                                guestMessage = "تم كتم المايك من صاحب البث."
+                            }
+                            "disable_camera" -> {
+                                cameraEnabled = liveRoom.localParticipant.setCameraEnabled(false)
+                                localVideoTrack = null
+                                guestMessage = "تم إغلاق الكاميرا من صاحب البث."
+                            }
+                            "flip_camera" -> {
+                                val track = localVideoTrack as? LocalVideoTrack
+                                if (track != null) {
+                                    val nextPosition = when (track.options?.position) {
+                                        CameraPosition.FRONT -> CameraPosition.BACK
+                                        CameraPosition.BACK -> CameraPosition.FRONT
+                                        else -> CameraPosition.FRONT
+                                    }
+                                    track.switchCamera(position = nextPosition)
+                                    guestMessage = "تم قلب الكاميرا."
+                                } else {
+                                    guestMessage = "شغّل الكاميرا أولاً حتى يتم قلبها."
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    guestMessage = e.message ?: "تعذر تطبيق أمر صاحب البث."
+                }
+                delay(1200)
             }
         }
     }
@@ -3086,6 +3158,9 @@ private fun VideoLiveRoomScreen(
             guestBusy = guestBusyState,
             showGuestManager = showGuestManagerState,
             guestMessage = guestMessageState,
+            guestControlMenuId = guestControlMenuIdState,
+            guestControlBusyId = guestControlBusyIdState,
+            onGuestControl = ::sendGuestControl,
             context = context,
             repository = repository,
             roomName = roomName,
@@ -3638,6 +3713,9 @@ private data class VideoLiveRoomStageState(
     val guestBusy: androidx.compose.runtime.MutableState<Boolean>,
     val showGuestManager: androidx.compose.runtime.MutableState<Boolean>,
     val guestMessage: androidx.compose.runtime.MutableState<String?>,
+    val guestControlMenuId: androidx.compose.runtime.MutableState<String?>,
+    val guestControlBusyId: androidx.compose.runtime.MutableState<String?>,
+    val onGuestControl: (String, String, String) -> Unit,
     val context: android.content.Context,
     val repository: SupabaseRepository,
     val roomName: String,
@@ -3699,6 +3777,9 @@ private fun VideoLiveRoomStage(state: VideoLiveRoomStageState) {
     var guestBusy by state.guestBusy
     var showGuestManager by state.showGuestManager
     var guestMessage by state.guestMessage
+    var guestControlMenuId by state.guestControlMenuId
+    var guestControlBusyId by state.guestControlBusyId
+    val onGuestControl = state.onGuestControl
     val context = state.context
     val repository = state.repository
     val roomName = state.roomName
@@ -3800,7 +3881,7 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.Bottom
                     ) {
-                        guestTracks.forEachIndexed { index, (_, guestTrack) ->
+                        guestTracks.forEachIndexed { index, (guestId, guestTrack) ->
                             val tileWidth = if (guestTracks.size > 1) 98.dp else 118.dp
                             Box(
                                 Modifier.width(tileWidth)
@@ -3828,6 +3909,48 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold
                                     )
+                                }
+                                if (isHost && guestId.isNotBlank()) {
+                                    Box(Modifier.align(Alignment.TopEnd).padding(3.dp)) {
+                                        Box(
+                                            Modifier.size(28.dp).clip(CircleShape)
+                                                .background(Color(0xCC17131F))
+                                                .clickable { guestControlMenuId = guestId },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text("⋮", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                                        }
+                                        DropdownMenu(
+                                            expanded = guestControlMenuId == guestId,
+                                            onDismissRequest = { guestControlMenuId = null }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("عكس كاميرا الضيف") },
+                                                leadingIcon = { Icon(Icons.Default.Cameraswitch, null) },
+                                                enabled = guestControlBusyId == null,
+                                                onClick = { onGuestControl(guestId, "flip_camera", "تم إرسال أمر عكس كاميرا الضيف.") }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("إغلاق كاميرا الضيف") },
+                                                leadingIcon = { Icon(Icons.Default.VideocamOff, null) },
+                                                enabled = guestControlBusyId == null,
+                                                onClick = { onGuestControl(guestId, "disable_camera", "تم إرسال أمر إغلاق كاميرا الضيف.") }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("كتم مايك الضيف") },
+                                                leadingIcon = { Icon(Icons.Default.MicOff, null) },
+                                                enabled = guestControlBusyId == null,
+                                                onClick = { onGuestControl(guestId, "mute_microphone", "تم إرسال أمر كتم مايك الضيف.") }
+                                            )
+                                            HorizontalDivider()
+                                            DropdownMenuItem(
+                                                text = { Text("إنزال الضيف من البث", color = Brand, fontWeight = FontWeight.Bold) },
+                                                leadingIcon = { Icon(Icons.Default.Close, null, tint = Brand) },
+                                                enabled = guestControlBusyId == null,
+                                                onClick = { onGuestControl(guestId, "remove_guest", "تم إنزال الضيف من البث.") }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -4402,7 +4525,13 @@ private fun PublicCommentProfileScreen(
         } catch (e: Exception) { error = e.message ?: "تعذر تحميل الحساب" }
         finally { loading = false }
     }
-    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding().navigationBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(Color.White)) {
+        if (userId == DESIGNATED_OWNER_PROFILE_ID) {
+            val backdropUrl = remember(userId) { repository.managerProfileVideoUrl(userId) }
+            ManagerProfileVideoPlayer(backdropUrl, Modifier.matchParentSize().graphicsLayer(alpha = 0.44f))
+            Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.70f)))
+        }
+        Column(Modifier.fillMaxSize().background(Color.Transparent).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Ink) }
             Text("الملف الشخصي", color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
@@ -4616,6 +4745,8 @@ private fun PublicCommentProfileScreen(
                     Icon(Icons.Default.Close, "إغلاق المنشور", tint = Color.White)
                 }
             }
+        }
+    }
         }
     }
 }
@@ -5996,6 +6127,24 @@ private fun ProfileScreen(repository: SupabaseRepository, onSignOut: () -> Unit)
 @Composable
 private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit, onSignOut: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var managerVideoUploading by remember { mutableStateOf(false) }
+    var managerVideoUrl by remember { mutableStateOf<String?>(null) }
+    val managerVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                managerVideoUploading = true
+                try {
+                    managerVideoUrl = withContext(Dispatchers.IO) { repository.uploadManagerProfileVideo(uri) }
+                    Toast.makeText(context, "تم رفع فيديو خلفية حساب المدير", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, e.message ?: "تعذر رفع الفيديو", Toast.LENGTH_LONG).show()
+                } finally {
+                    managerVideoUploading = false
+                }
+            }
+        }
+    }
     var profile by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var stats by remember { mutableStateOf<TikProfileStats?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -6069,8 +6218,19 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     val isDesignatedAgentAccount = publicAccountId == "10000000"
     val isVerifiedAccount = profile?.optBoolean("is_verified", false) == true
     var avatarLoadFailed by remember(avatar) { mutableStateOf(false) }
+    val managerBackdropUrl = remember(publicAccountId, adminAccess) {
+        if (adminAccess && publicAccountId == "10000000") {
+            repository.managerProfileVideoUrl(repository.currentUserId().orEmpty())
+        } else ""
+    }
+    val profileBackdropUrl = managerVideoUrl ?: managerBackdropUrl
 
-    Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState()).padding(bottom = 82.dp)) {
+    Box(Modifier.fillMaxSize().background(Color.White)) {
+        if (adminAccess && publicAccountId == "10000000" && profileBackdropUrl.isNotBlank()) {
+            ManagerProfileVideoPlayer(profileBackdropUrl, Modifier.matchParentSize().graphicsLayer(alpha = 0.44f))
+            Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.70f)))
+        }
+        Column(Modifier.fillMaxSize().background(Color.Transparent).verticalScroll(rememberScrollState()).padding(bottom = 82.dp)) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 1.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -6095,6 +6255,12 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                             onClick = { menuOpen = false; adminVerificationOpen = true })
                         if (adminAccess) DropdownMenuItem(text = { Text("رفع بث إلى الترند") }, leadingIcon = { Icon(Icons.Default.TrendingUp, null, tint = Color(0xFFFFC857)) },
                             onClick = { menuOpen = false; adminLiveTrendingOpen = true })
+                        if (adminAccess && publicAccountId == "10000000") DropdownMenuItem(
+                            text = { Text(if (managerVideoUploading) "جارٍ رفع فيديو الخلفية..." else "تغيير فيديو خلفية الحساب") },
+                            leadingIcon = { Icon(Icons.Default.VideoLibrary, null, tint = Color(0xFFD7A64A)) },
+                            enabled = !managerVideoUploading,
+                            onClick = { menuOpen = false; managerVideoPicker.launch("video/mp4") }
+                        )
                         DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
                             onClick = { menuOpen = false; settingsOpen = true })
                         DropdownMenuItem(text = { Text("تبديل الحساب") }, leadingIcon = { Icon(Icons.Default.SwitchAccount, null) },
@@ -6466,6 +6632,46 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
             }
         }
     }
+    }
+}
+
+@Composable
+private fun ManagerProfileVideoPlayer(url: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val player = remember(url) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(url))
+            repeatMode = ExoPlayer.REPEAT_MODE_ONE
+            volume = 0f
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) player.play()
+            if (event == Lifecycle.Event.ON_PAUSE) player.pause()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            player.release()
+        }
+    }
+    AndroidView(
+        modifier = modifier,
+        factory = { viewContext ->
+            PlayerView(viewContext).apply {
+                this.player = player
+                useController = false
+                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            }
+        },
+        update = { it.player = player }
+    )
 }
 
 @Composable
