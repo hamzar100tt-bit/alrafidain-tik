@@ -3386,29 +3386,29 @@ private fun VideoLiveRoomScreen(
                                             onDismissRequest = { guestControlMenuId = null }
                                         ) {
                                             DropdownMenuItem(
-                                                text = { Text("كتم صوت الضيف") },
-                                                leadingIcon = { Icon(Icons.Default.MicOff, null) },
-                                                enabled = guestControlBusyId == null,
-                                                onClick = { sendGuestControl(guestId, "mute_microphone", "تم إرسال أمر كتم صوت الضيف.") }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("إغلاق كاميرا الضيف") },
-                                                leadingIcon = { Icon(Icons.Default.VideocamOff, null) },
-                                                enabled = guestControlBusyId == null,
-                                                onClick = { sendGuestControl(guestId, "disable_camera", "تم إرسال أمر إغلاق كاميرا الضيف.") }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("قلب كاميرا الضيف") },
+                                                text = { Text("عكس كاميرا الضيف", fontWeight = FontWeight.SemiBold) },
                                                 leadingIcon = { Icon(Icons.Default.Cameraswitch, null) },
                                                 enabled = guestControlBusyId == null,
-                                                onClick = { sendGuestControl(guestId, "flip_camera", "تم إرسال أمر قلب كاميرا الضيف.") }
+                                                onClick = {
+                                                    sendGuestControl(guestId, "flip_camera", "تم إرسال أمر عكس كاميرا الضيف.")
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("كتم مايك الضيف", fontWeight = FontWeight.SemiBold) },
+                                                leadingIcon = { Icon(Icons.Default.MicOff, null) },
+                                                enabled = guestControlBusyId == null,
+                                                onClick = {
+                                                    sendGuestControl(guestId, "mute_microphone", "تم إرسال أمر كتم مايك الضيف.")
+                                                }
                                             )
                                             HorizontalDivider()
                                             DropdownMenuItem(
-                                                text = { Text("إخراج من البث", color = Brand) },
+                                                text = { Text("إنزال الضيف من البث", color = Brand, fontWeight = FontWeight.Bold) },
                                                 leadingIcon = { Icon(Icons.Default.Close, null, tint = Brand) },
                                                 enabled = guestControlBusyId == null,
-                                                onClick = { sendGuestControl(guestId, "remove_guest", "تم إخراج الضيف من البث.") }
+                                                onClick = {
+                                                    sendGuestControl(guestId, "remove_guest", "تم إنزال الضيف من البث.")
+                                                }
                                             )
                                         }
                                     }
