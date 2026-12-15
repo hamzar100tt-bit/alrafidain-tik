@@ -670,7 +670,6 @@ private fun LiveRoomsScreen(
             repository = repository,
             roomName = openedVideoRoom!!,
             isHost = openedVideoRoomIsHost,
-            initialLook = pendingLiveLook,
             initialSkin = pendingLiveSkin,
             initialWhite = pendingLiveWhite,
             onBack = {
@@ -2400,7 +2399,6 @@ private fun VideoLiveRoomScreen(
     isHost: Boolean,
     onBack: () -> Unit,
     onRequireLogin: () -> Unit,
-    initialLook: LiveYuvFilterProcessor.Look = LiveYuvFilterProcessor.Look.NATURAL,
     initialSkin: Int = 58,
     initialWhite: Int = 20
 ) {
@@ -2428,7 +2426,6 @@ private fun VideoLiveRoomScreen(
     var remoteVideoTracks by remember(roomName) { mutableStateOf<Map<String, VideoTrack>>(emptyMap()) }
     var localVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
     var liveFilterProcessor by remember(roomName) { mutableStateOf<LiveYuvFilterProcessor?>(null) }
-    var selectedLiveLook by remember(roomName) { mutableStateOf(initialLook) }
     val showEndBroadcastDialogState = remember(roomName) { mutableStateOf(false) }
     var showEndBroadcastDialog by showEndBroadcastDialogState
     var liveElapsedSeconds by remember(roomName) { mutableLongStateOf(0L) }
