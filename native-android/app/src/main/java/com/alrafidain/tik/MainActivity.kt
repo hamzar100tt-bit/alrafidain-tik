@@ -3882,6 +3882,7 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                         verticalAlignment = Alignment.Bottom
                     ) {
                         guestTracks.forEachIndexed { index, (guestId, guestTrack) ->
+                            val controlGuestId = guestId.orEmpty()
                             val tileWidth = if (guestTracks.size > 1) 98.dp else 118.dp
                             Box(
                                 Modifier.width(tileWidth)
@@ -3910,44 +3911,44 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
-                                if (isHost && guestId.isNotBlank()) {
+                                if (isHost && controlGuestId.isNotBlank()) {
                                     Box(Modifier.align(Alignment.TopEnd).padding(3.dp)) {
                                         Box(
                                             Modifier.size(28.dp).clip(CircleShape)
                                                 .background(Color(0xCC17131F))
-                                                .clickable { guestControlMenuId = guestId },
+                                                .clickable { guestControlMenuId = controlGuestId },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text("⋮", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
                                         }
                                         DropdownMenu(
-                                            expanded = guestControlMenuId == guestId,
+                                            expanded = guestControlMenuId == controlGuestId,
                                             onDismissRequest = { guestControlMenuId = null }
                                         ) {
                                             DropdownMenuItem(
                                                 text = { Text("عكس كاميرا الضيف") },
                                                 leadingIcon = { Icon(Icons.Default.Cameraswitch, null) },
                                                 enabled = guestControlBusyId == null,
-                                                onClick = { onGuestControl(guestId, "flip_camera", "تم إرسال أمر عكس كاميرا الضيف.") }
+                                                onClick = { onGuestControl(controlGuestId, "flip_camera", "تم إرسال أمر عكس كاميرا الضيف.") }
                                             )
                                             DropdownMenuItem(
                                                 text = { Text("إغلاق كاميرا الضيف") },
                                                 leadingIcon = { Icon(Icons.Default.VideocamOff, null) },
                                                 enabled = guestControlBusyId == null,
-                                                onClick = { onGuestControl(guestId, "disable_camera", "تم إرسال أمر إغلاق كاميرا الضيف.") }
+                                                onClick = { onGuestControl(controlGuestId, "disable_camera", "تم إرسال أمر إغلاق كاميرا الضيف.") }
                                             )
                                             DropdownMenuItem(
                                                 text = { Text("كتم مايك الضيف") },
                                                 leadingIcon = { Icon(Icons.Default.MicOff, null) },
                                                 enabled = guestControlBusyId == null,
-                                                onClick = { onGuestControl(guestId, "mute_microphone", "تم إرسال أمر كتم مايك الضيف.") }
+                                                onClick = { onGuestControl(controlGuestId, "mute_microphone", "تم إرسال أمر كتم مايك الضيف.") }
                                             )
                                             HorizontalDivider()
                                             DropdownMenuItem(
                                                 text = { Text("إنزال الضيف من البث", color = Brand, fontWeight = FontWeight.Bold) },
                                                 leadingIcon = { Icon(Icons.Default.Close, null, tint = Brand) },
                                                 enabled = guestControlBusyId == null,
-                                                onClick = { onGuestControl(guestId, "remove_guest", "تم إنزال الضيف من البث.") }
+                                                onClick = { onGuestControl(controlGuestId, "remove_guest", "تم إنزال الضيف من البث.") }
                                             )
                                         }
                                     }
@@ -4747,7 +4748,6 @@ private fun PublicCommentProfileScreen(
             }
         }
     }
-        }
     }
 }
 
