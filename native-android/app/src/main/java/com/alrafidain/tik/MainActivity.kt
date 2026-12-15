@@ -3340,7 +3340,7 @@ private fun VideoLiveRoomScreen(
                 )
                 if (guestTracks.isNotEmpty()) {
                     Row(
-                        Modifier.align(Alignment.BottomEnd)
+                        Modifier.align(Alignment.BottomRight)
                             .padding(end = 12.dp, bottom = 220.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.Bottom
@@ -3361,7 +3361,7 @@ private fun VideoLiveRoomScreen(
                                     mirror = false
                                 )
                                 Box(
-                                    Modifier.align(Alignment.TopStart).padding(6.dp)
+                                    Modifier.align(Alignment.TopLeft).padding(6.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(Color(0xAA17131F))
                                         .padding(horizontal = 8.dp, vertical = 3.dp)
@@ -3372,7 +3372,7 @@ private fun VideoLiveRoomScreen(
                                     )
                                 }
                                 if (isHost) {
-                                    Box(Modifier.align(Alignment.TopEnd).padding(5.dp)) {
+                                    Box(Modifier.align(Alignment.TopRight).padding(5.dp)) {
                                         IconButton(
                                             onClick = { guestControlMenuId = guestId },
                                             modifier = Modifier.size(30.dp)
