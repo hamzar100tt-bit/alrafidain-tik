@@ -49,6 +49,7 @@ private suspend fun findLatestAppRelease(): AppRelease? = withContext(Dispatcher
         var best: AppRelease? = null
         for (i in 0 until releases.length()) {
             val release = releases.optJSONObject(i) ?: continue
+            if (release.optBoolean("draft", false) || release.optBoolean("prerelease", false)) continue
             val tag = release.optString("tag_name")
             if (!tag.startsWith("android-release-")) continue
             val build = tag.removePrefix("android-release-").toIntOrNull() ?: continue
