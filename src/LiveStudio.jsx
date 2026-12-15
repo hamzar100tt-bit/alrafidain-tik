@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Room, RoomEvent, createLocalTracks } from "livekit-client";
 import { Radio, Video, VideoOff, Mic, MicOff, PhoneOff, Eye, Sparkles, Camera } from "lucide-react";
 import { supabase } from "./lib/supabase.js";
+import { LiveGiftStage, LiveGiftsPanel, useLiveGifts } from "./LiveGifts.jsx";
 
 const filters = [
   { id: "natural", label: "طبيعي", css: "none" },
@@ -38,6 +39,7 @@ export default function LiveStudio({ user, onClose }) {
   const canvasRef = useRef(null);
   const canvasFrameRef = useRef(0);
   const audioElementsRef = useRef([]);
+  const giftState = useLiveGifts(roomName.trim(), user, status === "live");
 
   const selectedCss = filters.find(item => item.id === selectedFilter)?.css || "none";
   const clearMedia = () => {
@@ -178,7 +180,9 @@ export default function LiveStudio({ user, onClose }) {
         <div className="live-preview" style={{ background: liveBackgrounds.find(item => item.id === selectedBackground)?.value || liveBackgrounds[0].value, minHeight: 260, borderRadius: 18, overflow: "hidden", position: "relative" }}>
           <video ref={videoRef} autoPlay playsInline muted={mode === "host"} style={{ filter: mode === "host" ? "none" : selectedCss }}/>
           <span className="live-indicator">● مباشر</span>
+          <LiveGiftStage gift={giftState.announcement}/>
         </div>
+        <LiveGiftsPanel user={user} giftState={giftState} roomRef={roomRef}/>
         <p className="live-room-name">{mode === "host" ? "أنت تبث الآن في:" : "تشاهد البث في:"} {roomName}</p>
         <div className="live-controls">
           {mode === "host" && <><button type="button" onClick={toggleCamera}>{cameraOn ? <Video/> : <VideoOff/>} الكاميرا</button><button type="button" onClick={toggleMic}>{micOn ? <Mic/> : <MicOff/>} المايك</button></>}

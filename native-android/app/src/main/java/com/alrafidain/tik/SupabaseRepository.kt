@@ -198,12 +198,31 @@ class SupabaseRepository(private val context: Context) {
             .put("p_room_key", roomKey).put("p_guest_user_id", guestUserId))
     }
 
+    fun sendLiveRoomGuestControl(roomKey: String, guestUserId: String, action: String) {
+        if (action !in setOf("mute_microphone", "disable_camera", "flip_camera")) {
+            throw IOException("أمر التحكم بالضيف غير صالح")
+        }
+        liveGuestRpc("send_live_room_guest_control", JSONObject()
+            .put("p_room_key", roomKey)
+            .put("p_guest_user_id", guestUserId)
+            .put("p_action", action))
+    }
+
+    fun consumeLiveRoomGuestControls(roomKey: String): List<String> {
+        val result = liveGuestRpc("consume_live_room_guest_controls", JSONObject()
+            .put("p_room_key", roomKey))
+        val commands = result.optJSONArray("commands") ?: JSONArray()
+        return (0 until commands.length()).mapNotNull { index ->
+            commands.optJSONObject(index)?.optString("action")?.takeIf { it.isNotBlank() }
+        }
+    }
+
     fun loadLiveRoomGuestRequests(roomKey: String): List<LiveRoomGuestRequest> {
         val encoded = java.net.URLEncoder.encode(roomKey, "UTF-8")
         val rooms = publicRows("live_rooms?room_key=eq.$encoded&is_live=eq.true&select=id&limit=1")
         if (rooms.length() == 0) return emptyList()
         val roomId = rooms.getJSONObject(0).optString("id")
-        val rows = publicRows("live_video_guest_requests?room_id=eq.$roomId&status=in.(pending,approved)&select=requester_id,status,created_at&order=created_at.asc")
+        val rows = publicRows("live_video_guest_requests?room_id=eq.$roomId&status=in.(pending,approved,left)&select=requester_id,status,created_at&order=created_at.asc")
         return (0 until rows.length()).map { index ->
             val row = rows.getJSONObject(index)
             val rawStatus = row.optString("status")
@@ -276,6 +295,20 @@ class SupabaseRepository(private val context: Context) {
                 throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر الرد على دعوة التحدي (${response.code})")
             }
             return body.trim().trim('"')
+        }
+    }
+
+    fun cancelLiveBattleInvite(battleId: String) {
+        val payload = JSONObject().put("p_battle_id", battleId)
+        val request = authedRequest("$base/rest/v1/rpc/cancel_live_battle_invite")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر إلغاء دعوة التحدي (${response.code})")
+            }
         }
     }
 
@@ -1478,6 +1511,58 @@ class SupabaseRepository(private val context: Context) {
             tempVideo.delete()
         }
     }
+    /** Uploads the designated manager's looping profile backdrop to their own videos folder. */
+    fun uploadManagerProfileVideo(uri: Uri): String {
+        val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val token = accessToken ?: throw IOException("سجّل الدخول أولاً")
+        if (!isSuperAdmin()) throw IOException("رفع فيديو خلفية الحساب متاح للمدير فقط")
+        val profile = loadProfile()
+        if (profile.optLong("public_id", 0L) != 10000000L) {
+            throw IOException("هذا الخيار مخصص لحساب المدير الرئيسي")
+        }
+        val mime = context.contentResolver.getType(uri) ?: "video/mp4"
+        if (mime != "video/mp4" && mime != "application/mp4") {
+            throw IOException("اختَر فيديو MP4")
+        }
+        val tempVideo = java.io.File.createTempFile("manager_profile_", ".mp4", context.cacheDir)
+        try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IOException("تعذرت قراءة الفيديو")
+            input.use { source ->
+                tempVideo.outputStream().buffered().use { destination ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 100L * 1024L * 1024L) {
+                            throw IOException("حجم الفيديو أكبر من 100 ميغابايت")
+                        }
+                        destination.write(buffer, 0, count)
+                    }
+                }
+            }
+            if (tempVideo.length() == 0L) throw IOException("ملف الفيديو فارغ")
+            val path = "$userId/manager-profile-gold-lion.mp4"
+            val upload = Request.Builder().url("$base/storage/v1/object/videos/$path")
+                .addHeader("apikey", key).addHeader("Authorization", "Bearer $token")
+                .addHeader("Content-Type", "video/mp4").addHeader("x-upsert", "true")
+                .put(tempVideo.asRequestBody("video/mp4".toMediaType())).build()
+            client.newCall(upload).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("فشل رفع فيديو خلفية الحساب (${response.code})")
+                }
+            }
+            return managerProfileVideoUrl(userId)
+        } finally {
+            tempVideo.delete()
+        }
+    }
+
+    fun managerProfileVideoUrl(userId: String): String =
+        "$base/storage/v1/object/public/videos/$userId/manager-profile-gold-lion.mp4?v=${System.currentTimeMillis() / 60000L}"
+
     fun loadMyGamePoints(): Long {
         val request = authedRequest("$base/rest/v1/rpc/get_my_game_points")
             .addHeader("Content-Type", "application/json")
@@ -1486,6 +1571,24 @@ class SupabaseRepository(private val context: Context) {
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw IOException("تعذر تحميل رصيد ماسات الألعاب: $body")
             return body.trim().trim('"').toLongOrNull() ?: 0L
+        }
+    }
+
+    fun getMyYummyManagerChest(): JSONObject = yummyManagerChestRpc("get_my_yummy_manager_chest")
+
+    fun claimMyYummyManagerChest(): JSONObject = yummyManagerChestRpc("claim_my_yummy_manager_chest")
+
+    private fun yummyManagerChestRpc(name: String): JSONObject {
+        val request = authedRequest("$base/rest/v1/rpc/$name")
+            .addHeader("Content-Type", "application/json")
+            .post("{}".toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "تعذر تحميل صندوق المدير")
+            }
+            return JSONObject(body)
         }
     }
 

@@ -1538,7 +1538,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                             if (message.userId == DESIGNATED_OWNER_PROFILE_ID) {
                                 ManagerAvatarWithFrame(
                                     avatarUrl = message.avatarUrl,
-                                    size = 40.dp,
+                                    size = 30.dp,
                                     contentDescription = message.displayName,
                                     modifier = Modifier.clickable { selectedChatUserId = message.userId }
                                 )
@@ -1556,7 +1556,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                                 .background(Color(0x55304F7A)).clickable {
                                     if (message.userId.isNotBlank()) selectedChatUserId = message.userId
                                 }.padding(horizontal = 11.dp, vertical = 6.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(message.displayName, color = Color(0xFF9FE8FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     if (message.isVerified || message.userId == DESIGNATED_OWNER_PROFILE_ID) VerifiedBadge(size = 12.dp)
                                 }
@@ -1982,9 +1982,15 @@ private fun LiveGiftArtwork(
 
 
 @Composable
-private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
+private fun LiveGiftVideo(
+    giftKey: String,
+    modifier: Modifier = Modifier,
+    onFinished: () -> Unit
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val latestOnFinished by rememberUpdatedState(onFinished)
+    val remoteGiftVideo = giftKey.equals("dark_lion", ignoreCase = true)
     val rawVideo = when {
         giftKey.contains("sports_car", ignoreCase = true) ||
             giftKey.contains("car", ignoreCase = true) -> R.raw.gift_sports_car
@@ -2003,10 +2009,17 @@ private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
         giftKey.contains("dragon", ignoreCase = true) -> R.raw.gift_dragon
         else -> R.raw.gift_lion_roar
     }
-    val player = remember(rawVideo) {
+    val giftVideoUri = remember(giftKey, rawVideo) {
+        if (remoteGiftVideo) {
+            "https://raw.githubusercontent.com/hamzar100tt-bit/alrafidain-tik/preview/merged-official-test-706/public/gifts/dark-lion-new-upload/dark-lion-support.mp4"
+        } else {
+            "android.resource://${context.packageName}/$rawVideo"
+        }
+    }
+    val player = remember(giftVideoUri) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri("android.resource://${context.packageName}/$rawVideo"))
-            repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+            setMediaItem(MediaItem.fromUri(giftVideoUri))
+            repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
             volume = 1f
             prepare()
             playWhenReady = true
@@ -2014,11 +2027,18 @@ private fun LiveGiftVideo(giftKey: String, modifier: Modifier = Modifier) {
     }
     DisposableEffect(player, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) player.play()
+            if (event == Lifecycle.Event.ON_RESUME && player.playbackState != androidx.media3.common.Player.STATE_ENDED) player.play()
             if (event == Lifecycle.Event.ON_PAUSE) player.pause()
         }
+        val completionListener = object : androidx.media3.common.Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == androidx.media3.common.Player.STATE_ENDED) latestOnFinished()
+            }
+        }
+        player.addListener(completionListener)
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            player.removeListener(completionListener)
             lifecycleOwner.lifecycle.removeObserver(observer)
             player.release()
         }
@@ -2043,7 +2063,8 @@ private fun LiveGiftCelebrationOverlay(
     gift: LiveGiftEvent,
     recipientRoom: Room,
     recipientTrack: VideoTrack?,
-    recipientMirror: Boolean
+    recipientMirror: Boolean,
+    onVideoFinished: () -> Unit
 ) {
     val context = LocalContext.current
     // Play the original gift video audio during the live celebration.
@@ -2058,6 +2079,7 @@ private fun LiveGiftCelebrationOverlay(
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "gift-rotation"
     )
+    val isDarkLion = gift.giftKey.equals("dark_lion", ignoreCase = true)
     val isLion = gift.giftKey.contains("lion", ignoreCase = true)
     val isFlyingDragon = gift.giftKey.contains("phoenix", ignoreCase = true) ||
         gift.giftKey.contains("dragon", ignoreCase = true)
@@ -2070,7 +2092,7 @@ private fun LiveGiftCelebrationOverlay(
     val isSportsCar = gift.giftKey.contains("sports_car", ignoreCase = true) ||
         gift.giftKey.equals("car", ignoreCase = true)
     val isEpic = gift.unitCost * gift.quantity >= 1000
-    if (isLion || isFlyingDragon || isQasr || isTiger || isGiraffe || isRocket || isSportsCar) {
+    if (isLion || isDarkLion || isFlyingDragon || isQasr || isTiger || isGiraffe || isRocket || isSportsCar) {
         // Broadcaster remains visible above; the gift video and horizontal support banner appear below.
         Column(Modifier.fillMaxSize().background(Color.Black)) {
             Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
@@ -2079,7 +2101,7 @@ private fun LiveGiftCelebrationOverlay(
             }
             Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFFFFD36B)))
             Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
-                LiveGiftVideo(giftKey = gift.giftKey, modifier = Modifier.fillMaxSize())
+                LiveGiftVideo(giftKey = gift.giftKey, modifier = Modifier.fillMaxSize(), onFinished = onVideoFinished)
                 Row(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
@@ -2264,18 +2286,18 @@ private fun LiveBattleScoreBoard(battle: LiveBattleState, currentUserId: String,
     val seconds = if (battle.status == "pending") battle.inviteRemainingSeconds else battle.remainingSeconds
     val timerText = String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
 
-    Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier = modifier.widthIn(max = 320.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         // Countdown remains visible directly above the battle ribbon.
         Box(
             Modifier.padding(bottom = 4.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color(0xCC17131F))
-                .padding(horizontal = 10.dp, vertical = 3.dp)
+                .padding(horizontal = 8.dp, vertical = 2.dp)
         ) {
             Text(
                 if (isCompleted) "انتهى التحدي" else "⏱ $timerText",
                 color = Color.White,
-                fontSize = 11.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -2313,25 +2335,25 @@ private fun LiveBattleScoreBoard(battle: LiveBattleState, currentUserId: String,
             }
         }
         BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth().height(34.dp)
+            modifier = Modifier.fillMaxWidth().height(28.dp)
                 .clip(RoundedCornerShape(3.dp))
                 .background(Color(0xFF1DBCE4))
         ) {
-            val markerSize = 24.dp
+            val markerSize = 20.dp
             Box(
                 Modifier.fillMaxHeight()
                     .width(maxWidth * animatedFraction)
                     .background(Color(0xFFFF2E86))
             )
             Row(
-                Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                Modifier.fillMaxSize().padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     formatLiveGiftValue(battle.challengerScore),
                     color = Color.White,
-                    fontSize = 14.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Black
                 )
                 if (isCompleted) {
@@ -2356,7 +2378,7 @@ private fun LiveBattleScoreBoard(battle: LiveBattleState, currentUserId: String,
                     Icons.Default.Bolt,
                     contentDescription = "مؤشر نتيجة التحدي",
                     tint = Color(0xFFFFB52E),
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
@@ -2621,7 +2643,31 @@ private fun VideoLiveRoomScreen(
     var guestBusy by remember(roomName) { mutableStateOf(false) }
     var showGuestManager by remember(roomName) { mutableStateOf(false) }
     var guestMessage by remember(roomName) { mutableStateOf<String?>(null) }
+    var guestControlMenuId by remember(roomName) { mutableStateOf<String?>(null) }
+    var guestControlBusyId by remember(roomName) { mutableStateOf<String?>(null) }
     var activeLiveRoomInfo by remember(roomName) { mutableStateOf<LiveRoomInfo?>(null) }
+
+    fun sendGuestControl(targetId: String, action: String, successMessage: String) {
+        if (!isHost || guestControlBusyId != null) return
+        guestControlBusyId = targetId
+        guestControlMenuId = null
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (action == "remove_guest") repository.removeLiveRoomGuest(roomName, targetId)
+                    else repository.sendLiveRoomGuestControl(roomName, targetId, action)
+                }
+                if (action == "remove_guest") {
+                    guestRequests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
+                }
+                guestMessage = successMessage
+            } catch (e: Exception) {
+                guestMessage = e.message ?: "تعذر تنفيذ أمر الضيف"
+            } finally {
+                guestControlBusyId = null
+            }
+        }
+    }
 
     fun openBattleRoomPicker() {
         showBattleChooser = true
@@ -2699,8 +2745,10 @@ private fun VideoLiveRoomScreen(
             showBattleResult = false
         }
     }
-    LaunchedEffect(liveBattleState?.id, liveBattleState?.status, connected) {
-        val battle = liveBattleState?.takeIf { it.status == "active" }
+    // Keep the opponent LiveKit connection for the whole battle record, including
+    // the completed result screen. It is disconnected only after a participant cancels.
+    LaunchedEffect(liveBattleState?.id, connected) {
+        val battle = liveBattleState?.takeIf { it.status == "active" || it.status == "completed" }
         if (connected && battle != null) {
             val opponentRoomKey = if (roomName == battle.challengerRoomKey) battle.opponentRoomKey else battle.challengerRoomKey
             val secondRoom = LiveKit.create(context.applicationContext)
@@ -2735,9 +2783,21 @@ private fun VideoLiveRoomScreen(
         }
     }
     LaunchedEffect(liveGiftFlash?.id) {
-        val currentId = liveGiftFlash?.id ?: return@LaunchedEffect
+        val current = liveGiftFlash ?: return@LaunchedEffect
+        val isVideoGift = current.giftKey.contains("lion", true) ||
+            current.giftKey.equals("dark_lion", true) ||
+            current.giftKey.contains("dragon", true) ||
+            current.giftKey.contains("phoenix", true) ||
+            current.giftKey.contains("castle", true) ||
+            current.giftKey.contains("qasr", true) ||
+            current.giftKey.contains("tiger", true) ||
+            current.giftKey.contains("giraffe", true) ||
+            current.giftKey.contains("rocket", true) ||
+            current.giftKey.contains("sports_car", true) ||
+            current.giftKey.equals("car", true)
+        if (isVideoGift) return@LaunchedEffect
         delay(5200)
-        if (liveGiftFlash?.id == currentId) {
+        if (liveGiftFlash?.id == current.id) {
             liveGiftFlash = liveGiftQueue.firstOrNull()
             liveGiftQueue = liveGiftQueue.drop(1)
         }
@@ -2779,8 +2839,24 @@ private fun VideoLiveRoomScreen(
             while (true) {
                 try {
                     val requests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
-                    guestRequests = requests
-                    if (!isHost) guestRequestStatus = requests.firstOrNull { it.userId == repository.currentUserId() }?.status
+                    if (isHost) {
+                        guestRequests = requests.filter { it.status != "removed" }
+                    } else {
+                        val myStatus = requests.firstOrNull { it.userId == repository.currentUserId() }?.status
+                        guestRequestStatus = myStatus
+                        if (credentials?.role == "guest" && myStatus == "removed") {
+                            cameraEnabled = false
+                            micEnabled = false
+                            localVideoTrack = null
+                            remoteVideoTracks = emptyMap()
+                            remoteVideoTrack = null
+                            connectionState = "تم إخراجك من البث"
+                            connectionError = "أخرجك صاحب البث من مقعد الضيف."
+                            runCatching { liveRoom.disconnect() }
+                            connected = false
+                            break
+                        }
+                    }
                 } catch (e: Exception) { guestMessage = e.message ?: "تعذر تحديث طلبات الضيوف" }
                 delay(2500)
             }
@@ -2796,6 +2872,48 @@ private fun VideoLiveRoomScreen(
                     }
                 }.onSuccess { activeLiveRoomInfo = it }
                 delay(15000)
+            }
+        }
+    }
+
+    LaunchedEffect(roomName, connected, credentials?.role) {
+        if (connected && credentials?.role == "guest") {
+            while (true) {
+                try {
+                    val commands = withContext(Dispatchers.IO) {
+                        repository.consumeLiveRoomGuestControls(roomName)
+                    }
+                    for (command in commands) {
+                        when (command) {
+                            "mute_microphone" -> {
+                                micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(false)
+                                guestMessage = "تم كتم المايك من صاحب البث."
+                            }
+                            "disable_camera" -> {
+                                cameraEnabled = liveRoom.localParticipant.setCameraEnabled(false)
+                                localVideoTrack = null
+                                guestMessage = "تم إغلاق الكاميرا من صاحب البث."
+                            }
+                            "flip_camera" -> {
+                                val track = localVideoTrack as? LocalVideoTrack
+                                if (track != null) {
+                                    val nextPosition = when (track.options?.position) {
+                                        CameraPosition.FRONT -> CameraPosition.BACK
+                                        CameraPosition.BACK -> CameraPosition.FRONT
+                                        else -> CameraPosition.FRONT
+                                    }
+                                    track.switchCamera(position = nextPosition)
+                                    guestMessage = "تم قلب الكاميرا."
+                                } else {
+                                    guestMessage = "شغّل الكاميرا أولاً حتى يتم قلبها."
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    guestMessage = e.message ?: "تعذر تطبيق أمر صاحب البث."
+                }
+                delay(1200)
             }
         }
     }
@@ -2896,37 +3014,6 @@ private fun VideoLiveRoomScreen(
     }
     val incomingBattleInvite = liveBattleState?.takeIf {
         isHost && it.status == "pending" && it.opponentId == repository.currentUserId()
-    }
-    if (incomingBattleInvite != null) {
-        AlertDialog(
-            onDismissRequest = { },
-            title = { Text("⚔ وصلتك دعوة تحدي") },
-            text = { Text(incomingBattleInvite.challengerName + " يريد يتحدى بثك لمدة 3 دقائق. تقبل التحدي؟") },
-            confirmButton = {
-                TextButton(enabled = !battleResponding, onClick = {
-                    scope.launch {
-                        battleResponding = true
-                        try {
-                            withContext(Dispatchers.IO) { repository.respondLiveBattleInvite(incomingBattleInvite.id, true) }
-                            liveBattleState = withContext(Dispatchers.IO) { repository.loadLiveBattleState(roomName) }
-                        } catch (e: Exception) { battleError = e.message ?: "تعذر قبول التحدي" }
-                        finally { battleResponding = false }
-                    }
-                }) { Text(if (battleResponding) "..." else "قبول التحدي", color = Brand, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(enabled = !battleResponding, onClick = {
-                    scope.launch {
-                        battleResponding = true
-                        try {
-                            withContext(Dispatchers.IO) { repository.respondLiveBattleInvite(incomingBattleInvite.id, false) }
-                            liveBattleState = null
-                        } catch (e: Exception) { battleError = e.message ?: "تعذر رفض التحدي" }
-                        finally { battleResponding = false }
-                    }
-                }) { Text("رفض") }
-            }
-        )
     }
     if (showRoomDetailsDialog) {
         AlertDialog(
@@ -3198,34 +3285,99 @@ private fun VideoLiveRoomScreen(
         )
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // Keep challenger on the left and opponent on the right on both devices.
-        if (liveBattleState?.status == "active" && battleOpponentRoom != null) {
+        // TikTok-style PK layout: two compact square camera tiles with the score ribbon
+        // immediately above them. Challenger stays on the left on both broadcasters.
+        val currentBattle = liveBattleState?.takeIf { it.status == "active" || it.status == "completed" }
+        if (currentBattle != null && battleOpponentRoom != null) {
             val mainTrack = if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack
-            val isChallengerRoom = roomName == liveBattleState?.challengerRoomKey
-            // Match the TikTok battle canvas: two portrait feeds side-by-side in a
-            // centered landscape frame, leaving black space above and below for live UI.
-            Row(
-                Modifier.align(Alignment.Center)
-                    .fillMaxWidth()
-                    .aspectRatio(1.16f)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color.Black)
-            ) {
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    if (isChallengerRoom) {
-                        LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
-                            mirror = (isHost || credentials?.role == "guest") && cameraEnabled)
-                    } else {
-                        LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
+            val isChallengerRoom = roomName == currentBattle.challengerRoomKey
+            val leftRoom = if (isChallengerRoom) liveRoom else battleOpponentRoom!!
+            val leftTrack = if (isChallengerRoom) mainTrack else battleOpponentVideoTrack
+            val leftName = currentBattle.challengerName
+            val rightRoom = if (isChallengerRoom) battleOpponentRoom!! else liveRoom
+            val rightTrack = if (isChallengerRoom) battleOpponentVideoTrack else mainTrack
+            val rightName = currentBattle.opponentName
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val battleWidth = (maxWidth - 24.dp).coerceAtMost(320.dp)
+                Column(
+                    Modifier.width(battleWidth).align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LiveBattleScoreBoard(
+                        battle = currentBattle,
+                        currentUserId = repository.currentUserId().orEmpty(),
+                        showResult = showBattleResult,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.weight(1f).aspectRatio(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFF101014))
+                                .border(1.dp, Color.White.copy(alpha = 0.82f), RoundedCornerShape(14.dp))
+                        ) {
+                            LiveKitRemoteVideo(leftRoom, leftTrack, Modifier.fillMaxSize(), mirror = false)
+                            Box(
+                                Modifier.align(Alignment.TopStart).padding(6.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xAA17131F))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(leftName, color = Color.White, fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                        Box(
+                            Modifier.weight(1f).aspectRatio(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFF101014))
+                                .border(1.dp, Color(0xFFFFD36B), RoundedCornerShape(14.dp))
+                        ) {
+                            LiveKitRemoteVideo(rightRoom, rightTrack, Modifier.fillMaxSize(), mirror = false)
+                            Box(
+                                Modifier.align(Alignment.TopStart).padding(6.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xAA17131F))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(rightName, color = Color.White, fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
                     }
-                }
-                Box(Modifier.width(2.dp).fillMaxHeight().background(Color(0xFFFFD36B)))
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    if (isChallengerRoom) {
-                        LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
-                    } else {
-                        LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
-                            mirror = (isHost || credentials?.role == "guest") && cameraEnabled)
+                    val currentUserId = repository.currentUserId().orEmpty()
+                    if (isHost && (currentUserId == currentBattle.challengerId || currentUserId == currentBattle.opponentId)) {
+                        Box(
+                            Modifier.fillMaxWidth().height(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFB52D58))
+                                .clickable(enabled = !battleResponding) {
+                                    scope.launch {
+                                        battleResponding = true
+                                        battleError = null
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                repository.cancelLiveBattleInvite(currentBattle.id)
+                                            }
+                                            liveBattleState = null
+                                            showBattleResult = false
+                                        } catch (e: Exception) {
+                                            battleError = e.message ?: "تعذر إلغاء التحدي"
+                                        } finally {
+                                            battleResponding = false
+                                        }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(if (battleResponding) "جارٍ إلغاء التحدي..." else "إلغاء التحدي",
+                                color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -3234,43 +3386,102 @@ private fun VideoLiveRoomScreen(
             val ownerTrack = if (localIsBroadcastOwner) localVideoTrack else {
                 broadcastOwnerId?.let { remoteVideoTracks[it] } ?: remoteVideoTrack
             }
+            val approvedGuestIds = guestRequests
+                .filter { it.status == "approved" }
+                .map { it.userId }
+                .toSet()
             val remoteGuestTracks = remoteVideoTracks.entries
-                .filter { it.value != ownerTrack && it.key != broadcastOwnerId }
+                .filter { it.key in approvedGuestIds && it.value != ownerTrack && it.key != broadcastOwnerId }
                 .map { it.key to it.value }
             val guestTracks = (remoteGuestTracks +
                 if (credentials?.role == "guest" && cameraEnabled && localVideoTrack != null) {
-                    listOf(repository.currentUserId() to localVideoTrack!!)
+                    repository.currentUserId()?.let { currentGuestId ->
+                    listOf(currentGuestId to localVideoTrack!!)
+                } ?: emptyList()
                 } else emptyList()
             ).distinctBy { it.first }.take(2)
-            Row(
-                Modifier.align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.70f)
-                    .padding(horizontal = 5.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Box(
-                    Modifier.weight(0.78f).fillMaxHeight()
-                        .clip(RoundedCornerShape(12.dp)).background(Color(0xFF101014))
-                ) {
-                    LiveKitRemoteVideo(
-                        liveRoom,
-                        ownerTrack,
-                        Modifier.fillMaxSize(),
-                        mirror = localIsBroadcastOwner && cameraEnabled
-                    )
-                }
+            Box(Modifier.fillMaxSize()) {
+                LiveKitRemoteVideo(
+                    liveRoom,
+                    ownerTrack,
+                    Modifier.fillMaxSize(),
+                    mirror = false
+                )
                 if (guestTracks.isNotEmpty()) {
-                    Column(
-                        Modifier.weight(0.22f).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    Row(
+                        Modifier.align(Alignment.BottomStart)
+                            .padding(end = 12.dp, bottom = 220.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Bottom
                     ) {
-                        guestTracks.forEach { (_, guestTrack) ->
+                        guestTracks.forEachIndexed { index, (guestId, guestTrack) ->
+                            val tileWidth = if (guestTracks.size > 1) 98.dp else 118.dp
                             Box(
-                                Modifier.weight(1f).fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp)).background(Color(0xFF101014))
+                                Modifier.width(tileWidth)
+                                    .aspectRatio(0.62f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color(0xFF101014))
+                                    .border(1.dp, Color.White.copy(alpha = 0.82f), RoundedCornerShape(16.dp))
                             ) {
-                                LiveKitRemoteVideo(liveRoom, guestTrack, Modifier.fillMaxSize())
+                                LiveKitRemoteVideo(
+                                    liveRoom,
+                                    guestTrack,
+                                    Modifier.fillMaxSize(),
+                                    mirror = false
+                                )
+                                Box(
+                                    Modifier.align(Alignment.TopEnd).padding(6.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xAA17131F))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        if (guestTracks.size > 1) "ضيف ${index + 1}" else "ضيف",
+                                        color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (isHost) {
+                                    Box(Modifier.align(Alignment.TopStart).padding(5.dp)) {
+                                        IconButton(
+                                            onClick = { guestControlMenuId = guestId },
+                                            modifier = Modifier.size(30.dp)
+                                                .background(Color(0xCC15121A), CircleShape)
+                                        ) {
+                                            Icon(Icons.Default.MoreVert, "خيارات الضيف", tint = Color.White,
+                                                modifier = Modifier.size(18.dp))
+                                        }
+                                        DropdownMenu(
+                                            expanded = guestControlMenuId == guestId,
+                                            onDismissRequest = { guestControlMenuId = null }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("عكس كاميرا الضيف", fontWeight = FontWeight.SemiBold) },
+                                                leadingIcon = { Icon(Icons.Default.Cameraswitch, null) },
+                                                enabled = guestControlBusyId == null,
+                                                onClick = {
+                                                    sendGuestControl(guestId, "flip_camera", "تم إرسال أمر عكس كاميرا الضيف.")
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("كتم مايك الضيف", fontWeight = FontWeight.SemiBold) },
+                                                leadingIcon = { Icon(Icons.Default.MicOff, null) },
+                                                enabled = guestControlBusyId == null,
+                                                onClick = {
+                                                    sendGuestControl(guestId, "mute_microphone", "تم إرسال أمر كتم مايك الضيف.")
+                                                }
+                                            )
+                                            HorizontalDivider()
+                                            DropdownMenuItem(
+                                                text = { Text("إنزال الضيف من البث", color = Brand, fontWeight = FontWeight.Bold) },
+                                                leadingIcon = { Icon(Icons.Default.Close, null, tint = Brand) },
+                                                enabled = guestControlBusyId == null,
+                                                onClick = {
+                                                    sendGuestControl(guestId, "remove_guest", "تم إنزال الضيف من البث.")
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -3425,14 +3636,82 @@ private fun VideoLiveRoomScreen(
 
         }
 
-        liveBattleState?.takeIf { it.status == "active" || it.status == "completed" || (it.status == "pending" && it.challengerId == repository.currentUserId()) }?.let { battle ->
+    if (incomingBattleInvite != null) {
+        Box(
+            Modifier.align(Alignment.TopCenter)
+                .padding(top = 142.dp, start = 12.dp, end = 12.dp)
+                .widthIn(max = 320.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xEE21172D))
+                .padding(horizontal = 12.dp, vertical = 9.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("⚔ دعوة تحدي مباشرة", color = Color.White, fontSize = 12.sp,
+                    fontWeight = FontWeight.Black)
+                Text("${incomingBattleInvite.challengerName} يريد بدء تحدٍ مع بثك لمدة 3 دقائق.",
+                    color = Color(0xFFE7DDED), fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier.weight(1f).height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Brand)
+                            .clickable(enabled = !battleResponding) {
+                                scope.launch {
+                                    battleResponding = true
+                                    battleError = null
+                                    try {
+                                        val result = withContext(Dispatchers.IO) {
+                                            repository.respondLiveBattleInvite(incomingBattleInvite.id, true)
+                                        }
+                                        liveBattleState = withContext(Dispatchers.IO) {
+                                            repository.loadLiveBattleState(roomName)
+                                        }
+                                        if (result == "active") battleError = null
+                                    } catch (e: Exception) {
+                                        battleError = e.message ?: "تعذر بدء التحدي"
+                                    } finally { battleResponding = false }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (battleResponding) "..." else "ابدأ التحدي",
+                            color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(
+                        Modifier.weight(1f).height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF51475A))
+                            .clickable(enabled = !battleResponding) {
+                                scope.launch {
+                                    battleResponding = true
+                                    battleError = null
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            repository.respondLiveBattleInvite(incomingBattleInvite.id, false)
+                                        }
+                                        liveBattleState = null
+                                    } catch (e: Exception) {
+                                        battleError = e.message ?: "تعذر إلغاء التحدي"
+                                    } finally { battleResponding = false }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("إلغاء التحدي", color = Color.White, fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+        liveBattleState?.takeIf { it.status == "pending" && it.challengerId == repository.currentUserId() }?.let { battle ->
             LiveBattleScoreBoard(
                 battle = battle,
                 currentUserId = repository.currentUserId().orEmpty(),
                 showResult = showBattleResult,
                 modifier = Modifier.align(Alignment.TopCenter)
                     .padding(horizontal = 0.dp)
-                    .padding(top = 210.dp)
+                    .padding(top = 172.dp)
             )
         }
 
@@ -3512,20 +3791,43 @@ private fun VideoLiveRoomScreen(
                 .padding(horizontal = 3.dp, vertical = 7.dp)
         ) {
             if (isHost && liveBattleState?.status != "active") {
-                Box(
-                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Brush.horizontalGradient(listOf(Color(0xFF652DB5), Color(0xFFE52D73))))
-                        .clickable(enabled = liveBattleState?.status != "pending") {
-                            openBattleRoomPicker()
+                val pendingBattle = liveBattleState?.takeIf { it.status == "pending" }
+                if (pendingBattle != null && pendingBattle.challengerId == repository.currentUserId()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xCC21172D))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("بانتظار رد ${pendingBattle.opponentName}",
+                            modifier = Modifier.weight(1f), color = Color.White,
+                            fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Box(
+                            Modifier.height(32.dp).clip(RoundedCornerShape(9.dp))
+                                .background(Color(0xFFB52D58))
+                                .clickable(enabled = !battleResponding) {
+                                    scope.launch {
+                                        battleResponding = true
+                                        battleError = null
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                repository.cancelLiveBattleInvite(pendingBattle.id)
+                                            }
+                                            liveBattleState = null
+                                        } catch (e: Exception) {
+                                            battleError = e.message ?: "تعذر إلغاء الدعوة"
+                                        } finally { battleResponding = false }
+                                    }
+                                }.padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(if (battleResponding) "..." else "إلغاء التحدي",
+                                color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        if (liveBattleState?.status == "pending") "⏳ دعوة التحدي مرسلة" else "⚔ صندوق التحديات • تحدّى بثاً آخر",
-                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black
-                    )
+                    }
                 }
             }
             battleError?.takeIf { it.isNotBlank() }?.let {
@@ -3546,21 +3848,21 @@ private fun VideoLiveRoomScreen(
                 LazyColumn(
                     state = liveChatListState,
                     reverseLayout = true,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 185.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 125.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     items(chatItems.takeLast(40).asReversed()) { item ->
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 5.dp),
+                        Modifier.fillMaxWidth().padding(top = 2.dp),
                         horizontalArrangement = Arrangement.Absolute.Right,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(
                             horizontalAlignment = Alignment.End,
-                            modifier = Modifier.widthIn(max = 250.dp)
-                                .clip(RoundedCornerShape(15.dp))
+                            modifier = Modifier.widthIn(max = 220.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(Color(0x770A0A0F))
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -3571,29 +3873,27 @@ private fun VideoLiveRoomScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(item.displayName, color = Color(0xFFFFD2A5), fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    if (item.username.isNotBlank()) Text("@${item.username}", color = Color.White.copy(alpha = .62f), fontSize = 9.sp,
-                                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    Text("💎 LV.${item.accountLevel.coerceIn(1, 40)}", color = Color(0xFF9FD8FF), fontSize = 9.sp,
+                                    Text("LV.${item.accountLevel.coerceIn(1, 40)}", color = Color(0xFF9FD8FF), fontSize = 9.sp,
                                         fontWeight = FontWeight.ExtraBold, maxLines = 1)
                                 }
                                 if (item.isVerified || item.userId == DESIGNATED_OWNER_PROFILE_ID) {
                                     VerifiedBadge(size = 13.dp, modifier = Modifier.padding(start = 3.dp))
                                 }
                             }
-                            Text(item.text, color = Color.White, fontSize = 12.sp, maxLines = 2,
+                            Text(item.text, color = Color.White, fontSize = 11.sp, maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(6.dp))
                         if (item.userId == DESIGNATED_OWNER_PROFILE_ID) {
                             ManagerAvatarWithFrame(
                                 avatarUrl = item.avatarUrl,
-                                size = 40.dp,
+                                size = 30.dp,
                                 contentDescription = item.displayName,
                                 modifier = Modifier.clickable { selectedBroadcastProfileId = item.userId }
                             )
                         } else {
                             Box(
-                                Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF302A3A))
+                                Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF302A3A))
                                     .clickable(enabled = item.userId.isNotBlank()) { selectedBroadcastProfileId = item.userId }
                             ) {
                                 if (!item.avatarUrl.isNullOrBlank()) {
@@ -3692,14 +3992,31 @@ private fun VideoLiveRoomScreen(
                     },
                     modifier = Modifier.padding(start = 5.dp).size(42.dp).background(Brand, CircleShape)
                 ) { Icon(Icons.Default.Send, "إرسال التعليق", tint = Color.White) }
+                if (isHost && liveBattleState?.status !in setOf("pending", "active", "completed")) {
+                    Box(
+                        Modifier.padding(start = 4.dp).size(38.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Color(0xFFFF8A35), Color(0xFF5AA9FF))))
+                            .clickable { openBattleRoomPicker() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("PK", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                    }
+                }
             }
         }
-        liveGiftFlash?.let {
+        liveGiftFlash?.let { gift ->
             LiveGiftCelebrationOverlay(
-                gift = it,
+                gift = gift,
                 recipientRoom = liveRoom,
                 recipientTrack = if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack,
-                recipientMirror = isHost && cameraEnabled
+                recipientMirror = isHost && cameraEnabled,
+                onVideoFinished = {
+                    if (liveGiftFlash?.id == gift.id) {
+                        liveGiftFlash = liveGiftQueue.firstOrNull()
+                        liveGiftQueue = liveGiftQueue.drop(1)
+                    }
+                }
             )
         }
         if (!connected) {
@@ -3897,7 +4214,13 @@ private fun PublicCommentProfileScreen(
         } catch (e: Exception) { error = e.message ?: "تعذر تحميل الحساب" }
         finally { loading = false }
     }
-    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding().navigationBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(Color.White)) {
+        if (userId == DESIGNATED_OWNER_PROFILE_ID) {
+            val backdropUrl = remember(userId) { repository.managerProfileVideoUrl(userId) }
+            ManagerProfileVideoPlayer(backdropUrl, Modifier.matchParentSize().graphicsLayer(alpha = 0.44f))
+            Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.70f)))
+        }
+        Column(Modifier.fillMaxSize().background(Color.Transparent).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Ink) }
             Text("الملف الشخصي", color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
@@ -3966,11 +4289,19 @@ private fun PublicCommentProfileScreen(
                 }
                 Text("ID: ${profile?.publicId?.takeIf { it > 0L } ?: "—"}", color = Color(0xFF9A9AA3), fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
-                Text(
-                    profile?.bio?.takeIf { it.isNotBlank() } ?: "ما أضاف نبذة عن نفسه بعد",
-                    color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
-                )
+                if (userId == DESIGNATED_OWNER_PROFILE_ID) {
+                    Text(
+                        profile?.bio?.takeIf { it.isNotBlank() } ?: "ما أضاف نبذة عن نفسه بعد",
+                        color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
+                    )
+                } else {
+                    Text(
+                        profile?.bio?.takeIf { it.isNotBlank() } ?: "ما أضاف نبذة عن نفسه بعد",
+                        color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
+                    )
+                }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("الداعم" to (profile?.accountLevel ?: 1), "المضيف" to (profile?.creatorLevel ?: 1)).forEach { item ->
@@ -4086,6 +4417,7 @@ private fun PublicCommentProfileScreen(
                     modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
                 Spacer(Modifier.height(18.dp))
             }
+        }
         }
     }
     selectedProfilePost?.let { post ->
@@ -5478,6 +5810,45 @@ private fun ProfilePostsGrid(posts: List<TikVideo>, onPostClick: (TikVideo) -> U
     }
 }
 @Composable
+private fun ManagerProfileVideoPlayer(url: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val player = remember(url) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(url))
+            repeatMode = ExoPlayer.REPEAT_MODE_ONE
+            volume = 0f
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) player.play()
+            if (event == Lifecycle.Event.ON_PAUSE) player.pause()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            player.release()
+        }
+    }
+    AndroidView(
+        modifier = modifier,
+        factory = { viewContext ->
+            PlayerView(viewContext).apply {
+                this.player = player
+                useController = false
+                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            }
+        },
+        update = { it.player = player }
+    )
+}
+
+@Composable
 private fun ProfileScreen(repository: SupabaseRepository, onSignOut: () -> Unit) {
     var editing by remember { mutableStateOf(false) }
     if (editing) {
@@ -5491,6 +5862,24 @@ private fun ProfileScreen(repository: SupabaseRepository, onSignOut: () -> Unit)
 @Composable
 private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit, onSignOut: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var managerVideoUploading by remember { mutableStateOf(false) }
+    var managerVideoUrl by remember { mutableStateOf<String?>(null) }
+    val managerVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                managerVideoUploading = true
+                try {
+                    managerVideoUrl = withContext(Dispatchers.IO) { repository.uploadManagerProfileVideo(uri) }
+                    Toast.makeText(context, "تم رفع فيديو خلفية حساب المدير", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, e.message ?: "تعذر رفع الفيديو", Toast.LENGTH_LONG).show()
+                } finally {
+                    managerVideoUploading = false
+                }
+            }
+        }
+    }
     var profile by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var stats by remember { mutableStateOf<TikProfileStats?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -5565,7 +5954,20 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
     val isVerifiedAccount = profile?.optBoolean("is_verified", false) == true
     var avatarLoadFailed by remember(avatar) { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState()).padding(bottom = 82.dp)) {
+    // Resolve the manager backdrop for the authenticated admin profile.
+    // The upload endpoint still enforces the designated owner account server-side.
+    val managerBackdropUrl = remember(publicAccountId, adminAccess) {
+        if (adminAccess && publicAccountId == "10000000") {
+            repository.managerProfileVideoUrl(repository.currentUserId().orEmpty())
+        } else ""
+    }
+    val profileBackdropUrl = managerVideoUrl ?: managerBackdropUrl
+    Box(Modifier.fillMaxSize().background(Color.White)) {
+        if (adminAccess && publicAccountId == "10000000" && profileBackdropUrl.isNotBlank()) {
+            ManagerProfileVideoPlayer(profileBackdropUrl, Modifier.matchParentSize().graphicsLayer(alpha = 0.44f))
+            Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.70f)))
+        }
+        Column(Modifier.fillMaxSize().background(Color.Transparent).verticalScroll(rememberScrollState()).padding(bottom = 82.dp)) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 1.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -5590,6 +5992,12 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                             onClick = { menuOpen = false; adminVerificationOpen = true })
                         if (adminAccess) DropdownMenuItem(text = { Text("رفع بث إلى الترند") }, leadingIcon = { Icon(Icons.Default.TrendingUp, null, tint = Color(0xFFFFC857)) },
                             onClick = { menuOpen = false; adminLiveTrendingOpen = true })
+                        if (adminAccess && publicAccountId == "10000000") DropdownMenuItem(
+                            text = { Text(if (managerVideoUploading) "جارٍ رفع فيديو الخلفية..." else "تغيير فيديو خلفية الحساب") },
+                            leadingIcon = { Icon(Icons.Default.VideoLibrary, null, tint = Color(0xFFD7A64A)) },
+                            enabled = !managerVideoUploading,
+                            onClick = { menuOpen = false; managerVideoPicker.launch("video/mp4") }
+                        )
                         DropdownMenuItem(text = { Text("الإعدادات") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
                             onClick = { menuOpen = false; settingsOpen = true })
                         DropdownMenuItem(text = { Text("تبديل الحساب") }, leadingIcon = { Icon(Icons.Default.SwitchAccount, null) },
@@ -5711,13 +6119,23 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
                     }
                 }
             }
-            Text(
-                bio.ifBlank { "أضف نبذة عنك حتى يعرفك الناس" },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                fontSize = 15.sp,
-                color = if (bio.isBlank()) Color(0xFF888888) else Color(0xFF222222),
-                textAlign = TextAlign.Start
-            )
+            if (isDesignatedAgentAccount) {
+                Text(
+                    bio.ifBlank { "أضف نبذة عنك حتى يعرفك الناس" },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    fontSize = 15.sp,
+                    color = if (bio.isBlank()) Color(0xFF888888) else Color(0xFF222222),
+                    textAlign = TextAlign.Start
+                )
+            } else {
+                Text(
+                    bio.ifBlank { "أضف نبذة عنك حتى يعرفك الناس" },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    fontSize = 15.sp,
+                    color = if (bio.isBlank()) Color(0xFF888888) else Color(0xFF222222),
+                    textAlign = TextAlign.Start
+                )
+            }
 
             SupportLevelCard(
                 supportPoints = supportPoints,
@@ -5961,6 +6379,8 @@ private fun ProfileHomeScreen(repository: SupabaseRepository, onEdit: () -> Unit
             }
         }
     }
+}
+
 }
 
 @Composable
