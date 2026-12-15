@@ -16,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -45,6 +49,7 @@ private suspend fun findLatestAppRelease(): AppRelease? = withContext(Dispatcher
         var best: AppRelease? = null
         for (i in 0 until releases.length()) {
             val release = releases.optJSONObject(i) ?: continue
+            if (release.optBoolean("draft", false) || release.optBoolean("prerelease", false)) continue
             val tag = release.optString("tag_name")
             if (!tag.startsWith("android-release-")) continue
             val build = tag.removePrefix("android-release-").toIntOrNull() ?: continue
@@ -53,7 +58,7 @@ private suspend fun findLatestAppRelease(): AppRelease? = withContext(Dispatcher
                 val asset = assets.optJSONObject(j) ?: continue
                 val name = asset.optString("name")
                 val url = asset.optString("browser_download_url")
-                if (name.endsWith(".apk", ignoreCase = true) && url.startsWith("https://")) {
+                if (name == "app-release.apk" && url.startsWith("https://")) {
                     if (best == null || build > best.build) best = AppRelease(build, url)
                     break
                 }
@@ -69,6 +74,8 @@ private suspend fun findLatestAppRelease(): AppRelease? = withContext(Dispatcher
 internal fun AppUpdatePrompt() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var appResumed by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var release by remember { mutableStateOf<AppRelease?>(null) }
     var downloading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -94,11 +101,29 @@ internal fun AppUpdatePrompt() {
         if (Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()) installDownloaded()
     }
 
-    LaunchedEffect(Unit) {
-        runCatching { findLatestAppRelease() }
-            .onSuccess { latest ->
-                if (latest != null && latest.build > BuildConfig.VERSION_CODE) release = latest
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> appResumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> appResumed = false
+                else -> Unit
             }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Check immediately on launch/resume, then retry every minute while foregrounded.
+    // A transient GitHub/network error must never permanently disable update discovery.
+    LaunchedEffect(appResumed) {
+        if (!appResumed) return@LaunchedEffect
+        while (appResumed) {
+            runCatching { findLatestAppRelease() }
+                .onSuccess { latest ->
+                    if (latest != null && latest.build > BuildConfig.VERSION_CODE) release = latest
+                }
+            delay(60_000)
+        }
     }
 
     val currentRelease = release
