@@ -2987,20 +2987,6 @@ private fun VideoLiveRoomScreen(
                                 localVideoTrack = null
                                 guestMessage = "تم إغلاق الكاميرا من صاحب البث."
                             }
-                            "flip_camera" -> {
-                                val track = localVideoTrack as? LocalVideoTrack
-                                if (track != null) {
-                                    val nextPosition = when (track.options?.position) {
-                                        CameraPosition.FRONT -> CameraPosition.BACK
-                                        CameraPosition.BACK -> CameraPosition.FRONT
-                                        else -> CameraPosition.FRONT
-                                    }
-                                    track.switchCamera(position = nextPosition)
-                                    guestMessage = "تم قلب الكاميرا."
-                                } else {
-                                    guestMessage = "شغّل الكاميرا أولاً حتى يتم قلبها."
-                                }
-                            }
                         }
                     }
                 } catch (e: Exception) {
@@ -3222,6 +3208,60 @@ private fun VideoLiveRoomScreen(
             guestControlMenuId = guestControlMenuIdState,
             guestControlBusyId = guestControlBusyIdState,
             onGuestControl = ::sendGuestControl,
+            onGuestFlipCamera = {
+                if (credentials?.role == "guest") {
+                    scope.launch {
+                        try {
+                            val track = localVideoTrack as? LocalVideoTrack
+                                ?: throw IllegalStateException("شغّل الكاميرا أولاً حتى تقلبها.")
+                            val nextPosition = when (track.options?.position) {
+                                CameraPosition.FRONT -> CameraPosition.BACK
+                                CameraPosition.BACK -> CameraPosition.FRONT
+                                else -> CameraPosition.FRONT
+                            }
+                            track.switchCamera(position = nextPosition)
+                            guestMessage = "تم قلب كاميرتك."
+                        } catch (e: Exception) {
+                            guestMessage = e.message ?: "تعذر قلب الكاميرا."
+                        }
+                    }
+                }
+            },
+            onGuestLeaveSeat = {
+                if (credentials?.role == "guest" && !guestBusy) {
+                    scope.launch {
+                        guestBusy = true
+                        guestMessage = null
+                        try {
+                            val guestId = repository.currentUserId()
+                                ?: throw IllegalStateException("تعذر تحديد حساب الضيف.")
+                            val viewerAuth = withContext(Dispatchers.IO) {
+                                repository.requestLiveKitToken(roomName, "viewer")
+                            }
+                            withContext(Dispatchers.IO) {
+                                repository.removeLiveRoomGuest(roomName, guestId)
+                            }
+                            guestRequestStatus = "removed"
+                            credentials = viewerAuth
+                            runCatching { liveRoom.localParticipant.setCameraEnabled(false) }
+                            runCatching { liveRoom.localParticipant.setMicrophoneEnabled(false) }
+                            liveRoom.disconnect()
+                            liveRoom.connect(viewerAuth.serverUrl, viewerAuth.participantToken)
+                            cameraEnabled = false
+                            micEnabled = false
+                            localVideoTrack = null
+                            liveFilterProcessor = null
+                            connected = true
+                            connectionState = "أنت الآن مشاهد"
+                            guestMessage = "غادرت مقعد الضيف. تقدر تتابع البث كمشاهد."
+                        } catch (e: Exception) {
+                            guestMessage = e.message ?: "تعذر النزول من مقعد الضيف."
+                        } finally {
+                            guestBusy = false
+                        }
+                    }
+                }
+            },
             context = context,
             repository = repository,
             roomName = roomName,
@@ -3830,6 +3870,8 @@ private data class VideoLiveRoomStageState(
     val guestControlMenuId: androidx.compose.runtime.MutableState<String?>,
     val guestControlBusyId: androidx.compose.runtime.MutableState<String?>,
     val onGuestControl: (String, String, String) -> Unit,
+    val onGuestFlipCamera: () -> Unit,
+    val onGuestLeaveSeat: () -> Unit,
     val context: android.content.Context,
     val repository: SupabaseRepository,
     val roomName: String,
@@ -3894,6 +3936,8 @@ private fun VideoLiveRoomStage(state: VideoLiveRoomStageState) {
     var guestControlMenuId by state.guestControlMenuId
     var guestControlBusyId by state.guestControlBusyId
     val onGuestControl = state.onGuestControl
+    val onGuestFlipCamera = state.onGuestFlipCamera
+    val onGuestLeaveSeat = state.onGuestLeaveSeat
     val context = state.context
     val repository = state.repository
     val roomName = state.roomName
@@ -3940,11 +3984,13 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
             val battle = liveBattleState!!
             val mainTrack = if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack
             val isChallengerRoom = roomName == battle.challengerRoomKey
-            val localCameraMirror = (isHost || credentials?.role == "guest") && cameraEnabled
+            val localCameraMirror = (isHost || credentials?.role == "guest") &&
+                cameraEnabled &&
+                (localVideoTrack as? LocalVideoTrack)?.options?.position == CameraPosition.FRONT
             // Keep the broadcaster video full-screen. The two PK participants are
             // shown in compact floating camera windows instead of splitting the canvas.
             Box(Modifier.fillMaxSize().background(Color.Black)) {
-                LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(), mirror = false)
+                LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(), mirror = localCameraMirror)
 
                 Row(
                     Modifier.align(Alignment.TopCenter)
@@ -3993,15 +4039,17 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                     liveRoom,
                     ownerTrack,
                     Modifier.fillMaxSize(),
-                    mirror = false
+                    mirror = localIsBroadcastOwner &&
+                        (ownerTrack as? LocalVideoTrack)?.options?.position == CameraPosition.FRONT
                 )
 
                 if (guestTracks.isNotEmpty()) {
-                    Row(
-                        Modifier.align(Alignment.BottomEnd)
-                            .padding(end = 12.dp, bottom = 220.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Bottom
+                    Column(
+                        Modifier.align(Alignment.CenterEnd)
+                            .padding(end = 12.dp)
+                            .offset(y = 110.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.End
                     ) {
                         guestTracks.forEachIndexed { index, (guestId, guestTrack) ->
                             val controlGuestId = guestId.orEmpty()
@@ -4017,7 +4065,8 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                                     liveRoom,
                                     guestTrack,
                                     Modifier.fillMaxSize(),
-                                    mirror = false
+                                    mirror = guestId == repository.currentUserId() &&
+                                        (guestTrack as? LocalVideoTrack)?.options?.position == CameraPosition.FRONT
                                 )
                                 Box(
                                     Modifier.align(Alignment.TopStart)
@@ -4047,12 +4096,6 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                                             expanded = guestControlMenuId == controlGuestId,
                                             onDismissRequest = { guestControlMenuId = null }
                                         ) {
-                                            DropdownMenuItem(
-                                                text = { Text("عكس كاميرا الضيف") },
-                                                leadingIcon = { Icon(Icons.Default.Cameraswitch, null) },
-                                                enabled = guestControlBusyId == null,
-                                                onClick = { onGuestControl(controlGuestId, "flip_camera", "تم إرسال أمر عكس كاميرا الضيف.") }
-                                            )
                                             DropdownMenuItem(
                                                 text = { Text("إغلاق كاميرا الضيف") },
                                                 leadingIcon = { Icon(Icons.Default.VideocamOff, null) },
@@ -4275,32 +4318,53 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                 Text("👥 الضيوف ${guestRequests.count { it.status == "approved" }}/2 • الطلبات ${guestRequests.count { it.status == "pending" }}",
                     color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
+        } else if (credentials?.role == "guest") {
+            Row(
+                Modifier.align(Alignment.TopStart).fillMaxWidth()
+                    .padding(horizontal = 12.dp).padding(top = 132.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xCC25212B))
+                        .clickable(enabled = !guestBusy) { onRequestMicPermission() }
+                        .padding(horizontal = 5.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(if (micEnabled) Icons.Default.MicOff else Icons.Default.Mic, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Text(if (micEnabled) "كتم المايك" else "تشغيل المايك", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xCC25212B))
+                        .clickable(enabled = !guestBusy && cameraEnabled) { onGuestFlipCamera() }
+                        .padding(horizontal = 5.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(Icons.Default.Cameraswitch, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Text("قلب الكاميرا", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xCC79283F))
+                        .clickable(enabled = !guestBusy) { onGuestLeaveSeat() }
+                        .padding(horizontal = 5.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(Icons.Default.Close, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Text(if (guestBusy) "جارٍ النزول..." else "نزول من البث", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         } else {
             Box(
-                Modifier.align(Alignment.TopStart).padding(top = 132.dp, start = 12.dp)
-                    .clip(RoundedCornerShape(18.dp)).background(Color(0xCC47236D))
-                    .clickable(enabled = !guestBusy && guestRequestStatus != "pending" && guestRequestStatus != "approved") {
-                        scope.launch {
-                            guestBusy = true
-                            guestMessage = null
-                            try {
-                                guestRequestStatus = withContext(Dispatchers.IO) { repository.requestLiveRoomGuest(roomName) }
-                                guestMessage = "تم إرسال طلب الانضمام. انتظر موافقة صاحب البث."
-                            } catch (e: Exception) { guestMessage = e.message ?: "تعذر إرسال طلب الضيف" }
-                            finally { guestBusy = false }
-                        }
-                    }.padding(horizontal = 13.dp, vertical = 9.dp)
-            ) {
-                Text(when (guestRequestStatus) {
-                    "pending" -> "⏳ طلبك قيد الانتظار"
-                    "approved" -> "✓ تمت الموافقة"
-                    "rejected" -> "تم رفض الطلب"
-                    "removed" -> "انتهت مشاركتك"
-                    else -> if (guestBusy) "جارٍ الإرسال..." else "🎥 طلب الصعود كضيف"
-                }, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        guestMessage?.let { msg ->
+                Modifier.align(Alignment.TopStart).padding(top = 132.dp, start = 12.dp)        guestMessage?.let { msg ->
             Text(msg, color = Color.White, fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 175.dp, start = 12.dp, end = 12.dp)
                     .clip(RoundedCornerShape(10.dp)).background(Color(0xCC21162B)).padding(8.dp))
