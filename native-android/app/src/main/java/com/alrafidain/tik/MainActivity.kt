@@ -2276,7 +2276,14 @@ private fun playLiveGiftSound(context: android.content.Context, giftKey: String,
 }
 
 @Composable
-private fun LiveBattleScoreBoard(battle: LiveBattleState, currentUserId: String, showResult: Boolean, modifier: Modifier = Modifier) {
+private fun LiveBattleScoreBoard(
+    battle: LiveBattleState,
+    currentUserId: String,
+    showResult: Boolean,
+    cancelling: Boolean,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val total = battle.challengerScore + battle.opponentScore
     val targetFraction = if (total <= 0L) 0.5f else
         (battle.challengerScore.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f)
@@ -2387,6 +2394,64 @@ private fun LiveBattleScoreBoard(battle: LiveBattleState, currentUserId: String,
                     modifier = Modifier.size(16.dp)
                 )
             }
+        }
+        val canCancel = (battle.status == "pending" && battle.challengerId == currentUserId) ||
+            (battle.status in setOf("active", "completed") &&
+                (battle.challengerId == currentUserId || battle.opponentId == currentUserId))
+        if (canCancel) {
+            TextButton(
+                onClick = onCancel,
+                enabled = !cancelling,
+                modifier = Modifier.padding(top = 4.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xCC79283F))
+            ) {
+                Text(
+                    when {
+                        cancelling -> "جارٍ إلغاء التحدي..."
+                        battle.status == "pending" -> "إلغاء الدعوة"
+                        else -> "إلغاء التحدي"
+                    },
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveBattleCameraTile(
+    room: Room,
+    track: VideoTrack?,
+    title: String,
+    accent: Color,
+    mirror: Boolean = false
+) {
+    val shape = RoundedCornerShape(15.dp)
+    Box(
+        Modifier.width(112.dp)
+            .height(148.dp)
+            .clip(shape)
+            .background(Color(0xFF211D27))
+            .border(2.dp, accent, shape)
+    ) {
+        LiveKitRemoteVideo(room, track, Modifier.fillMaxSize(), mirror = mirror)
+        Box(
+            Modifier.align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Color(0xCC09070C))
+                .padding(horizontal = 7.dp, vertical = 6.dp)
+        ) {
+            Text(
+                title.ifBlank { "مستخدم" },
+                color = Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -2783,16 +2848,12 @@ private fun VideoLiveRoomScreen(
         }
     }
     LaunchedEffect(liveBattleState?.id, liveBattleState?.status) {
-        if (liveBattleState?.status == "completed") {
-            showBattleResult = true
-            delay(6000)
-            showBattleResult = false
-        } else {
-            showBattleResult = false
-        }
+        // Keep the finished result and the PK cameras visible until a participant
+        // explicitly presses the cancel button.
+        showBattleResult = liveBattleState?.status == "completed"
     }
     LaunchedEffect(liveBattleState?.id, liveBattleState?.status, connected) {
-        val battle = liveBattleState?.takeIf { it.status == "active" }
+        val battle = liveBattleState?.takeIf { it.status == "active" || it.status == "completed" }
         if (connected && battle != null) {
             val opponentRoomKey = if (roomName == battle.challengerRoomKey) battle.opponentRoomKey else battle.challengerRoomKey
             val secondRoom = LiveKit.create(context.applicationContext)
@@ -3426,17 +3487,70 @@ private fun VideoLiveRoomCoreDialogs(
             }
         )
     }
+    var viewerProfiles by remember(roomName) { mutableStateOf<List<SupabaseRepository.DiscoverProfile>>(emptyList()) }
+    var viewerProfilesLoading by remember(roomName) { mutableStateOf(false) }
+    var viewerProfilesError by remember(roomName) { mutableStateOf<String?>(null) }
+    val viewerParticipantIds = (
+        liveRoom.remoteParticipants.values.mapNotNull { it.identity?.value } +
+            listOfNotNull(repository.currentUserId())
+        ).distinct()
+    LaunchedEffect(showViewersDialog, viewerParticipantIds) {
+        if (showViewersDialog) {
+            viewerProfilesLoading = true
+            viewerProfilesError = null
+            try {
+                viewerProfiles = withContext(Dispatchers.IO) {
+                    repository.loadPublicProfiles(viewerParticipantIds)
+                }
+            } catch (e: Exception) {
+                viewerProfilesError = e.message ?: "تعذر تحميل أسماء المشاهدين"
+            } finally {
+                viewerProfilesLoading = false
+            }
+        }
+    }
     if (showViewersDialog) {
-        val participantIds = liveRoom.remoteParticipants.values.mapNotNull { it.identity?.value }.distinct()
         AlertDialog(
             onDismissRequest = { showViewersDialog = false },
-            title = { Text("الموجودون في البث (${participantIds.size + if (isHost) 1 else 0})") },
+            title = { Text("المشاهدون (${viewerParticipantIds.size})") },
             text = {
-                Column {
-                    if (isHost) Text("أنت: صاحب البث", fontWeight = FontWeight.Bold)
-                    if (participantIds.isEmpty()) Text("حالياً ماكو مشاهدين غيرك.")
-                    else participantIds.forEachIndexed { index, participantId ->
-                        Text("${index + 1}. $participantId", modifier = Modifier.padding(vertical = 4.dp))
+                Column(
+                    Modifier.fillMaxWidth()
+                        .heightIn(max = 350.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    if (viewerProfilesLoading) {
+                        Box(Modifier.fillMaxWidth().padding(14.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = Brand, modifier = Modifier.size(22.dp))
+                        }
+                    } else if (viewerProfilesError != null) {
+                        Text(viewerProfilesError!!, color = Brand, fontSize = 12.sp)
+                    } else if (viewerProfiles.isEmpty()) {
+                        Text("لا توجد حسابات ظاهرة حالياً.", color = Muted, fontSize = 12.sp)
+                    } else {
+                        viewerProfiles.forEach { viewer ->
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFFF3F0F7))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                            ) {
+                                Text(
+                                    viewer.displayName.ifBlank { viewer.username.ifBlank { "مستخدم" } },
+                                    color = Ink,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    "ID: " + viewer.publicId.takeIf { it > 0L }?.toString()?.padStart(8, '0').orEmpty().ifBlank { "غير متاح" },
+                                    color = Muted,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
                     }
                 }
             },
@@ -3807,6 +3921,9 @@ private fun VideoLiveRoomStage(state: VideoLiveRoomStageState) {
     val broadcastOwnerId = state.broadcastOwnerId
     val battleError = state.battleError
     val liveBattleState = state.liveBattleState
+    var battleCancelling by remember(roomName) { mutableStateOf(false) }
+    var battleCancelRequested by remember(roomName) { mutableStateOf(false) }
+    LaunchedEffect(liveBattleState?.id) { battleCancelRequested = false }
     val showBattleResult = state.showBattleResult
     val battleOpponentRoom = state.battleOpponentRoom
     val battleOpponentVideoTrack = state.battleOpponentVideoTrack
@@ -3818,32 +3935,37 @@ private fun VideoLiveRoomStage(state: VideoLiveRoomStageState) {
     val onRequestMicPermission = state.onRequestMicPermission
 Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Keep challenger on the left and opponent on the right on both devices.
-        if (liveBattleState?.status == "active" && battleOpponentRoom != null) {
+        if ((liveBattleState?.status == "active" || liveBattleState?.status == "completed") &&
+            battleOpponentRoom != null && liveBattleState != null) {
+            val battle = liveBattleState!!
             val mainTrack = if ((isHost || credentials?.role == "guest") && cameraEnabled) localVideoTrack else remoteVideoTrack
-            val isChallengerRoom = roomName == liveBattleState?.challengerRoomKey
-            // Match the TikTok battle canvas: two portrait feeds side-by-side in a
-            // centered landscape frame, leaving black space above and below for live UI.
-            Row(
-                Modifier.fillMaxSize()
-                    .clip(RoundedCornerShape(0.dp))
-                    .background(Color.Black)
-            ) {
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    if (isChallengerRoom) {
-                        LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
-                            mirror = false)
-                    } else {
-                        LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
-                    }
-                }
-                Box(Modifier.width(2.dp).fillMaxHeight().background(Color(0xFFFFD36B)))
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    if (isChallengerRoom) {
-                        LiveKitRemoteVideo(battleOpponentRoom!!, battleOpponentVideoTrack, Modifier.fillMaxSize())
-                    } else {
-                        LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(),
-                            mirror = (isHost || credentials?.role == "guest") && cameraEnabled)
-                    }
+            val isChallengerRoom = roomName == battle.challengerRoomKey
+            val localCameraMirror = (isHost || credentials?.role == "guest") && cameraEnabled
+            // Keep the broadcaster video full-screen. The two PK participants are
+            // shown in compact floating camera windows instead of splitting the canvas.
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(), mirror = false)
+
+                Row(
+                    Modifier.align(Alignment.TopCenter)
+                        .padding(top = 150.dp, start = 10.dp, end = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    LiveBattleCameraTile(
+                        room = if (isChallengerRoom) liveRoom else battleOpponentRoom!!,
+                        track = if (isChallengerRoom) mainTrack else battleOpponentVideoTrack,
+                        title = battle.challengerName,
+                        accent = Color(0xFF1DBCE4),
+                        mirror = isChallengerRoom && localCameraMirror
+                    )
+                    LiveBattleCameraTile(
+                        room = if (isChallengerRoom) battleOpponentRoom!! else liveRoom,
+                        track = if (isChallengerRoom) battleOpponentVideoTrack else mainTrack,
+                        title = battle.opponentName,
+                        accent = Color(0xFFFF2E86),
+                        mirror = !isChallengerRoom && localCameraMirror
+                    )
                 }
             }
         } else {
@@ -4048,7 +4170,13 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x66000000)).padding(horizontal = 8.dp, vertical = 5.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clip(RoundedCornerShape(18.dp))
+                        .background(Color(0x66000000))
+                        .clickable { showViewersDialog = true }
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                ) {
                     Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
                     Text("  ${liveRoom.remoteParticipants.size + if (isHost) 1 else 0}", color = Color.White, fontSize = 11.sp)
                 }
@@ -4112,9 +4240,29 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                 battle = battle,
                 currentUserId = repository.currentUserId().orEmpty(),
                 showResult = showBattleResult,
+                cancelling = battleCancelling || battleCancelRequested,
+                onCancel = {
+                    val battleToCancel = liveBattleState
+                    if (battleToCancel != null && !battleCancelling && !battleCancelRequested) {
+                        scope.launch {
+                            battleCancelling = true
+                            connectionError = null
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    repository.cancelLiveBattleInvite(battleToCancel.id)
+                                }
+                                battleCancelRequested = true
+                            } catch (e: Exception) {
+                                connectionError = e.message ?: "تعذر إلغاء التحدي"
+                            } finally {
+                                battleCancelling = false
+                            }
+                        }
+                    }
+                },
                 modifier = Modifier.align(Alignment.TopCenter)
                     .padding(horizontal = 0.dp)
-                    .padding(top = 172.dp)
+                    .padding(top = if (battle.status == "active" || battle.status == "completed") 318.dp else 172.dp)
             )
         }
 
