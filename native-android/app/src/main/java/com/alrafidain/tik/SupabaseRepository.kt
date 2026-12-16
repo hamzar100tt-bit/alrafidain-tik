@@ -1479,7 +1479,7 @@ class SupabaseRepository(private val context: Context) {
         }
     }
     fun sendLiveRoomGuestControl(roomKey: String, guestUserId: String, action: String) {
-        if (action !in setOf("mute_microphone", "disable_camera", "flip_camera")) {
+        if (action !in setOf("mute_microphone", "disable_camera")) {
             throw IOException("أمر التحكم بالضيف غير صالح")
         }
         liveGuestRpc("send_live_room_guest_control", JSONObject()
