@@ -3934,7 +3934,7 @@ private fun VideoLiveRoomStage(state: VideoLiveRoomStageState) {
     val onRequestCameraPermission = state.onRequestCameraPermission
     val onRequestMicPermission = state.onRequestMicPermission
 Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // Keep challenger on the left and opponent on the right on both devices.
+        // Keep the current broadcaster as the full-screen layer and float both PK feeds above it.
         if ((liveBattleState?.status == "active" || liveBattleState?.status == "completed") &&
             battleOpponentRoom != null && liveBattleState != null) {
             val battle = liveBattleState!!
@@ -4178,7 +4178,7 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                         .padding(horizontal = 8.dp, vertical = 5.dp)
                 ) {
                     Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    Text("  ${liveRoom.remoteParticipants.size + if (isHost) 1 else 0}", color = Color.White, fontSize = 11.sp)
+                    Text("  ${liveRoom.remoteParticipants.size + 1}", color = Color.White, fontSize = 11.sp)
                 }
                 if (isHost) {
                     Box {
