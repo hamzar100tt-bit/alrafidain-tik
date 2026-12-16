@@ -6,6 +6,7 @@ on:
     branches:
       - preview/merged-official-test-706
       - fix/full-merged-707-video-verifyerror-20261215
+      - preview/710-challenge-pip-viewers-20261216
     paths:
       - "native-android/**"
       - ".github/workflows/android-native.yml"
@@ -33,7 +34,7 @@ jobs:
       - name: Build debug preview APK
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-        run: gradle -p native-android -PAPP_VERSION_CODE=706 :app:assembleDebug
+        run: gradle -p native-android -PAPP_VERSION_CODE=711 :app:assembleDebug
 
       - name: Print preview signing certificate SHA-1
         run: gradle -p native-android :app:signingReport
@@ -41,7 +42,7 @@ jobs:
       - name: Upload preview APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: alrafidain-tik-preview-706
+          name: alrafidain-tik-preview-711
           path: native-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
