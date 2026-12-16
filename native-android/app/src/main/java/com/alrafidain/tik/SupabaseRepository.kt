@@ -198,10 +198,6 @@ class SupabaseRepository(private val context: Context) {
             .put("p_room_key", roomKey).put("p_guest_user_id", guestUserId))
     }
 
-    fun leaveLiveRoomGuest(roomKey: String) {
-        liveGuestRpc("leave_live_room_guest", JSONObject().put("p_room_key", roomKey))
-    }
-
     fun loadLiveRoomGuestRequests(roomKey: String): List<LiveRoomGuestRequest> {
         val encoded = java.net.URLEncoder.encode(roomKey, "UTF-8")
         val rooms = publicRows("live_rooms?room_key=eq.$encoded&is_live=eq.true&select=id&limit=1")
