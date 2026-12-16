@@ -64,4 +64,43 @@ revoke all on function public.send_live_room_guest_control(text, uuid, text)
 grant execute on function public.send_live_room_guest_control(text, uuid, text)
   to authenticated;
 
+-- Let an approved guest leave their own seat without host intervention.
+create or replace function public.leave_live_room_guest(p_room_key text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_room_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'سجّل الدخول أولاً';
+  end if;
+
+  select id into v_room_id
+  from public.live_rooms
+  where room_key = p_room_key and is_live = true;
+
+  if v_room_id is null then
+    raise exception 'الغرفة غير موجودة أو انتهى البث';
+  end if;
+
+  update public.live_video_guest_requests
+  set status = 'left'
+  where room_id = v_room_id
+    and requester_id = auth.uid()
+    and status = 'approved';
+
+  if not found then
+    raise exception 'أنت لست ضيفاً نشطاً في هذا البث';
+  end if;
+
+  return jsonb_build_object('ok', true, 'status', 'left');
+end;
+$;
+
+revoke all on function public.leave_live_room_guest(text) from public, anon;
+grant execute on function public.leave_live_room_guest(text) to authenticated;
+
 notify pgrst, 'reload schema';
