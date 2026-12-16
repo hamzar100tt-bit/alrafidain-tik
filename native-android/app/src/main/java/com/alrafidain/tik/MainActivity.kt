@@ -3239,7 +3239,7 @@ private fun VideoLiveRoomScreen(
                                 repository.requestLiveKitToken(roomName, "viewer")
                             }
                             withContext(Dispatchers.IO) {
-                                repository.removeLiveRoomGuest(roomName, guestId)
+                                repository.leaveLiveRoomGuest(roomName)
                             }
                             guestRequestStatus = "removed"
                             credentials = viewerAuth
