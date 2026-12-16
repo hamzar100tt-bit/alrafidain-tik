@@ -1,4 +1,5 @@
 name: Publish Alrafidain Tik official 712
+# Signed production build from the validated preview branch.
 
 on:
   push:
