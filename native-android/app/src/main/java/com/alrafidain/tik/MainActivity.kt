@@ -4364,7 +4364,30 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
             }
         } else {
             Box(
-                Modifier.align(Alignment.TopStart).padding(top = 132.dp, start = 12.dp)        guestMessage?.let { msg ->
+                Modifier.align(Alignment.TopStart).padding(top = 132.dp, start = 12.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(Color(0xCC47236D))
+                    .clickable(enabled = !guestBusy && guestRequestStatus != "pending" && guestRequestStatus != "approved") {
+                        scope.launch {
+                            guestBusy = true
+                            guestMessage = null
+                            try {
+                                guestRequestStatus = withContext(Dispatchers.IO) { repository.requestLiveRoomGuest(roomName) }
+                                guestMessage = "تم إرسال طلب الانضمام. انتظر موافقة صاحب البث."
+                            } catch (e: Exception) { guestMessage = e.message ?: "تعذر إرسال طلب الضيف" }
+                            finally { guestBusy = false }
+                        }
+                    }.padding(horizontal = 13.dp, vertical = 9.dp)
+            ) {
+                Text(when (guestRequestStatus) {
+                    "pending" -> "⏳ طلبك قيد الانتظار"
+                    "approved" -> "✓ تمت الموافقة"
+                    "rejected" -> "تم رفض الطلب"
+                    "removed" -> "انتهت مشاركتك"
+                    else -> if (guestBusy) "جارٍ الإرسال..." else "🎥 طلب الصعود كضيف"
+                }, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        guestMessage?.let { msg ->
             Text(msg, color = Color.White, fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 175.dp, start = 12.dp, end = 12.dp)
                     .clip(RoundedCornerShape(10.dp)).background(Color(0xCC21162B)).padding(8.dp))
