@@ -1,6 +1,13 @@
 name: Publish Alrafidain Tik official 712
 
 on:
+  push:
+    branches:
+      - release/712-full-integrated
+    paths:
+      - ".github/workflows/release-712.yml"
+      - "native-android/**"
+      - "supabase/migrations/**"
   workflow_dispatch:
 
 permissions:
