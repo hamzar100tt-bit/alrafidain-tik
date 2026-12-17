@@ -2277,7 +2277,7 @@ private fun LiveBattleScoreBoard(
     val animatedFraction by androidx.compose.animation.core.animateFloatAsState(
         targetValue = targetFraction,
         animationSpec = androidx.compose.animation.core.tween(
-            durationMillis = 650,
+            durationMillis = 450,
             easing = androidx.compose.animation.core.FastOutSlowInEasing
         ),
         label = "live-battle-score-marker"
@@ -2285,125 +2285,147 @@ private fun LiveBattleScoreBoard(
     val isCompleted = battle.status == "completed"
     val seconds = if (battle.status == "pending") battle.inviteRemainingSeconds else battle.remainingSeconds
     val timerText = String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
+    val canCancel = (battle.status == "pending" && battle.challengerId == currentUserId) ||
+        (battle.status in setOf("active", "completed") &&
+            (battle.challengerId == currentUserId || battle.opponentId == currentUserId))
+    val resultText = when {
+        battle.winnerId.isNullOrBlank() -> "تعادل"
+        battle.winnerId == currentUserId -> "فزت"
+        else -> "خسرت"
+    }
 
-    Column(modifier = modifier.widthIn(max = 320.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        // Countdown remains visible directly above the battle ribbon.
-        Box(
-            Modifier.padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xCC17131F))
-                .padding(horizontal = 8.dp, vertical = 2.dp)
+    // One unified scoreboard: both players, live scores, timer and cancel action.
+    // The slim color split is part of this same bar and follows the real score ratio.
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 380.dp)
+            .height(62.dp)
+            .clip(RoundedCornerShape(17.dp))
+            .background(Color(0xED17131F))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(17.dp))
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(start = 9.dp, end = 5.dp, top = 5.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                if (isCompleted) "انتهى التحدي" else "⏱ $timerText",
-                color = Color.White,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        // Compact TikTok-style ribbon: the pink/blue split follows live gift scores.
-        if (showResult && isCompleted) {
-            val isDraw = battle.winnerId.isNullOrBlank()
-            val iWon = battle.winnerId == currentUserId
-            val myStreak = if (battle.challengerId == currentUserId) battle.challengerWinStreak else battle.opponentWinStreak
-            Box(
-                Modifier.padding(top = 7.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (iWon) Color(0xE82B7B45) else if (isDraw) Color(0xE86B5A2A) else Color(0xE83B2632))
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            Column(
+                Modifier.weight(1f).padding(horizontal = 3.dp),
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        when {
-                            isDraw -> "🤝 تعادل!"
-                            iWon -> "👑 فزت بالتحدي!"
-                            else -> "😢 خسرت التحدي"
-                        },
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Black
-                    )
-                    if (iWon && myStreak > 0) {
-                        Text(
-                            "🔥 سلسلة انتصارات: $myStreak",
-                            color = Color(0xFFFFE39A),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
+                Text(
+                    battle.challengerName.ifBlank { "المتحدي" },
+                    color = Color(0xFF48D7EA),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+                Text(
+                    formatLiveGiftValue(battle.challengerScore),
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1
+                )
+            }
+
+            Column(
+                Modifier.width(66.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(Color(0xFF09090D))
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    when {
+                        isCompleted && showResult -> resultText
+                        isCompleted -> "انتهى"
+                        battle.status == "pending" -> "دعوة"
+                        else -> "مباشر"
+                    },
+                    color = Color(0xFFFFD36A),
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                Text(
+                    if (isCompleted) "✓" else timerText,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1
+                )
+            }
+
+            Column(
+                Modifier.weight(1f).padding(horizontal = 3.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    battle.opponentName.ifBlank { "المنافس" },
+                    color = Color(0xFFFF5C9D),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End
+                )
+                Text(
+                    formatLiveGiftValue(battle.opponentScore),
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                    textAlign = TextAlign.End
+                )
+            }
+
+            if (canCancel) {
+                IconButton(
+                    onClick = onCancel,
+                    enabled = !cancelling,
+                    modifier = Modifier.size(31.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xCC79283F))
+                ) {
+                    if (cancelling) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = if (battle.status == "pending") "إلغاء الدعوة" else "إلغاء التحدي",
+                            tint = Color.White,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
             }
         }
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth().height(28.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(Color(0xFF1DBCE4))
+
+        Row(
+            Modifier.align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(bottomStart = 17.dp, bottomEnd = 17.dp))
         ) {
-            val markerSize = 20.dp
             Box(
-                Modifier.fillMaxHeight()
-                    .width(maxWidth * animatedFraction)
+                Modifier.weight(animatedFraction.coerceAtLeast(0.001f))
+                    .fillMaxHeight()
+                    .background(Color(0xFF16BEDB))
+            )
+            Box(
+                Modifier.weight((1f - animatedFraction).coerceAtLeast(0.001f))
+                    .fillMaxHeight()
                     .background(Color(0xFFFF2E86))
             )
-            Row(
-                Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    formatLiveGiftValue(battle.challengerScore),
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Black
-                )
-                if (isCompleted) {
-                    Text("انتهى", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-                Text(
-                    formatLiveGiftValue(battle.opponentScore),
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Black
-                )
-            }
-            Box(
-                Modifier.align(Alignment.CenterStart)
-                    .offset(x = (maxWidth - markerSize) * animatedFraction)
-                    .size(markerSize)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = .96f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Default.Bolt,
-                    contentDescription = "مؤشر نتيجة التحدي",
-                    tint = Color(0xFFFFB52E),
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-        val canCancel = (battle.status == "pending" && battle.challengerId == currentUserId) ||
-            (battle.status in setOf("active", "completed") &&
-                (battle.challengerId == currentUserId || battle.opponentId == currentUserId))
-        if (canCancel) {
-            TextButton(
-                onClick = onCancel,
-                enabled = !cancelling,
-                modifier = Modifier.padding(top = 4.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xCC79283F))
-            ) {
-                Text(
-                    when {
-                        cancelling -> "جارٍ إلغاء التحدي..."
-                        battle.status == "pending" -> "إلغاء الدعوة"
-                        else -> "إلغاء التحدي"
-                    },
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
         }
     }
 }
@@ -2412,9 +2434,6 @@ private fun LiveBattleScoreBoard(
 private fun LiveBattleCameraTile(
     room: Room,
     track: VideoTrack?,
-    title: String,
-    score: Long,
-    accent: Color,
     mirror: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -2426,20 +2445,6 @@ private fun LiveBattleCameraTile(
             .border(1.dp, Color(0xFF080808), RoundedCornerShape(2.dp))
     ) {
         LiveKitRemoteVideo(room, track, Modifier.fillMaxSize(), mirror = mirror)
-        Row(
-            Modifier.align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(30.dp)
-                .background(accent)
-                .padding(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(formatLiveGiftValue(score), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
-            Text(title.ifBlank { "مستخدم" }, color = Color.White, fontSize = 11.sp,
-                fontWeight = FontWeight.Bold, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        }
     }
 }
 
@@ -4015,18 +4020,12 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                     LiveBattleCameraTile(
                         room = if (isChallengerRoom) liveRoom else battleOpponentRoom!!,
                         track = if (isChallengerRoom) mainTrack else battleOpponentVideoTrack,
-                        title = battle.challengerName,
-                        score = battle.challengerScore,
-                        accent = Color(0xFFFF2E86),
                         mirror = isChallengerRoom && localCameraMirror,
                         modifier = Modifier.weight(1f)
                     )
                     LiveBattleCameraTile(
                         room = if (isChallengerRoom) battleOpponentRoom!! else liveRoom,
                         track = if (isChallengerRoom) battleOpponentVideoTrack else mainTrack,
-                        title = battle.opponentName,
-                        score = battle.opponentScore,
-                        accent = Color(0xFF13C6D2),
                         mirror = !isChallengerRoom && localCameraMirror,
                         modifier = Modifier.weight(1f)
                     )
