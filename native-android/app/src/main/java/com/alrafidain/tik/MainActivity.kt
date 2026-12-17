@@ -2294,30 +2294,31 @@ private fun LiveBattleScoreBoard(
         else -> "خسرت"
     }
 
-    // One unified scoreboard: both players, live scores, timer and cancel action.
-    // The slim color split is part of this same bar and follows the real score ratio.
+    // Compact single-row scoreboard. Each element has reserved space so the
+    // cancel control cannot cover a team name and the timer never gets clipped.
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .widthIn(max = 380.dp)
-            .height(62.dp)
-            .clip(RoundedCornerShape(17.dp))
+            .widthIn(max = 360.dp)
+            .height(70.dp)
+            .clip(RoundedCornerShape(16.dp))
             .background(Color(0xED17131F))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(17.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
     ) {
         Row(
-            Modifier.fillMaxSize().padding(start = 9.dp, end = 5.dp, top = 5.dp, bottom = 8.dp),
+            Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // First item is the right-hand team in the Arabic RTL layout.
             Column(
-                Modifier.weight(1f).padding(horizontal = 3.dp),
+                Modifier.weight(1f).padding(horizontal = 4.dp),
                 horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
                     battle.challengerName.ifBlank { "المتحدي" },
                     color = Color(0xFF48D7EA),
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -2332,10 +2333,11 @@ private fun LiveBattleScoreBoard(
             }
 
             Column(
-                Modifier.width(66.dp)
+                Modifier.width(82.dp)
+                    .height(48.dp)
                     .clip(RoundedCornerShape(11.dp))
                     .background(Color(0xFF09090D))
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                    .padding(horizontal = 3.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -2347,28 +2349,29 @@ private fun LiveBattleScoreBoard(
                         else -> "مباشر"
                     },
                     color = Color(0xFFFFD36A),
-                    fontSize = 8.sp,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )
                 Text(
                     if (isCompleted) "✓" else timerText,
                     color = Color.White,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Black,
                     maxLines = 1
                 )
             }
 
+            // Opponent on the left, with its own reserved width.
             Column(
-                Modifier.weight(1f).padding(horizontal = 3.dp),
+                Modifier.weight(1f).padding(horizontal = 4.dp),
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
                     battle.opponentName.ifBlank { "المنافس" },
                     color = Color(0xFFFF5C9D),
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -2384,17 +2387,19 @@ private fun LiveBattleScoreBoard(
                 )
             }
 
+            // A small fixed cancel slot replaces IconButton's 48dp minimum
+            // touch target, which previously pushed over the opponent label.
             if (canCancel) {
-                IconButton(
-                    onClick = onCancel,
-                    enabled = !cancelling,
-                    modifier = Modifier.size(31.dp)
+                Box(
+                    Modifier.size(27.dp)
                         .clip(CircleShape)
                         .background(Color(0xCC79283F))
+                        .clickable(enabled = !cancelling, onClick = onCancel),
+                    contentAlignment = Alignment.Center
                 ) {
                     if (cancelling) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(13.dp),
                             color = Color.White,
                             strokeWidth = 2.dp
                         )
@@ -2403,18 +2408,19 @@ private fun LiveBattleScoreBoard(
                             Icons.Default.Close,
                             contentDescription = if (battle.status == "pending") "إلغاء الدعوة" else "إلغاء التحدي",
                             tint = Color.White,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
             }
         }
 
+        // Thin unified score balance indicator.
         Row(
             Modifier.align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .height(4.dp)
-                .clip(RoundedCornerShape(bottomStart = 17.dp, bottomEnd = 17.dp))
+                .clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))
         ) {
             Box(
                 Modifier.weight(animatedFraction.coerceAtLeast(0.001f))
