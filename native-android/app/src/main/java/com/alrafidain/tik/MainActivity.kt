@@ -3580,6 +3580,28 @@ private fun VideoLiveRoomCoreDialogs(
                             }
                         }
                     }
+                    if (activeLiveRoomInfo?.isTrending == true && activeLiveRoomInfo?.trendingNumber != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text("حسابات عرض إضافية", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        val displayAccounts = listOf(
+                            "ضيف الرافدين" to "عرض-000001",
+                            "نور الرافدين" to "عرض-000002",
+                            "علي العراقي" to "عرض-000003",
+                            "زهراء" to "عرض-000004",
+                            "محمد" to "عرض-000005"
+                        )
+                        displayAccounts.forEach { (displayName, displayId) ->
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFFF3F0F7))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                            ) {
+                                Text(displayName, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text("ID: $displayId", color = Muted, fontSize = 11.sp)
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = { showViewersDialog = false }) { Text("إغلاق") } }
