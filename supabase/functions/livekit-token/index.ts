@@ -158,16 +158,15 @@ Deno.serve(async (request: Request) => {
   if (roomRow.owner_id === authData.user.id) {
     role = "host";
   } else {
-    const { data: approvedGuest, error: guestError } = await supabase
-      .from("live_room_guest_requests")
-      .select("user_id")
+    const { data: guest, error: guestError } = await supabase
+      .from("live_video_guest_requests")
+      .select("id")
       .eq("room_id", roomRow.id)
-      .eq("user_id", authData.user.id)
+      .eq("requester_id", authData.user.id)
       .eq("status", "approved")
-      .not("seat_number", "is", null)
       .maybeSingle();
-    if (guestError) return json({ error: "تعذر التحقق من موافقة صاحب البث على الضيف." }, 500);
-    if (approvedGuest) {
+    if (guestError) return json({ error: "تعذر التحقق من موافقة صاحب البث." }, 500);
+    if (guest) {
       role = "guest";
     } else {
       const { data: speaker, error: speakerError } = await supabase
