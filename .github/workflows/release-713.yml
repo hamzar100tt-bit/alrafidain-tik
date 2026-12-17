@@ -91,6 +91,18 @@ jobs:
           test "$OLD_CERT" = "$NEW_CERT"
           echo "Official signing certificate matches release 712."
 
+
+      - name: Point official 713 tag at the exact release source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git tag -f android-release-713 "$GITHUB_SHA"
+          git push --force origin refs/tags/android-release-713
+          TAG_SHA="$(git ls-remote origin refs/tags/android-release-713 | awk '{print $1}')"
+          test "$TAG_SHA" = "$GITHUB_SHA"
+
       - name: Publish signed official GitHub release 713
         uses: softprops/action-gh-release@v2
         with:
