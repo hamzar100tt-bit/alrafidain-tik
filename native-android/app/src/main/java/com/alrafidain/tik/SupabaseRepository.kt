@@ -66,7 +66,7 @@ data class LiveGiftRoomStats(
 data class LiveKitCredentials(val serverUrl: String, val participantToken: String, val room: String, val role: String)
 data class LiveRoomGuestRequest(val userId: String, val status: String, val seatNumber: Int?)
 
-data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null, val isTrending: Boolean = false, val trendingNumber: Int? = null)
+data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null, val isTrending: Boolean = false, val trendingNumber: Int? = null, val displayViewerCount: Int? = null)
 data class LiveBattleState(
     val id: String,
     val status: String,
@@ -236,7 +236,7 @@ class SupabaseRepository(private val context: Context) {
     }
 
     fun loadLiveRooms(): List<LiveRoomInfo> {
-        val rows = publicRows("live_rooms?is_live=eq.true&room_type=in.(video,private_video)&select=id,title,room_key,room_type,owner_id,cover_url,created_at,is_trending,trending_number&order=is_trending.desc,trending_number.asc,created_at.desc&limit=50")
+        val rows = publicRows("live_rooms?is_live=eq.true&room_type=in.(video,private_video)&select=id,title,room_key,room_type,owner_id,cover_url,created_at,is_trending,trending_number,display_viewer_count&order=is_trending.desc,trending_number.asc,created_at.desc&limit=50")
         val roomRows = (0 until rows.length()).map { rows.getJSONObject(it) }
         val ownerIds = roomRows.map { it.optString("owner_id") }.filter { it.isNotBlank() }.distinct()
         val profiles = runCatching { loadPublicProfiles(ownerIds).associateBy { it.id } }.getOrDefault(emptyMap())
@@ -245,7 +245,7 @@ class SupabaseRepository(private val context: Context) {
             val profile = profiles[ownerId]
             val ownerName = profile?.displayName?.ifBlank { profile.username }?.ifBlank { "مستخدم" } ?: "مستخدم"
             LiveRoomInfo(row.optString("id"), row.optString("title").ifBlank { "بث مباشر" },
-                row.optString("room_key"), row.optString("room_type"), ownerId, ownerName, profile?.avatarUrl, row.optString("cover_url").takeIf { it.isNotBlank() }, row.optBoolean("is_trending", false), if (row.isNull("trending_number")) null else row.optInt("trending_number"))
+                row.optString("room_key"), row.optString("room_type"), ownerId, ownerName, profile?.avatarUrl, row.optString("cover_url").takeIf { it.isNotBlank() }, row.optBoolean("is_trending", false), if (row.isNull("trending_number")) null else row.optInt("trending_number"), if (row.isNull("display_viewer_count")) null else row.optInt("display_viewer_count"))
         }
     }
 
