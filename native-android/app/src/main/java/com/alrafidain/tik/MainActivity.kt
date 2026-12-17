@@ -2426,32 +2426,32 @@ private fun LiveBattleCameraTile(
     room: Room,
     track: VideoTrack?,
     title: String,
+    score: Long,
     accent: Color,
-    mirror: Boolean = false
+    mirror: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(15.dp)
     Box(
-        Modifier.width(112.dp)
-            .height(148.dp)
-            .clip(shape)
+        modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(2.dp))
             .background(Color(0xFF211D27))
-            .border(2.dp, accent, shape)
+            .border(1.dp, Color(0xFF080808), RoundedCornerShape(2.dp))
     ) {
         LiveKitRemoteVideo(room, track, Modifier.fillMaxSize(), mirror = mirror)
-        Box(
-            Modifier.align(Alignment.BottomCenter)
+        Row(
+            Modifier.align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .background(Color(0xCC09070C))
-                .padding(horizontal = 7.dp, vertical = 6.dp)
+                .height(30.dp)
+                .background(accent)
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                title.ifBlank { "مستخدم" },
-                color = Color.White,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
+            Text(formatLiveGiftValue(score), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
+            Text(title.ifBlank { "مستخدم" }, color = Color.White, fontSize = 11.sp,
+                fontWeight = FontWeight.Bold, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
@@ -3989,30 +3989,33 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
             val localCameraMirror = (isHost || credentials?.role == "guest") &&
                 cameraEnabled &&
                 (localVideoTrack as? LocalVideoTrack)?.options?.position == CameraPosition.FRONT
-            // Keep the broadcaster video full-screen. The two PK participants are
-            // shown in compact floating camera windows instead of splitting the canvas.
-            Box(Modifier.fillMaxSize().background(Color.Black)) {
-                LiveKitRemoteVideo(liveRoom, mainTrack, Modifier.fillMaxSize(), mirror = localCameraMirror)
-
+            // Active challenge: exactly two equal side-by-side live feeds.
+            // Guest PiP tiles are intentionally not rendered while the battle is active.
+            BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
                 Row(
-                    Modifier.align(Alignment.TopCenter)
-                        .padding(top = 150.dp, start = 10.dp, end = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Top
+                    Modifier.align(Alignment.Center)
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.42f),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     LiveBattleCameraTile(
                         room = if (isChallengerRoom) liveRoom else battleOpponentRoom!!,
                         track = if (isChallengerRoom) mainTrack else battleOpponentVideoTrack,
                         title = battle.challengerName,
-                        accent = Color(0xFF1DBCE4),
-                        mirror = isChallengerRoom && localCameraMirror
+                        score = battle.challengerScore,
+                        accent = Color(0xFFFF2E86),
+                        mirror = isChallengerRoom && localCameraMirror,
+                        modifier = Modifier.weight(1f)
                     )
                     LiveBattleCameraTile(
                         room = if (isChallengerRoom) battleOpponentRoom!! else liveRoom,
                         track = if (isChallengerRoom) battleOpponentVideoTrack else mainTrack,
                         title = battle.opponentName,
-                        accent = Color(0xFFFF2E86),
-                        mirror = !isChallengerRoom && localCameraMirror
+                        score = battle.opponentScore,
+                        accent = Color(0xFF13C6D2),
+                        mirror = !isChallengerRoom && localCameraMirror,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -4311,7 +4314,7 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
             )
         }
 
-        if (isHost) {
+        if (isHost && liveBattleState?.status !in setOf("active", "completed")) {
             Box(
                 Modifier.align(Alignment.TopEnd).padding(top = 82.dp, end = 12.dp)
                     .clip(RoundedCornerShape(18.dp)).background(Color(0xCC47236D))
