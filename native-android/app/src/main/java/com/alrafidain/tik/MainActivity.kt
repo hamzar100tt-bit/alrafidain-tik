@@ -4229,7 +4229,7 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                         .padding(horizontal = 8.dp, vertical = 5.dp)
                 ) {
                     Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    Text("  ${(liveRoom.remoteParticipants.size + 1) + (configuredViewerCount ?: 0)}", color = Color.White, fontSize = 11.sp)
+                    Text("  " + (activeLiveRoomInfo?.takeIf { it.isTrending }?.trendingNumber?.let { String.format(java.util.Locale.US, "%.1f", it / 1000.0) } ?: ((liveRoom.remoteParticipants.size + 1) + (configuredViewerCount ?: 0)).toString()), color = Color.White, fontSize = 11.sp)
                 }
                 if (isHost) {
                     Box {
