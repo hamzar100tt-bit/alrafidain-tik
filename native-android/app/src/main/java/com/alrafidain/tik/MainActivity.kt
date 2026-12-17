@@ -4223,8 +4223,7 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                         .padding(horizontal = 8.dp, vertical = 5.dp)
                 ) {
                     Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    Text("  ${configuredViewerCount ?: (liveRoom.remoteParticipants.size + 1)}", color = Color.White, fontSize = 11.sp)
-                    if (configuredViewerCount != null) Text("تجريبي", color = Color(0xFFFFD36B), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text("  ${(liveRoom.remoteParticipants.size + 1) + (configuredViewerCount ?: 0)}", color = Color.White, fontSize = 11.sp)
                 }
                 if (isHost) {
                     Box {
