@@ -893,7 +893,7 @@ private fun LiveRoomDirectoryScreen(
     onOpenRoom: (LiveRoomInfo) -> Unit
 ) {
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF09070D))
+        Modifier.fillMaxSize().background(Color.White)
             .statusBarsPadding().padding(bottom = 96.dp)
     ) {
         Row(
@@ -901,13 +901,13 @@ private fun LiveRoomDirectoryScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, "رجوع إلى الرئيسية", tint = Color.White)
+                Icon(Icons.Default.ArrowBack, "رجوع إلى الرئيسية", tint = Color(0xFF17131B))
             }
             Spacer(Modifier.weight(1f))
-            Text(if (selectedRoomType == "private_video") "بث خاص" else "بث عام", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+            Text(if (selectedRoomType == "private_video") "بث خاص" else "بث عام", color = Color(0xFF17131B), fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onSearchToggle) {
-                Icon(Icons.Default.Search, "بحث عن غرفة", tint = Color.White)
+                Icon(Icons.Default.Search, "بحث عن غرفة", tint = Color(0xFF17131B))
             }
         }
         if (searchOpen) {
@@ -928,17 +928,17 @@ private fun LiveRoomDirectoryScreen(
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp)
                 .clip(RoundedCornerShape(26.dp))
-                .background(Color(0xFF211D29))
+                .background(Color(0xFFF2F2F5))
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(Icons.Default.Videocam, null, tint = Brand, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(10.dp))
-            Text(if (selectedRoomType == "private_video") "غرف الفيديو الخاص" else "غرف البث العام", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(if (selectedRoomType == "private_video") "غرف الفيديو الخاص" else "غرف البث العام", color = Color(0xFF17131B), fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Spacer(Modifier.weight(1f))
-            Text("${rooms.size} غرفة", color = Color(0xFFC9B5D4), fontSize = 12.sp)
+            Text("${rooms.size} غرفة", color = Color(0xFF77717D), fontSize = 12.sp)
         }
-        Text(if (selectedRoomType == "private_video") "ادخل البث مقابل 150 ماسة" else "ادخل البث العام مجاناً", color = Color(0xFFFFC04D), modifier = Modifier.padding(18.dp))
+        Text(if (selectedRoomType == "private_video") "ادخل البث مقابل 150 ماسة" else "ادخل البث العام مجاناً", color = Color(0xFF9A6500), modifier = Modifier.padding(18.dp))
         when {
             loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Brand)
@@ -948,11 +948,11 @@ private fun LiveRoomDirectoryScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Text(error, color = Color.White)
-                TextButton(onClick = onRetry) { Text("إعادة المحاولة", color = Color.White) }
+                Text(error, color = Color(0xFF17131B))
+                TextButton(onClick = onRetry) { Text("إعادة المحاولة", color = Color(0xFF1687E8)) }
             }
             rooms.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("ماكو غرف مباشرة حالياً", color = Color.LightGray)
+                Text("ماكو غرف مباشرة حالياً", color = Color(0xFF77717D))
             }
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
@@ -975,14 +975,14 @@ private fun LiveRoomDirectoryScreen(
                 onClick = { onSelectRoomType("video") },
                 modifier = Modifier.weight(1f).height(38.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = if (selectedRoomType == "video") Color(0xFF1687E8) else Color(0xFF302A38)),
+                colors = ButtonDefaults.buttonColors(containerColor = if (selectedRoomType == "video") Color(0xFF1687E8) else Color(0xFFE9E7ED), contentColor = if (selectedRoomType == "video") Color.White else Color(0xFF28232D)),
                 shape = RoundedCornerShape(22.dp)
             ) { Text("البث العام", maxLines = 1, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             Button(
                 onClick = { onSelectRoomType("private_video") },
                 modifier = Modifier.weight(1f).height(38.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = if (selectedRoomType == "private_video") Brand else Color(0xFF302A38)),
+                colors = ButtonDefaults.buttonColors(containerColor = if (selectedRoomType == "private_video") Brand else Color(0xFFE9E7ED), contentColor = if (selectedRoomType == "private_video") Color.White else Color(0xFF28232D)),
                 shape = RoundedCornerShape(22.dp)
             ) { Text("البث الخاص", maxLines = 1, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         }
@@ -1008,7 +1008,7 @@ private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, onClick: () ->
     val cardColors = listOf(Color(0xFF573C67), Color(0xFF17456A), Color(0xFF70483E))
     Column(
         Modifier.clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF251B2B))
+            .background(Color(0xFFF5F4F7))
             .clickable(onClick = onClick)
     ) {
         Box(
@@ -1039,11 +1039,11 @@ private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, onClick: () ->
                 fontSize = 11.sp
             )
         }
-        Text(room.title, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
+        Text(room.title, color = Color(0xFF17131B), fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
         if (room.isTrending && room.trendingNumber != null) {
             Text(
                 "🔥 رقم الترند: ${room.trendingNumber}  •  حسابات تجريبية",
-                color = Color(0xFFFFD36B),
+                color = Color(0xFF9A6500),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 8.dp, bottom = 6.dp).clickable { showTrendingSamples = true }
@@ -1062,10 +1062,10 @@ private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, onClick: () ->
                 confirmButton = { TextButton(onClick = { showTrendingSamples = false }) { Text("إغلاق") } }
             )
         }
-        Text(if (room.roomType == "private_video") "💎 150 ماسة للدخول" else "دخول مجاني", color = if (room.roomType == "private_video") Color(0xFFFFD36B) else Color(0xFF54D69A), fontSize = 12.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
+        Text(if (room.roomType == "private_video") "💎 150 ماسة للدخول" else "دخول مجاني", color = if (room.roomType == "private_video") Color(0xFF9A6500) else Color(0xFF16865A), fontSize = 12.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
         Text(
             "المضيف: ${room.ownerName}",
-            color = Color.LightGray,
+            color = Color(0xFF77717D),
             fontSize = 11.sp,
             modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
         )
