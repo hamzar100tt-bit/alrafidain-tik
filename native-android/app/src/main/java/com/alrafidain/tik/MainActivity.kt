@@ -3974,6 +3974,7 @@ private fun VideoLiveRoomStage(state: VideoLiveRoomStageState) {
     val battleOpponentVideoTrack = state.battleOpponentVideoTrack
     val guestRequests = state.guestRequests
     val activeLiveRoomInfo = state.activeLiveRoomInfo
+    val configuredViewerCount = activeLiveRoomInfo?.displayViewerCount
     val openBattleRoomPicker = state.openBattleRoomPicker
     val openLiveGiftShop = state.openLiveGiftShop
     val onRequestCameraPermission = state.onRequestCameraPermission
