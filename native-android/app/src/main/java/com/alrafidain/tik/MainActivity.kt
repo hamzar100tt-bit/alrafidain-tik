@@ -3031,7 +3031,8 @@ private fun VideoLiveRoomScreen(
             giftMessage = giftMessageState,
             giftCategory = giftCategoryState,
             selectedGiftKey = selectedGiftKeyState,
-            selectedGiftQuantity = selectedGiftQuantityState
+            selectedGiftQuantity = selectedGiftQuantityState,
+            showDisplayAccounts = activeLiveRoomInfo?.isTrending == true && activeLiveRoomInfo?.trendingNumber != null
         ),
         repository = repository,
         roomName = roomName,
@@ -3343,7 +3344,8 @@ private data class VideoLiveRoomDialogState(
     val giftMessage: androidx.compose.runtime.MutableState<String?>,
     val giftCategory: androidx.compose.runtime.MutableState<String>,
     val selectedGiftKey: androidx.compose.runtime.MutableState<String>,
-    val selectedGiftQuantity: androidx.compose.runtime.MutableState<Int>
+    val selectedGiftQuantity: androidx.compose.runtime.MutableState<Int>,
+    val showDisplayAccounts: Boolean
 )
 
 @Composable
@@ -3580,7 +3582,7 @@ private fun VideoLiveRoomCoreDialogs(
                             }
                         }
                     }
-                    if (activeLiveRoomInfo?.isTrending == true && activeLiveRoomInfo?.trendingNumber != null) {
+                    if (state.showDisplayAccounts) {
                         Spacer(Modifier.height(4.dp))
                         Text("حسابات عرض إضافية", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         val displayAccounts = listOf(
