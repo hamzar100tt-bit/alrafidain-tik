@@ -2753,6 +2753,7 @@ private fun VideoLiveRoomScreen(
     var guestControlMenuId by guestControlMenuIdState
     var guestControlBusyId by guestControlBusyIdState
     var activeLiveRoomInfo by remember(roomName) { mutableStateOf<LiveRoomInfo?>(null) }
+    val configuredViewerCount = activeLiveRoomInfo?.displayViewerCount
 
     fun sendGuestControl(targetId: String, action: String, successMessage: String) {
         if (!isHost || guestControlBusyId != null || targetId.isBlank()) return
@@ -4221,7 +4222,8 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                         .padding(horizontal = 8.dp, vertical = 5.dp)
                 ) {
                     Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    Text("  ${liveRoom.remoteParticipants.size + 1}", color = Color.White, fontSize = 11.sp)
+                    Text("  ${configuredViewerCount ?: (liveRoom.remoteParticipants.size + 1)}", color = Color.White, fontSize = 11.sp)
+                    if (configuredViewerCount != null) Text("تجريبي", color = Color(0xFFFFD36B), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                 }
                 if (isHost) {
                     Box {
