@@ -592,7 +592,7 @@ private fun AlrafidainApp() {
                     .height(60.dp),
                 containerColor = when (selected) {
                     1, 3, 4, 7 -> Color.White
-                    2 -> Color(0xFF09070D)
+                    2 -> Color.Transparent
                     else -> Color.Transparent
                 },
                 tonalElevation = 0.dp,
@@ -616,9 +616,9 @@ private fun AlrafidainApp() {
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Brand,
                             selectedTextColor = Brand,
-                            indicatorColor = if (selected in listOf(1, 3, 4, 7)) Color(0xFFFFE7ED) else Color.White.copy(alpha = 0.16f),
-                            unselectedIconColor = if (selected in listOf(1, 3, 4, 7)) Muted else Color.White.copy(alpha = 0.82f),
-                            unselectedTextColor = if (selected in listOf(1, 3, 4, 7)) Muted else Color.White.copy(alpha = 0.82f)
+                            indicatorColor = if (selected in listOf(1, 2, 3, 4, 7)) Color(0xFFFFE7ED) else Color.White.copy(alpha = 0.16f),
+                            unselectedIconColor = if (selected in listOf(1, 2, 3, 4, 7)) Muted else Color.White.copy(alpha = 0.82f),
+                            unselectedTextColor = if (selected in listOf(1, 2, 3, 4, 7)) Muted else Color.White.copy(alpha = 0.82f)
                         )
                     )
                 }
@@ -938,7 +938,6 @@ private fun LiveRoomDirectoryScreen(
             Spacer(Modifier.weight(1f))
             Text("${rooms.size} غرفة", color = Color(0xFF77717D), fontSize = 12.sp)
         }
-        Text(if (selectedRoomType == "private_video") "ادخل البث مقابل 150 ماسة" else "ادخل البث العام مجاناً", color = Color(0xFF9A6500), modifier = Modifier.padding(18.dp))
         when {
             loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Brand)
@@ -1039,30 +1038,15 @@ private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, onClick: () ->
                 fontSize = 11.sp
             )
         }
-        Text(room.title, color = Color(0xFF17131B), fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
         if (room.isTrending && room.trendingNumber != null) {
             Text(
-                "🔥 رقم الترند: ${room.trendingNumber}  •  حسابات تجريبية",
+                String.format(java.util.Locale.US, "%.1f", room.trendingNumber / 1000.0),
                 color = Color(0xFF9A6500),
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 8.dp, bottom = 6.dp).clickable { showTrendingSamples = true }
-            )
-            if (showTrendingSamples) AlertDialog(
-                onDismissRequest = { showTrendingSamples = false },
-                title = { Text("حسابات تجريبية") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("هذه أسماء وبيانات افتراضية للعرض فقط، وليست مشاهدين حقيقيين ولا تدخل في عدّاد البث.")
-                        listOf("ضيف تجريبي 01", "ضيف تجريبي 02", "ضيف تجريبي 03", "ضيف تجريبي 04", "ضيف تجريبي 05").forEach {
-                            Text("• $it", color = Color.DarkGray)
-                        }
-                    }
-                },
-                confirmButton = { TextButton(onClick = { showTrendingSamples = false }) { Text("إغلاق") } }
+                modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 6.dp)
             )
         }
-        Text(if (room.roomType == "private_video") "💎 150 ماسة للدخول" else "دخول مجاني", color = if (room.roomType == "private_video") Color(0xFF9A6500) else Color(0xFF16865A), fontSize = 12.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
         Text(
             "المضيف: ${room.ownerName}",
             color = Color(0xFF77717D),
