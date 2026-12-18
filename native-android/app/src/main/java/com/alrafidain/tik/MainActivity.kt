@@ -4875,6 +4875,7 @@ private fun AdminVideoRoomGrid(
     var error by remember(roomName) { mutableStateOf<String?>(null) }
     var selectedEmptySeat by remember(roomName) { mutableStateOf<Int?>(null) }
     var selectedOccupiedSeat by remember(roomName) { mutableStateOf<Pair<Int, String>?>(null) }
+    var showQueue by remember(roomName) { mutableStateOf(false) }
     var busy by remember(roomName) { mutableStateOf(false) }
     var mutedUsers by remember(roomName) { mutableStateOf<Set<String>>(emptySet()) }
     var cameraOffUsers by remember(roomName) { mutableStateOf<Set<String>>(emptySet()) }
@@ -5004,6 +5005,32 @@ private fun AdminVideoRoomGrid(
             .padding(start = 10.dp, end = 10.dp, top = 164.dp, bottom = 164.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (isModerator) {
+            val pendingCount = requests.count { it.status == "pending" }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("غرفة الإدارة", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier.clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xCC382456))
+                        .clickable { showQueue = true }
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Notifications, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("طلبات الصعود " + pendingCount, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        if (pendingCount > 0) {
+                            Spacer(Modifier.width(5.dp))
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFF3157)))
+                        }
+                    }
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val cohost = cohostId
             AdminRoomSeatCard(
@@ -5104,6 +5131,54 @@ private fun AdminVideoRoomGrid(
                     .padding(horizontal = 8.dp, vertical = 5.dp)
             )
         }
+    }
+
+    if (showQueue) {
+        val pendingQueue = requests.filter { it.status == "pending" }
+        val nextFreeSeat = (3..8).firstOrNull { !lockedSeats.contains(it) && !occupied.containsKey(it) }
+        AlertDialog(
+            onDismissRequest = { if (!busy) showQueue = false },
+            title = { Text("طلبات الصعود إلى غرفة الإدارة") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (pendingQueue.isEmpty()) {
+                        Text("ماكو طلبات معلقة حالياً.")
+                    } else {
+                        Text(if (nextFreeSeat == null) "كل المقاعد ممتلئة. تبقى الطلبات بالانتظار." else "المقعد المتاح التالي: " + nextFreeSeat)
+                        pendingQueue.forEach { request ->
+                            val profile = profiles[request.userId]
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFFF4EFFB)).padding(horizontal = 8.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    profile?.displayName?.ifBlank { profile.username } ?: request.userId.take(8),
+                                    modifier = Modifier.weight(1f), fontSize = 11.sp, fontWeight = FontWeight.Bold
+                                )
+                                TextButton(enabled = !busy && nextFreeSeat != null, onClick = {
+                                    val seat = nextFreeSeat ?: return@TextButton
+                                    approveForSeat(request.userId, seat)
+                                }) { Text("قبول") }
+                                TextButton(enabled = !busy, onClick = {
+                                    scope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                repository.decideLiveRoomVideoSeat(roomName, request.userId, false, 3)
+                                            }
+                                            requests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
+                                        } catch (e: Exception) {
+                                            error = e.message ?: "تعذر رفض الطلب"
+                                        }
+                                    }
+                                }) { Text("رفض", color = Brand) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showQueue = false }) { Text("إغلاق") } }
+        )
     }
 
     val emptySeat = selectedEmptySeat
