@@ -55,6 +55,12 @@ create table if not exists public.live_room_video_seat_locks (
   primary key (room_id, seat_number)
 );
 
+alter table public.live_room_guest_controls
+  drop constraint if exists live_room_guest_controls_action_check;
+alter table public.live_room_guest_controls
+  add constraint live_room_guest_controls_action_check
+  check (action in ('mute_microphone','unmute_microphone','disable_camera','enable_camera'));
+
 alter table public.live_room_video_seat_locks enable row level security;
 revoke all on public.live_room_video_seat_locks from public, anon, authenticated;
 grant select on public.live_room_video_seat_locks to authenticated;
@@ -457,6 +463,10 @@ begin
   set status = 'left', seat_number = null, updated_at = now()
   where room_id = v_room.id and status = 'approved' and requester_id = v_target;
   if not found then raise exception 'هذا المستخدم ليس في مقعد حالياً'; end if;
+  if v_room.is_admin_room and v_room.owner_id = v_user then
+    delete from public.live_room_admins
+    where room_id = v_room.id and user_id = v_target and seat_number = 2;
+  end if;
   return 'left';
 end;
 $$;
@@ -477,7 +487,7 @@ declare
   v_room public.live_rooms%rowtype;
 begin
   if v_user is null then raise exception 'سجّل الدخول أولاً'; end if;
-  if p_action not in ('mute_microphone','disable_camera') then
+  if p_action not in ('mute_microphone','unmute_microphone','disable_camera','enable_camera') then
     raise exception 'أمر التحكم غير صالح';
   end if;
   select * into v_room from public.live_rooms
@@ -491,8 +501,8 @@ begin
     if not exists (
       select 1 from public.live_video_guest_requests
       where room_id = v_room.id and requester_id = p_guest_user_id
-        and status = 'approved' and seat_number between 3 and 8
-    ) then raise exception 'هذا المستخدم ليس ضيفاً نشطاً'; end if;
+        and status = 'approved' and seat_number between 2 and 8
+    ) then raise exception 'هذا المستخدم ليس في مقعد فعّال'; end if;
   else
     if v_room.owner_id <> v_user then raise exception 'فقط صاحب البث يقدر يتحكم بالضيوف'; end if;
     if not exists (
