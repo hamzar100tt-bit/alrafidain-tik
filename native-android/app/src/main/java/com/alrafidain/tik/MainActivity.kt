@@ -2665,7 +2665,7 @@ private fun VideoLiveRoomScreen(
                                     .firstOrNull { it.userId == myId && it.status == "approved" }
                             }
                             val isAdminRoom = activeLiveRoomInfo?.isAdminRoom == true
-                            if (membership == null || (isAdminRoom && membership.seatNumber !in 2..8)) {
+                            if (membership == null || (isAdminRoom && (membership.seatNumber == null || membership.seatNumber !in 2..8))) {
                                 guestActivationStarted = false
                                 throw IllegalStateException("لم يتم تثبيت موافقة مقعدك بعد. حدّث الطلب وحاول مرة ثانية.")
                             }
@@ -2691,9 +2691,12 @@ private fun VideoLiveRoomScreen(
                                 liveRoom.connect(guestAuth.serverUrl, guestAuth.participantToken)
                             }
 
+                                            credentials = guestAuth
                             val cameraStarted = liveRoom.localParticipant.setCameraEnabled(true)
-                            val microphoneStarted = liveRoom.localParticipant.setMicrophoneEnabled(true)
                             cameraEnabled = cameraStarted
+                            val microphoneStarted = runCatching {
+                                liveRoom.localParticipant.setMicrophoneEnabled(true)
+                            }.getOrDefault(false)
                             micEnabled = microphoneStarted
 
                             var publishedTrack: VideoTrack? = null
@@ -2709,12 +2712,6 @@ private fun VideoLiveRoomScreen(
                                 guestActivationStarted = false
                                 throw IllegalStateException("تمت الموافقة، لكن الكاميرا لم تبدأ. اضغط تشغيل الكاميرا وحاول مرة ثانية.")
                             }
-                            if (!microphoneStarted) {
-                                guestActivationStarted = false
-                                throw IllegalStateException("الكاميرا اشتغلت، لكن المايك لم يبدأ. تحقق من إذن المايك.")
-                            }
-
-                            credentials = guestAuth
                             localVideoTrack = publishedTrack
                             liveFilterProcessor = null
                             connected = true
@@ -2722,7 +2719,7 @@ private fun VideoLiveRoomScreen(
                                 isCountableLiveParticipantIdentity(it.identity?.value.orEmpty())
                             }
                             connectionState = "متصل كضيف"
-                            connectionError = null
+                            connectionError = if (microphoneStarted) null else "الكاميرا اشتغلت، لكن المايك لم يبدأ. تحقق من إذن المايك."
                             guestActivationStarted = true
                         }
                     }
@@ -5155,7 +5152,7 @@ private fun AdminVideoRoomGrid(
     ) {
         val currentUserIsApprovedSeat = requests.any {
             it.userId == currentUserId && it.status == "approved" &&
-                (it.seatNumber in 2..8)
+                it.seatNumber != null && it.seatNumber in 2..8
         }
         if (!isHost && currentUserIsApprovedSeat && !cameraEnabled && canRetryGuestActivation) {
             OutlinedButton(
