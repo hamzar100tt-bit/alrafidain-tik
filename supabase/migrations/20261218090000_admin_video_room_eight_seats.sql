@@ -159,11 +159,6 @@ begin
     ) then raise exception 'هذا المقعد مشغول، اختَر مقعداً آخر'; end if;
   end if;
 
-  select count(*) into v_active_count
-  from public.live_video_guest_requests
-  where room_id = v_room.id and status = 'approved' and seat_number between 3 and 8;
-  if v_active_count >= 6 then raise exception 'اكتملت مقاعد الضيوف الستة حالياً'; end if;
-
   select id into v_request_id
   from public.live_video_guest_requests
   where room_id = v_room.id and requester_id = v_user and status = 'pending'
@@ -463,7 +458,7 @@ begin
   set status = 'left', seat_number = null, updated_at = now()
   where room_id = v_room.id and status = 'approved' and requester_id = v_target;
   if not found then raise exception 'هذا المستخدم ليس في مقعد حالياً'; end if;
-  if v_room.is_admin_room and v_room.owner_id = v_user then
+  if v_room.is_admin_room then
     delete from public.live_room_admins
     where room_id = v_room.id and user_id = v_target and seat_number = 2;
   end if;
