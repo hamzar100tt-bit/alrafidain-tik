@@ -2605,7 +2605,7 @@ private fun VideoLiveRoomScreen(
                         remoteVideoTracks = remoteVideoTracks - participantKey
                         remoteVideoTrack = remoteVideoTracks.values.firstOrNull()
                     }
-                    liveParticipantCount = liveRoom.remoteParticipants.size + if (isHost) 1 else 0
+                    liveParticipantCount = 1 + liveRoom.remoteParticipants.size
                 }
                 else -> Unit
             }
@@ -2638,7 +2638,7 @@ private fun VideoLiveRoomScreen(
                 remoteVideoTrack = remoteVideoTracks.values.firstOrNull()
             }
             connected = true
-            liveParticipantCount = liveRoom.remoteParticipants.size + if (isHost) 1 else 0
+            liveParticipantCount = 1 + liveRoom.remoteParticipants.size
             connectionState = "متصل بالغرفة"
             if (isHost && auth.role == "host") {
                 permissionPurpose = "startup"
@@ -2867,7 +2867,7 @@ private fun VideoLiveRoomScreen(
     LaunchedEffect(liveRoom) {
         liveRoom.events.collect { event ->
             if (event is RoomEvent.ParticipantConnected) {
-                liveParticipantCount = liveRoom.remoteParticipants.size + if (isHost) 1 else 0
+                liveParticipantCount = 1 + liveRoom.remoteParticipants.size
                 val joinedId = event.participant.identity?.value.orEmpty()
                 if (joinedId.isNotBlank() && joinedId != repository.currentUserId()) {
                     val joinedProfile = withContext(Dispatchers.IO) {
