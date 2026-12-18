@@ -985,7 +985,11 @@ private fun LiveRoomDirectoryScreen(
                 shape = RoundedCornerShape(22.dp)
             ) { Text("البث الخاص", maxLines = 1, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         }
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Button(
                 onClick = { onCreateVideo(selectedRoomType) },
                 modifier = Modifier.fillMaxWidth(0.72f).height(42.dp),
@@ -995,21 +999,31 @@ private fun LiveRoomDirectoryScreen(
             ) {
                 Icon(Icons.Default.Videocam, null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(5.dp))
-                Text(if (selectedRoomType == "private_video") "بدء بث خاص" else "بدء بث عام", maxLines = 1, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(if (selectedRoomType == "private_video") "بدء بث خاص" else "بدء بث عام",
+                    maxLines = 1, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
-        if (selectedRoomType == "video") {
-            OutlinedButton(
-                onClick = { onCreateVideo("admin_video") },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 3.dp).height(42.dp),
-                border = BorderStroke(1.dp, Color(0xFFFFD36A)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF6E4A00)),
-                shape = RoundedCornerShape(24.dp)
-            ) {
-                Icon(Icons.Default.WorkspacePremium, null, tint = Color(0xFFD6A632), modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(7.dp))
-                Text("إنشاء غرفة الإدارة · مقعدان للإدارة و6 للضيوف", maxLines = 1, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            if (selectedRoomType == "video") {
+                OutlinedButton(
+                    onClick = { onCreateVideo("admin_video") },
+                    modifier = Modifier.fillMaxWidth(0.88f).height(46.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    border = BorderStroke(1.5.dp, Color(0xFFFFD36A)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color(0xFF251936),
+                        contentColor = Color(0xFFFFD36A)
+                    ),
+                    shape = RoundedCornerShape(24.dp)
+                ) {
+                    Icon(Icons.Default.WorkspacePremium, null, tint = Color(0xFFFFD36A),
+                        modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("إنشاء غرفة الإدارة",
+                        maxLines = 1, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(7.dp))
+                    Text("2 إدارة + 6 ضيوف", color = Color.White.copy(alpha = .88f),
+                        maxLines = 1, fontSize = 10.sp)
+                }
             }
-        }
         }
     }
 }
@@ -2730,7 +2744,12 @@ private fun VideoLiveRoomScreen(
                 remoteVideoTrack = remoteVideoTracks.values.firstOrNull()
             }
             connected = true
-            liveParticipantCount = 1 + liveRoom.remoteParticipants.size
+            liveParticipantCount = 1 + liveRoom.remoteParticipants.values.count { participant ->
+                val identity = participant.identity?.value.orEmpty().lowercase()
+                !identity.contains("bot") && !identity.contains("assistant") &&
+                    !identity.contains("qa-") && !identity.contains("test-") &&
+                    !identity.contains("demo-") && !identity.contains("display-")
+            }
             connectionState = "متصل بالغرفة"
             if (isHost && auth.role == "host") {
                 permissionPurpose = "startup"
@@ -2991,7 +3010,12 @@ private fun VideoLiveRoomScreen(
     LaunchedEffect(liveRoom) {
         liveRoom.events.collect { event ->
             if (event is RoomEvent.ParticipantConnected || event is RoomEvent.ParticipantDisconnected) {
-                liveParticipantCount = 1 + liveRoom.remoteParticipants.size
+                liveParticipantCount = 1 + liveRoom.remoteParticipants.values.count { participant ->
+                    val identity = participant.identity?.value.orEmpty().lowercase()
+                    !identity.contains("bot") && !identity.contains("assistant") &&
+                        !identity.contains("qa-") && !identity.contains("test-") &&
+                        !identity.contains("demo-") && !identity.contains("display-")
+                }
             }
             if (event is RoomEvent.ParticipantConnected) {
                 val joinedId = event.participant.identity?.value.orEmpty()
@@ -3683,8 +3707,15 @@ private fun VideoLiveRoomCoreDialogs(
     var viewerProfilesLoading by remember(roomName) { mutableStateOf(false) }
     var viewerProfilesError by remember(roomName) { mutableStateOf<String?>(null) }
     val viewerParticipantIds = (
-        liveRoom.remoteParticipants.values.mapNotNull { it.identity?.value } +
-            listOfNotNull(repository.currentUserId())
+        liveRoom.remoteParticipants.values.mapNotNull { participant ->
+            val identity = participant.identity?.value.orEmpty()
+            val normalized = identity.lowercase()
+            identity.takeIf {
+                !normalized.contains("bot") && !normalized.contains("assistant") &&
+                    !normalized.contains("qa-") && !normalized.contains("test-") &&
+                    !normalized.contains("demo-") && !normalized.contains("display-")
+            }
+        } + listOfNotNull(repository.currentUserId())
         ).distinct()
     LaunchedEffect(showViewersDialog, viewerParticipantIds) {
         if (showViewersDialog) {
@@ -5094,6 +5125,8 @@ private fun AdminVideoRoomGrid(
                 isAdminSeat = true,
                 isLocked = false,
                 isCurrentUser = ownerId == currentUserId,
+                showControl = isModerator && !ownerId.isNullOrBlank() && ownerId != currentUserId,
+                onControlClick = { if (!ownerId.isNullOrBlank()) selectedOccupiedSeat = 1 to ownerId },
                 onClick = {
                     if (!ownerId.isNullOrBlank() && ownerId != currentUserId) {
                         selectedProfileUser = ownerId to displayName(ownerId, "صاحب الغرفة")
@@ -5112,6 +5145,8 @@ private fun AdminVideoRoomGrid(
                 isAdminSeat = true,
                 isLocked = lockedSeats.contains(2),
                 isCurrentUser = cohost == currentUserId,
+                showControl = isModerator && cohost != null && cohost != currentUserId,
+                onControlClick = { if (cohost != null) selectedOccupiedSeat = 2 to cohost },
                 onClick = {
                     if (cohost != null) {
                         if (isModerator && cohost != currentUserId) selectedOccupiedSeat = 2 to cohost
@@ -5154,6 +5189,8 @@ private fun AdminVideoRoomGrid(
                         isAdminSeat = false,
                         isLocked = lockedSeats.contains(seatNumber),
                         isCurrentUser = occupantId == currentUserId,
+                        showControl = isModerator && occupantId != null && occupantId != currentUserId,
+                        onControlClick = { if (occupantId != null) selectedOccupiedSeat = seatNumber to occupantId },
                         onClick = {
                             if (occupantId != null) {
                                 if (isModerator && occupantId != currentUserId) {
@@ -5450,6 +5487,8 @@ private fun AdminRoomSeatCard(
     isAdminSeat: Boolean,
     isLocked: Boolean,
     isCurrentUser: Boolean,
+    showControl: Boolean = false,
+    onControlClick: () -> Unit = {},
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -5520,6 +5559,19 @@ private fun AdminRoomSeatCard(
                 Text("أنت", Modifier.align(Alignment.BottomEnd).padding(4.dp)
                     .clip(RoundedCornerShape(5.dp)).background(Color(0xCC168BFA)).padding(horizontal = 4.dp, vertical = 2.dp),
                     color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (showControl && occupantId != null) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(5.dp)
+                    .size(27.dp).clip(CircleShape)
+                    .background(Color(0xCC171128))
+                    .border(1.dp, Color.White.copy(alpha = .65f), CircleShape)
+                    .clickable(onClick = onControlClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.MoreVert, "خيارات المشارك",
+                    tint = Color.White, modifier = Modifier.size(18.dp))
             }
         }
         if (isLocked && occupantId == null) {
