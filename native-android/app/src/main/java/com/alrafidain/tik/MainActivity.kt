@@ -750,6 +750,7 @@ private fun LiveRoomsScreen(
             it.roomType == selectedLiveRoomType &&
                 it.title.contains(searchText.trim(), ignoreCase = true)
         },
+        canCreateAdminRoom = repository.currentUserId() == DESIGNATED_OWNER_PROFILE_ID,
         selectedRoomType = selectedLiveRoomType,
         onSelectRoomType = { selectedLiveRoomType = it },
         loading = roomsLoading,
@@ -879,6 +880,7 @@ private fun LiveRoomAudioSetupRoute(
 @Composable
 private fun LiveRoomDirectoryScreen(
     rooms: List<LiveRoomInfo>,
+    canCreateAdminRoom: Boolean,
     loading: Boolean,
     error: String?,
     searchOpen: Boolean,
@@ -1002,7 +1004,7 @@ private fun LiveRoomDirectoryScreen(
                 Text(if (selectedRoomType == "private_video") "بدء بث خاص" else "بدء بث عام",
                     maxLines = 1, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
-            if (selectedRoomType == "video") {
+            if (selectedRoomType == "video" && canCreateAdminRoom) {
                 OutlinedButton(
                     onClick = { onCreateVideo("admin_video") },
                     modifier = Modifier.fillMaxWidth(0.88f).height(46.dp),
