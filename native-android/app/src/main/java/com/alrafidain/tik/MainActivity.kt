@@ -4188,6 +4188,20 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                 }
                 }
             }
+        } else if (activeLiveRoomInfo?.isAdminRoom == true) {
+            AdminVideoRoomGrid(
+                repository = repository,
+                roomName = roomName,
+                room = liveRoom,
+                isHost = isHost,
+                ownerId = activeLiveRoomInfo.ownerId,
+                ownerName = broadcastOwnerName,
+                ownerAvatar = broadcastOwnerAvatar,
+                currentUserId = repository.currentUserId(),
+                remoteVideoTracks = remoteVideoTracks,
+                localVideoTrack = localVideoTrack,
+                onOpenProfile = { selectedBroadcastProfileId = it }
+            )
         } else {
             val localIsBroadcastOwner = isHost && credentials?.role != "guest"
             val ownerTrack = if (localIsBroadcastOwner) localVideoTrack else {
@@ -4834,6 +4848,7 @@ private fun AdminVideoRoomGrid(
     onOpenProfile: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var requests by remember(roomName) { mutableStateOf<List<LiveRoomGuestRequest>>(emptyList()) }
     var profiles by remember(roomName) { mutableStateOf<Map<String, SupabaseRepository.DiscoverProfile>>(emptyMap()) }
     var lockedSeats by remember(roomName) { mutableStateOf<Set<Int>>(emptySet()) }
@@ -5006,7 +5021,7 @@ private fun AdminVideoRoomGrid(
                         selectedEmptySeat = 2
                     } else {
                         android.widget.Toast.makeText(
-                            room.localParticipant::class.java.classLoader?.let { null } ?: return@AdminRoomSeatCard,
+                            context,
                             "هذا المقعد مخصص للإدارة فقط",
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
@@ -5312,7 +5327,7 @@ private fun AdminRoomSeatCard(
         }
         if (occupantId == null) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(if (isLocked) Icons.Default.Lock else Icons.Default.AddCircleOutline,
+                Icon(if (isLocked) Icons.Default.Lock else Icons.Default.Add,
                     null, tint = accent, modifier = Modifier.size(25.dp))
                 Text(if (isLocked) "مقفل" else "فارغ", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
