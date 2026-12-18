@@ -4505,13 +4505,19 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
 
         }
 
+        val isAdministrationRoom = activeLiveRoomInfo?.isAdminRoom == true
+        val activeGuestSeatCount = if (isAdministrationRoom) {
+            guestRequests.count { it.status == "approved" && it.seatNumber in 3..8 }
+        } else {
+            guestRequests.count { it.status == "approved" }
+        }
         if (isHost && liveBattleState?.status !in setOf("active", "completed")) {
             Box(
                 Modifier.align(Alignment.TopEnd).padding(top = 82.dp, end = 12.dp)
                     .clip(RoundedCornerShape(18.dp)).background(Color(0xCC47236D))
                     .clickable { showGuestManager = true }.padding(horizontal = 13.dp, vertical = 9.dp)
             ) {
-                Text("👥 الضيوف ${guestRequests.count { it.status == "approved" }}/" + (if (activeLiveRoomInfo?.isAdminRoom == true) "6" else "2") + " • الطلبات ${guestRequests.count { it.status == "pending" }}",
+                Text("👥 الضيوف " + activeGuestSeatCount + "/" + (if (isAdministrationRoom) "6" else "2") + " • الطلبات " + guestRequests.count { it.status == "pending" },
                     color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         } else if (credentials?.role == "guest") {
