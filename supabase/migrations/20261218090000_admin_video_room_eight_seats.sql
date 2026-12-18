@@ -1,6 +1,9 @@
 -- Eight-seat administration video room (2 management seats + 6 guest seats).
 -- Additive schema: existing audio-room seats and existing non-special video rooms remain unchanged.
 
+alter table public.live_rooms
+  add column if not exists is_admin_room boolean not null default false;
+
 alter table public.live_video_guest_requests
   add column if not exists seat_number smallint;
 
@@ -130,7 +133,7 @@ begin
 
   select * into v_room
   from public.live_rooms
-  where room_key = p_room_key and is_live = true and room_type = 'video'
+  where room_key = p_room_key and is_live = true and room_type = 'video' and is_admin_room = true
   for update;
   if not found then raise exception 'غرفة الإدارة غير متاحة حالياً'; end if;
   if v_room.owner_id = v_user then raise exception 'أنت صاحب الغرفة'; end if;
@@ -350,7 +353,7 @@ begin
   if p_seat_number not between 2 and 8 then raise exception 'رقم المقعد غير صالح'; end if;
 
   select * into v_room from public.live_rooms
-  where room_key = p_room_key and is_live = true and room_type = 'video';
+  where room_key = p_room_key and is_live = true and room_type = 'video' and is_admin_room = true;
   if not found then raise exception 'الغرفة غير متاحة'; end if;
 
   select exists (
@@ -381,12 +384,20 @@ $$;
 -- Keep old client RPCs working while routing them through the eight-seat model.
 create or replace function public.request_live_room_guest(p_room_key text)
 returns jsonb
-language sql
+language plpgsql
 security definer
 set search_path = ''
-as $$
-  select public.request_live_room_video_seat(p_room_key, null);
-$$;
+as $
+declare v_room public.live_rooms%rowtype;
+begin
+  select * into v_room from public.live_rooms where room_key = p_room_key and is_live = true;
+  if not found then raise exception 'الغرفة غير موجودة أو انتهى البث'; end if;
+  if v_room.is_admin_room then
+    return public.request_live_room_video_seat(p_room_key, null);
+  end if;
+  return public.request_live_video_guest(p_room_key);
+end;
+$;
 
 create or replace function public.decide_live_room_guest(
   p_room_key text,
@@ -394,12 +405,32 @@ create or replace function public.decide_live_room_guest(
   p_approve boolean
 )
 returns jsonb
-language sql
+language plpgsql
 security definer
 set search_path = ''
-as $$
-  select public.decide_live_room_video_seat(p_room_key, p_guest_user_id, p_approve, null);
-$$;
+as $
+declare
+  v_room public.live_rooms%rowtype;
+  v_request_id uuid;
+  v_status text;
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  select * into v_room from public.live_rooms
+    where room_key = p_room_key and is_live = true;
+  if not found then raise exception 'الغرفة غير موجودة أو انتهى البث'; end if;
+  if v_room.is_admin_room then
+    return public.decide_live_room_video_seat(p_room_key, p_guest_user_id, p_approve, null);
+  end if;
+  if v_room.owner_id <> auth.uid() then raise exception 'Only the live host can approve guests'; end if;
+  select id into v_request_id from public.live_video_guest_requests
+    where room_id = v_room.id and requester_id = p_guest_user_id and status = 'pending'
+    order by created_at desc limit 1 for update;
+  if v_request_id is null then raise exception 'Guest request not found or already handled'; end if;
+  v_status := public.respond_live_video_guest_request(v_request_id, p_approve);
+  return jsonb_build_object('ok', v_status in ('approved','declined'),
+    'status', case when v_status='declined' then 'rejected' else v_status end);
+end;
+$;
 
 create or replace function public.leave_live_video_guest(p_room_key text, p_guest_user_id uuid)
 returns text
@@ -417,16 +448,16 @@ begin
   where room_key = p_room_key and is_live = true;
   if not found then raise exception 'البث غير موجود'; end if;
 
-  if v_room.owner_id = v_user or exists (
+  if v_room.owner_id = v_user or (v_room.is_admin_room and exists (
     select 1 from public.live_room_admins
     where room_id = v_room.id and user_id = v_user and seat_number = 2
-  ) then
+  )) then
     v_target := p_guest_user_id;
   else
     v_target := v_user;
   end if;
   if v_target is null then raise exception 'حدد الضيف المراد إنزاله'; end if;
-  if exists (
+  if v_room.is_admin_room and exists (
     select 1 from public.live_room_admins
     where room_id = v_room.id and user_id = v_target and seat_number = 2
   ) and v_room.owner_id <> v_user then
@@ -463,15 +494,23 @@ begin
   select * into v_room from public.live_rooms
   where room_key = p_room_key and is_live = true;
   if not found then raise exception 'الغرفة غير متاحة'; end if;
-  if v_room.owner_id <> v_user and not exists (
-    select 1 from public.live_room_admins
-    where room_id = v_room.id and user_id = v_user and seat_number = 2
-  ) then raise exception 'هذا الإجراء مخصص للإدارة'; end if;
-  if not exists (
-    select 1 from public.live_video_guest_requests
-    where room_id = v_room.id and requester_id = p_guest_user_id
-      and status = 'approved' and seat_number between 3 and 8
-  ) then raise exception 'هذا المستخدم ليس ضيفاً نشطاً'; end if;
+  if v_room.is_admin_room then
+    if v_room.owner_id <> v_user and not exists (
+      select 1 from public.live_room_admins
+      where room_id = v_room.id and user_id = v_user and seat_number = 2
+    ) then raise exception 'هذا الإجراء مخصص للإدارة'; end if;
+    if not exists (
+      select 1 from public.live_video_guest_requests
+      where room_id = v_room.id and requester_id = p_guest_user_id
+        and status = 'approved' and seat_number between 3 and 8
+    ) then raise exception 'هذا المستخدم ليس ضيفاً نشطاً'; end if;
+  else
+    if v_room.owner_id <> v_user then raise exception 'فقط صاحب البث يقدر يتحكم بالضيوف'; end if;
+    if not exists (
+      select 1 from public.live_video_guest_requests
+      where room_id = v_room.id and requester_id = p_guest_user_id and status = 'approved'
+    ) then raise exception 'هذا الحساب ليس ضيفاً نشطاً'; end if;
+  end if;
   insert into public.live_room_guest_controls(room_id, guest_user_id, action)
   values (v_room.id, p_guest_user_id, p_action);
   return jsonb_build_object('ok', true);
