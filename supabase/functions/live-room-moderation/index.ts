@@ -58,15 +58,26 @@ Deno.serve(async (req: Request) => {
       return respond({ success: true, seatNumber: 2 });
     }
     if (roomRow.is_admin_room && action === "remove_admin") {
-      await db.from("live_video_guest_requests")
+      const { error: seatCleanupError } = await db.from("live_video_guest_requests")
         .update({ status: "left", seat_number: null, updated_at: new Date().toISOString() })
         .eq("room_id", roomRow.id).eq("requester_id", target)
         .eq("status", "approved").eq("seat_number", 2);
+      if (seatCleanupError) return respond({ error: "تعذر إخلاء مقعد مساعد الإدارة" }, 500);
     }
     const result = action === "promote_admin"
       ? await db.from("live_room_admins").upsert({ room_id: roomRow.id, user_id: target })
       : await db.from("live_room_admins").delete().eq("room_id", roomRow.id).eq("user_id", target);
     if (result.error) return respond({ error: "تعذر تحديث صلاحية المشرف" }, 500);
+    if (roomRow.is_admin_room && action === "remove_admin") {
+      try {
+        const livekit = new RoomServiceClient(livekitUrl, apiKey, apiSecret);
+        await livekit.removeParticipant(room, target);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(`[live-room-moderation] ${requestId} co-host removal failed: ${message}`);
+        return respond({ error: "تمت إزالة صلاحية الإدارة، لكن تعذر فصل البث فوراً." }, 502);
+      }
+    }
     return respond({ success: true });
   }
   if (!isOwner && !isAdmin) return respond({ error: "ما عندك صلاحية إدارة المشاركين" }, 403);
