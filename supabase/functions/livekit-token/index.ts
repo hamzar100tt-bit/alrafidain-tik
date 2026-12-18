@@ -35,6 +35,11 @@ Deno.serve(async (request: Request) => {
     global: { headers: { Authorization: `Bearer ${jwt}` } },
     auth: { persistSession: false, autoRefreshToken: false }
   });
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!serviceRoleKey) return json({ error: "خدمة صلاحيات الغرفة غير مهيأة." }, 503);
+  const adminDb = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
   const { data: authData, error: authError } = await supabase.auth.getUser(jwt);
   if (authError || !authData.user) return json({ error: "جلسة الدخول غير صالحة." }, 401);
 
@@ -80,6 +85,20 @@ Deno.serve(async (request: Request) => {
     .eq("room_key", room)
     .maybeSingle();
   if (roomError) return json({ error: "تعذر التحقق من الغرفة." }, 500);
+
+  // Room bans must be checked on every token refresh as well as at kick time.
+  // The user-scoped client cannot read this moderation table; use service role
+  // only for this read, and never allow a room ban to affect the room owner.
+  if (roomRow && roomRow.owner_id !== authData.user.id) {
+    const { data: roomBan, error: roomBanError } = await adminDb
+      .from("live_room_bans")
+      .select("user_id")
+      .eq("room_id", roomRow.id)
+      .eq("user_id", authData.user.id)
+      .maybeSingle();
+    if (roomBanError) return json({ error: "تعذر التحقق من حظر الغرفة." }, 503);
+    if (roomBan) return json({ error: "تم حظرك من هذه الغرفة ولا يمكنك العودة إليها." }, 403);
+  }
 
   // Admin rooms are a manager-only room type. Enforce this again at the token
   // boundary so a modified client can never start or publish an admin room.
