@@ -620,13 +620,17 @@ class SupabaseRepository(private val context: Context) {
 
     fun createLiveRoom(title: String, roomType: String, coverUri: Uri? = null, isAdminRoom: Boolean = false): String {
         val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
+        val requestedAdminRoom = isAdminRoom || roomType == "admin_video"
+        if (requestedAdminRoom && userId != "b4bc6de4-5df5-4f8c-a22b-d4a03797fddd") {
+            throw IOException("إنشاء غرفة الإدارة متاح لحساب المدير فقط.")
+        }
         val roomKey = "live-" + UUID.randomUUID().toString().replace("-", "").take(20)
         val coverUrl = coverUri?.let { uploadLiveCover(it, roomKey) }
         val payload = JSONObject()
             .put("room_key", roomKey)
             .put("title", title.trim().ifBlank { "بث مباشر" })
             .put("room_type", if (roomType == "admin_video") "video" else roomType)
-            .put("is_admin_room", isAdminRoom || roomType == "admin_video")
+            .put("is_admin_room", requestedAdminRoom)
             .put("owner_id", userId)
             .put("cover_url", coverUrl ?: JSONObject.NULL)
             .put("is_live", true)
