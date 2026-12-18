@@ -200,9 +200,10 @@ begin
   if v_user is null then raise exception 'سجّل الدخول أولاً'; end if;
 
   select * into v_room from public.live_rooms
-  where room_key = p_room_key and is_live = true and room_type = 'video'
+  where room_key = p_room_key and is_live = true
+    and room_type = 'video' and is_admin_room = true
   for update;
-  if not found then raise exception 'الغرفة غير موجودة أو انتهى البث'; end if;
+  if not found then raise exception 'غرفة الإدارة غير موجودة أو انتهى البث'; end if;
 
   if v_room.owner_id <> v_user and not exists (
     select 1 from public.live_room_admins
