@@ -2536,7 +2536,8 @@ private fun VideoLiveRoomScreen(
     val connectionErrorState = remember(roomName) { mutableStateOf<String?>(null) }
     var connectionError by connectionErrorState
     var connected by remember(roomName) { mutableStateOf(false) }
-    var liveParticipantCount by remember(roomName) { mutableIntStateOf(0) }
+    val liveParticipantCountState = remember(roomName) { mutableIntStateOf(0) }
+    var liveParticipantCount by liveParticipantCountState
     var credentials by remember(roomName) { mutableStateOf<LiveKitCredentials?>(null) }
     var remoteVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
     var remoteVideoTracks by remember(roomName) { mutableStateOf<Map<String, VideoTrack>>(emptyMap()) }
@@ -2723,7 +2724,8 @@ private fun VideoLiveRoomScreen(
     var message by messageState
     val chatItemsState = remember(roomName) { mutableStateOf<List<LiveChatMessage>>(emptyList()) }
     var chatItems by chatItemsState
-    var assistantMessages by remember(roomName) { mutableStateOf<List<LiveRoomAssistantMessage>>(emptyList()) }
+    val assistantMessagesState = remember(roomName) { mutableStateOf<List<LiveRoomAssistantMessage>>(emptyList()) }
+    var assistantMessages by assistantMessagesState
     var joinNotice by remember(roomName) { mutableStateOf<String?>(null) }
     val liveChatListState = rememberLazyListState()
     val chatErrorState = remember(roomName) { mutableStateOf<String?>(null) }
@@ -3281,6 +3283,8 @@ private fun VideoLiveRoomScreen(
             showHeart = showHeartState,
             message = messageState,
             chatItems = chatItemsState,
+            assistantMessages = assistantMessagesState,
+            liveParticipantCount = liveParticipantCountState,
             chatError = chatErrorState,
             sendingChat = sendingChatState,
             chatRefreshKey = chatRefreshKeyState,
@@ -3970,6 +3974,8 @@ private data class VideoLiveRoomStageState(
     val showHeart: androidx.compose.runtime.MutableState<Boolean>,
     val message: androidx.compose.runtime.MutableState<String>,
     val chatItems: androidx.compose.runtime.MutableState<List<LiveChatMessage>>,
+    val assistantMessages: androidx.compose.runtime.MutableState<List<LiveRoomAssistantMessage>>,
+    val liveParticipantCount: androidx.compose.runtime.MutableState<Int>,
     val chatError: androidx.compose.runtime.MutableState<String?>,
     val sendingChat: androidx.compose.runtime.MutableState<Boolean>,
     val chatRefreshKey: androidx.compose.runtime.MutableState<Int>,
@@ -4036,6 +4042,8 @@ private fun VideoLiveRoomStage(state: VideoLiveRoomStageState) {
     var showHeart by state.showHeart
     var message by state.message
     var chatItems by state.chatItems
+    var assistantMessages by state.assistantMessages
+    var liveParticipantCount by state.liveParticipantCount
     var chatError by state.chatError
     var sendingChat by state.sendingChat
     var chatRefreshKey by state.chatRefreshKey
