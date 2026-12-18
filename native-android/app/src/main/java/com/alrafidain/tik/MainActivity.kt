@@ -3011,8 +3011,11 @@ private fun VideoLiveRoomScreen(
             joinNotice = null
         }
     }
-    LaunchedEffect(guestRequestStatus, connected, credentials?.role) {
-        if (!isHost && connected && guestRequestStatus == "approved" && credentials?.role == "viewer") {
+    LaunchedEffect(guestRequestStatus, connected, credentials?.role, cameraEnabled) {
+        if (!isHost && connected && guestRequestStatus == "approved" &&
+            credentials?.role in setOf("viewer", "guest") && !cameraEnabled) {
+            // Also covers a pre-assigned co-host who enters after the owner
+            // has already selected them for management seat 2.
             permissionPurpose = "guest"
             permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO))
         }
