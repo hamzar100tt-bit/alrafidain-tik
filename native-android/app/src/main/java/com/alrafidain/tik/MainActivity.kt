@@ -2584,6 +2584,7 @@ private fun VideoLiveRoomScreen(
     var showEndBroadcastDialog by showEndBroadcastDialogState
     var liveElapsedSeconds by remember(roomName) { mutableLongStateOf(0L) }
     var permissionPurpose by remember(roomName) { mutableStateOf("startup") }
+    var guestActivationStarted by remember(roomName) { mutableStateOf(false) }
     val showChatState = remember(roomName) { mutableStateOf(true) }
     var showChat by showChatState
     var videoExpanded by remember(roomName) { mutableStateOf(false) }
@@ -2653,25 +2654,76 @@ private fun VideoLiveRoomScreen(
                     }
                     "guest" -> {
                         if (!cameraGranted || !audioGranted) {
+                            guestActivationStarted = false
                             connectionError = "حتى تصعد ضيف لازم تسمح بالكاميرا والمايك."
                         } else {
                             connectionState = "تمت الموافقة، جارٍ تفعيل كاميرا الضيف..."
-                            val guestAuth = withContext(Dispatchers.IO) { repository.requestLiveKitToken(roomName, "guest") }
-                            liveRoom.disconnect()
-                            liveRoom.connect(guestAuth.serverUrl, guestAuth.participantToken)
-                            credentials = guestAuth
-                            cameraEnabled = liveRoom.localParticipant.setCameraEnabled(true)
-                            micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(true)
+                            val myId = repository.currentUserId()
+                                ?: throw IllegalStateException("تعذر تحديد حسابك.")
+                            val membership = withContext(Dispatchers.IO) {
+                                repository.loadLiveRoomGuestRequests(roomName)
+                                    .firstOrNull { it.userId == myId && it.status == "approved" }
+                            }
+                            val isAdminRoom = activeLiveRoomInfo?.isAdminRoom == true
+                            if (membership == null || (isAdminRoom && membership.seatNumber !in 2..8)) {
+                                guestActivationStarted = false
+                                throw IllegalStateException("لم يتم تثبيت موافقة مقعدك بعد. حدّث الطلب وحاول مرة ثانية.")
+                            }
+
+                            // Reuse a publisher token if this user was assigned as co-host
+                            // before connecting. Otherwise refresh the viewer token after
+                            // the server has confirmed the approved seat.
+                            val existingGuestAuth = credentials?.takeIf { it.role == "guest" }
+                            val guestAuth = existingGuestAuth ?: withContext(Dispatchers.IO) {
+                                repository.requestLiveKitToken(roomName, "guest")
+                            }
+                            if (guestAuth.role != "guest") {
+                                guestActivationStarted = false
+                                throw IllegalStateException("السيرفر لم يمنح صلاحية نشر الكاميرا لهذا المقعد.")
+                            }
+
+                            if (existingGuestAuth == null) {
+                                runCatching { liveRoom.localParticipant.setCameraEnabled(false) }
+                                runCatching { liveRoom.localParticipant.setMicrophoneEnabled(false) }
+                                liveRoom.disconnect()
+                                remoteVideoTracks = emptyMap()
+                                remoteVideoTrack = null
+                                liveRoom.connect(guestAuth.serverUrl, guestAuth.participantToken)
+                            }
+
+                            val cameraStarted = liveRoom.localParticipant.setCameraEnabled(true)
+                            val microphoneStarted = liveRoom.localParticipant.setMicrophoneEnabled(true)
+                            cameraEnabled = cameraStarted
+                            micEnabled = microphoneStarted
+
                             var publishedTrack: VideoTrack? = null
-                            for (attempt in 0 until 30) {
-                                publishedTrack = liveRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                            for (attempt in 0 until 40) {
+                                publishedTrack = liveRoom.localParticipant
+                                    .getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
                                 if (publishedTrack != null) break
                                 delay(200)
                             }
+                            if (!cameraStarted || publishedTrack == null) {
+                                cameraEnabled = false
+                                localVideoTrack = null
+                                guestActivationStarted = false
+                                throw IllegalStateException("تمت الموافقة، لكن الكاميرا لم تبدأ. اضغط تشغيل الكاميرا وحاول مرة ثانية.")
+                            }
+                            if (!microphoneStarted) {
+                                guestActivationStarted = false
+                                throw IllegalStateException("الكاميرا اشتغلت، لكن المايك لم يبدأ. تحقق من إذن المايك.")
+                            }
+
+                            credentials = guestAuth
                             localVideoTrack = publishedTrack
+                            liveFilterProcessor = null
                             connected = true
+                            liveParticipantCount = 1 + liveRoom.remoteParticipants.values.count {
+                                isCountableLiveParticipantIdentity(it.identity?.value.orEmpty())
+                            }
                             connectionState = "متصل كضيف"
-                            connectionError = if (publishedTrack == null) "تم تشغيل الضيف لكن لم تظهر الكاميرا بعد." else null
+                            connectionError = null
+                            guestActivationStarted = true
                         }
                     }
                     "mic" -> {
@@ -2680,6 +2732,7 @@ private fun VideoLiveRoomScreen(
                     }
                 }
             } catch (e: Exception) {
+                if (permissionPurpose == "guest") guestActivationStarted = false
                 CameraCrashDiagnostics.recordFailure(context, permissionPurpose, e)
                 connectionError = e.message ?: "تعذر تغيير إعدادات الكاميرا أو المايك"
             }
@@ -3032,10 +3085,14 @@ private fun VideoLiveRoomScreen(
         }
     }
     LaunchedEffect(guestRequestStatus, connected, credentials?.role, cameraEnabled) {
-        if (!isHost && connected && guestRequestStatus == "approved" &&
-            credentials?.role in setOf("viewer", "guest") && !cameraEnabled) {
-            // Also covers a pre-assigned co-host who enters after the owner
-            // has already selected them for management seat 2.
+        if (guestRequestStatus != "approved") {
+            guestActivationStarted = false
+        } else if (!isHost && connected && credentials?.role in setOf("viewer", "guest") &&
+            !cameraEnabled && !guestActivationStarted) {
+            // Claim this activation before launching Android's permission UI.
+            // credentials changes during reconnect must not launch a second dialog
+            // or disconnect the newly-published guest camera.
+            guestActivationStarted = true
             permissionPurpose = "guest"
             permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO))
         }
@@ -3465,7 +3522,18 @@ private fun VideoLiveRoomScreen(
                 giftOwnerName = recipientName
                 openLiveGiftShop()
             },
-            onRequestCameraPermission = { permissionPurpose = "camera"; permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA)) },
+            onRequestCameraPermission = {
+                if (!isHost && guestRequestStatus == "approved" && !cameraEnabled &&
+                    credentials?.role in setOf("viewer", "guest")) {
+                    guestActivationStarted = false
+                    guestActivationStarted = true
+                    permissionPurpose = "guest"
+                    permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO))
+                } else {
+                    permissionPurpose = "camera"
+                    permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA))
+                }
+            },
             onRequestMicPermission = { permissionPurpose = "mic"; permissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO)) }
         )
     )
