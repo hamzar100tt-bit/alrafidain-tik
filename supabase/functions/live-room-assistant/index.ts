@@ -70,10 +70,25 @@ Deno.serve(async (request: Request) => {
     const admin = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { error: stateError } = await admin
+    const { data: currentState, error: currentStateError } = await admin
       .from("live_room_assistant_state")
-      .upsert({ room_id: room.id, session_key: sessionKey, welcome_sent_at: null, last_message_at: null }, { onConflict: "room_id" });
-    if (stateError) return respond({ error: "تعذر تجهيز حالة مساعد البث." }, 500);
+      .select("session_key")
+      .eq("room_id", room.id)
+      .maybeSingle();
+    if (currentStateError) return respond({ error: "تعذر قراءة حالة مساعد البث." }, 500);
+
+    // Reset welcome/cooldown state only when a genuinely new broadcast session starts.
+    if (!currentState || currentState.session_key !== sessionKey) {
+      const { error: stateError } = await admin
+        .from("live_room_assistant_state")
+        .upsert({
+          room_id: room.id,
+          session_key: sessionKey,
+          welcome_sent_at: null,
+          last_message_at: null,
+        }, { onConflict: "room_id" });
+      if (stateError) return respond({ error: "تعذر تجهيز حالة مساعد البث." }, 500);
+    }
 
     const now = new Date().toISOString();
     let claimed = null;
