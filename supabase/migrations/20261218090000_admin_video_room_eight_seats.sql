@@ -377,7 +377,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare v_room public.live_rooms%rowtype;
 begin
   select * into v_room from public.live_rooms where room_key = p_room_key and is_live = true;
@@ -387,7 +387,7 @@ begin
   end if;
   return public.request_live_video_guest(p_room_key);
 end;
-$;
+$$;
 
 create or replace function public.decide_live_room_guest(
   p_room_key text,
@@ -398,7 +398,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_room public.live_rooms%rowtype;
   v_request_id uuid;
@@ -420,7 +420,7 @@ begin
   return jsonb_build_object('ok', v_status in ('approved','declined'),
     'status', case when v_status='declined' then 'rejected' else v_status end);
 end;
-$;
+$$;
 
 create or replace function public.leave_live_video_guest(p_room_key text, p_guest_user_id uuid)
 returns text
