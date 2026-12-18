@@ -2745,10 +2745,7 @@ private fun VideoLiveRoomScreen(
             }
             connected = true
             liveParticipantCount = 1 + liveRoom.remoteParticipants.values.count { participant ->
-                val identity = participant.identity?.value.orEmpty().lowercase()
-                !identity.contains("bot") && !identity.contains("assistant") &&
-                    !identity.contains("qa-") && !identity.contains("test-") &&
-                    !identity.contains("demo-") && !identity.contains("display-")
+                isCountableLiveParticipantIdentity(participant.identity?.value.orEmpty())
             }
             connectionState = "متصل بالغرفة"
             if (isHost && auth.role == "host") {
@@ -3011,10 +3008,7 @@ private fun VideoLiveRoomScreen(
         liveRoom.events.collect { event ->
             if (event is RoomEvent.ParticipantConnected || event is RoomEvent.ParticipantDisconnected) {
                 liveParticipantCount = 1 + liveRoom.remoteParticipants.values.count { participant ->
-                    val identity = participant.identity?.value.orEmpty().lowercase()
-                    !identity.contains("bot") && !identity.contains("assistant") &&
-                        !identity.contains("qa-") && !identity.contains("test-") &&
-                        !identity.contains("demo-") && !identity.contains("display-")
+                    isCountableLiveParticipantIdentity(participant.identity?.value.orEmpty())
                 }
             }
             if (event is RoomEvent.ParticipantConnected) {
@@ -3708,13 +3702,7 @@ private fun VideoLiveRoomCoreDialogs(
     var viewerProfilesError by remember(roomName) { mutableStateOf<String?>(null) }
     val viewerParticipantIds = (
         liveRoom.remoteParticipants.values.mapNotNull { participant ->
-            val identity = participant.identity?.value.orEmpty()
-            val normalized = identity.lowercase()
-            identity.takeIf {
-                !normalized.contains("bot") && !normalized.contains("assistant") &&
-                    !normalized.contains("qa-") && !normalized.contains("test-") &&
-                    !normalized.contains("demo-") && !normalized.contains("display-")
-            }
+            participant.identity?.value?.takeIf(::isCountableLiveParticipantIdentity)
         } + listOfNotNull(repository.currentUserId())
         ).distinct()
     LaunchedEffect(showViewersDialog, viewerParticipantIds) {
@@ -5476,6 +5464,16 @@ private fun AdminVideoRoomGrid(
 
 @Composable
 // Preview room UI: administration controls are attached to each occupied seat.
+private fun isCountableLiveParticipantIdentity(identity: String): Boolean {
+    val normalized = identity.trim().lowercase()
+    if (normalized.isBlank()) return false
+    val servicePrefixes = listOf(
+        "bot:", "bot_", "bot-", "assistant:", "assistant_", "assistant-",
+        "qa-", "test-", "demo-", "display-"
+    )
+    return servicePrefixes.none(normalized::startsWith)
+}
+
 private fun AdminRoomSeatCard(
     room: Room,
     seatNumber: Int,
