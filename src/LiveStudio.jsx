@@ -41,6 +41,7 @@ export default function LiveStudio({ user, onClose }) {
   const canvasRef = useRef(null);
   const canvasFrameRef = useRef(0);
   const audioElementsRef = useRef([]);
+  const assistantSessionKeyRef = useRef(null);
   const giftState = useLiveGifts(roomName.trim(), user, status === "live");
 
   const selectedCss = filters.find(item => item.id === selectedFilter)?.css || "none";
@@ -83,6 +84,7 @@ export default function LiveStudio({ user, onClose }) {
     const cleanRoom = roomName.trim();
     if (cleanRoom.length < 3) return setMessage("اسم الغرفة لازم يكون 3 أحرف على الأقل.");
     if (mode === "host" && !previewReady) { await openCameraPreview(); return; }
+    if (mode === "host") assistantSessionKeyRef.current = crypto.randomUUID();
     setStatus("connecting"); setMessage("");
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
@@ -158,6 +160,7 @@ export default function LiveStudio({ user, onClose }) {
     await roomRef.current?.disconnect(); roomRef.current = null; clearMedia(); setStatus("idle");
     setParticipantCount(0);
     setAssistantMessages([]);
+    assistantSessionKeyRef.current = null;
   };
 
   const loadLiveRooms = async () => {
@@ -217,7 +220,7 @@ export default function LiveStudio({ user, onClose }) {
     const sendAssistant = async action => {
       if (!active) return;
       const { error } = await supabase.functions.invoke("live-room-assistant", {
-        body: { roomKey: roomName.trim(), action }
+        body: { roomKey: roomName.trim(), action, sessionKey: assistantSessionKeyRef.current }
       });
       if (error) console.warn("Live room assistant:", error.message);
     };
