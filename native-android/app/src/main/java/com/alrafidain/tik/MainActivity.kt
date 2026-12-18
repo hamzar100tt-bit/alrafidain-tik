@@ -3309,7 +3309,8 @@ private fun VideoLiveRoomScreen(
             giftMessage = giftMessageState,
             giftCategory = giftCategoryState,
             selectedGiftKey = selectedGiftKeyState,
-            selectedGiftQuantity = selectedGiftQuantityState
+            selectedGiftQuantity = selectedGiftQuantityState,
+            isAdminRoom = activeLiveRoomInfo?.isAdminRoom == true
         ),
         roomName = roomName,
         giftOwnerName = giftOwnerName,
@@ -3505,7 +3506,8 @@ private data class VideoLiveRoomDialogState(
     val giftCategory: androidx.compose.runtime.MutableState<String>,
     val selectedGiftKey: androidx.compose.runtime.MutableState<String>,
     val selectedGiftQuantity: androidx.compose.runtime.MutableState<Int>,
-    val showDisplayAccounts: Boolean
+    val showDisplayAccounts: Boolean,
+    val isAdminRoom: Boolean = false
 )
 
 @Composable
@@ -3948,11 +3950,17 @@ private fun VideoLiveRoomGuestDialogs(
     if (showGuestManager && isHost) {
         AlertDialog(
             onDismissRequest = { showGuestManager = false },
-            title = { Text("إدارة ضيوف البث") },
+            title = { Text(if (state.isAdminRoom) "إدارة مقاعد غرفة الإدارة" else "إدارة ضيوف البث") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("مقعدان للضيوف كحد أقصى. بعد الموافقة يتحول حساب الضيف إلى ناشر فيديو داخل نفس البث.",
-                        fontSize = 12.sp, color = Muted)
+                    Text(
+                        if (state.isAdminRoom) {
+                            "ستة مقاعد للضيوف مع مقعدين مخصصين للإدارة. بعد الموافقة يتحول حساب الضيف إلى ناشر فيديو."
+                        } else {
+                            "مقعدان للضيوف كحد أقصى. بعد الموافقة يتحول حساب الضيف إلى ناشر فيديو داخل نفس البث."
+                        },
+                        fontSize = 12.sp, color = Muted
+                    )
                     if (guestRequests.isEmpty()) Text("ماكو طلبات حالياً.", color = Muted)
                     guestRequests.forEach { guest ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -4503,7 +4511,7 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                     .clip(RoundedCornerShape(18.dp)).background(Color(0xCC47236D))
                     .clickable { showGuestManager = true }.padding(horizontal = 13.dp, vertical = 9.dp)
             ) {
-                Text("👥 الضيوف ${guestRequests.count { it.status == "approved" }}/2 • الطلبات ${guestRequests.count { it.status == "pending" }}",
+                Text("👥 الضيوف ${guestRequests.count { it.status == "approved" }}/" + (if (activeLiveRoomInfo?.isAdminRoom == true) "6" else "2") + " • الطلبات ${guestRequests.count { it.status == "pending" }}",
                     color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         } else if (credentials?.role == "guest") {
