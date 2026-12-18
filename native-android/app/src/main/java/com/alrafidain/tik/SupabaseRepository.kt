@@ -250,17 +250,27 @@ class SupabaseRepository(private val context: Context) {
         val rooms = publicRows("live_rooms?room_key=eq.$encoded&is_live=eq.true&select=id&limit=1")
         if (rooms.length() == 0) return emptyList()
         val roomId = rooms.getJSONObject(0).optString("id")
-        val rows = fetchAuthedRows("live_video_guest_requests?room_id=eq.$roomId&status=in.(pending,approved,left)&select=requester_id,status,seat_number,created_at&order=created_at.asc")
-        return (0 until rows.length()).map { index ->
+        val rows = fetchAuthedRows("live_video_guest_requests?room_id=eq.$roomId&status=in.(pending,approved,left)&select=id,requester_id,status,seat_number,created_at&order=created_at.asc,id.asc")
+        // A user may have old declined/left rows followed by a newer approved
+        // request or co-host assignment. Only the latest state per user is live.
+        val latestByUser = LinkedHashMap<String, LiveRoomGuestRequest>()
+        for (index in 0 until rows.length()) {
             val row = rows.getJSONObject(index)
+            val userId = row.optString("requester_id")
+            if (userId.isBlank()) continue
             val rawStatus = row.optString("status")
             val appStatus = when (rawStatus) {
                 "declined", "expired" -> "rejected"
                 "left" -> "removed"
                 else -> rawStatus
             }
-            LiveRoomGuestRequest(row.optString("requester_id"), appStatus, if (row.isNull("seat_number")) null else row.optInt("seat_number"))
+            latestByUser[userId] = LiveRoomGuestRequest(
+                userId,
+                appStatus,
+                if (row.isNull("seat_number")) null else row.optInt("seat_number")
+            )
         }
+        return latestByUser.values.toList()
     }
 
     fun loadLiveRooms(): List<LiveRoomInfo> {
