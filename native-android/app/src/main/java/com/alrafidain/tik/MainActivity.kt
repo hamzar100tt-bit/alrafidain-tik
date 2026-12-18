@@ -3995,7 +3995,17 @@ private fun VideoLiveRoomGuestDialogs(
                                     scope.launch {
                                         guestBusy = true
                                         try {
-                                            withContext(Dispatchers.IO) { repository.removeLiveRoomGuest(roomName, guest.userId) }
+                                            withContext(Dispatchers.IO) {
+                                                if (state.isAdminRoom) {
+                                                    repository.moderateLiveRoom(
+                                                        roomName,
+                                                        guest.userId,
+                                                        if (guest.seatNumber == 2) "remove_admin" else "remove_seat"
+                                                    )
+                                                } else {
+                                                    repository.removeLiveRoomGuest(roomName, guest.userId)
+                                                }
+                                            }
                                             guestRequests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
                                         } catch (e: Exception) { guestMessage = e.message ?: "تعذر إخراج الضيف" }
                                         finally { guestBusy = false }
