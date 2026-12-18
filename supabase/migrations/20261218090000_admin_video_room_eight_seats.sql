@@ -22,17 +22,6 @@ end
 $$;
 
 -- Existing approved video guests keep their seats when the room is upgraded.
-with numbered as (
-  select id, 2 + row_number() over (partition by room_id order by created_at, id) as assigned_seat
-  from public.live_video_guest_requests
-  where status = 'approved' and seat_number is null
-)
-update public.live_video_guest_requests requests
-set seat_number = numbered.assigned_seat
-from numbered
-where requests.id = numbered.id
-  and numbered.assigned_seat between 3 and 8;
-
 create unique index if not exists live_video_guest_requests_one_approved_per_seat
   on public.live_video_guest_requests(room_id, seat_number)
   where status = 'approved' and seat_number is not null;
