@@ -303,7 +303,7 @@ begin
   if p_user_id is null or p_user_id = v_user then raise exception 'اختَر مستخدماً آخر كمساعد'; end if;
 
   select * into v_room from public.live_rooms
-  where room_key = p_room_key and is_live = true and room_type = 'video'
+  where room_key = p_room_key and is_live = true and room_type = 'video' and is_admin_room = true
   for update;
   if not found or v_room.owner_id <> v_user then
     raise exception 'فقط صاحب الغرفة يقدر يعيّن مساعد الإدارة';
