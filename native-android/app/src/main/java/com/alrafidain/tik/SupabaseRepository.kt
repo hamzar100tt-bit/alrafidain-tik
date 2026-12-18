@@ -23,6 +23,7 @@ data class TikNotification(
 )
 
 data class LiveChatItem(val id: String, val userId: String, val body: String, val displayName: String, val avatarUrl: String?, val createdAt: String, val username: String = "", val accountLevel: Int = 1, val isVerified: Boolean = false)
+data class LiveRoomAssistantMessage(val id: String, val body: String, val createdAt: String)
 
 data class LiveGiftItem(val key: String, val name: String, val emoji: String, val coinCost: Int)
 data class LiveGiftEvent(
@@ -517,6 +518,42 @@ class SupabaseRepository(private val context: Context) {
             LiveChatItem(row.optString("id"), userId, row.optString("body"),
                 profile?.displayName ?: "مستخدم", profile?.avatarUrl, row.optString("created_at"),
                 profile?.username.orEmpty(), profile?.accountLevel ?: 1, profile?.isVerified ?: false)
+        }
+    }
+
+    fun loadLiveRoomAssistantMessages(roomKey: String): List<LiveRoomAssistantMessage> {
+        val encodedRoom = java.net.URLEncoder.encode(roomKey, "UTF-8")
+        val rows = fetchAuthedRows(
+            "live_room_assistant_messages?room_key=eq.$encodedRoom&select=id,body,created_at,sender_kind&order=created_at.desc&limit=6"
+        )
+        val latestMessages = (0 until rows.length()).mapNotNull { index ->
+            val row = rows.getJSONObject(index)
+            if (row.optString("sender_kind") != "assistant") return@mapNotNull null
+            LiveRoomAssistantMessage(
+                id = row.optString("id"),
+                body = row.optString("body"),
+                createdAt = row.optString("created_at")
+            )
+        }
+        return latestMessages.reversed()
+    }
+
+    fun requestLiveRoomAssistant(roomKey: String, action: String, sessionKey: String) {
+        if (action !in setOf("welcome", "pulse")) throw IOException("طلب مساعد البث غير صالح")
+        val payload = JSONObject()
+            .put("roomKey", roomKey)
+            .put("action", action)
+            .put("sessionKey", sessionKey)
+        val request = authedRequest("$base/functions/v1/live-room-assistant")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
+            if (!response.isSuccessful) {
+                throw IOException(json.optString("error").ifBlank { "تعذر تشغيل مساعد البث (${response.code})" })
+            }
         }
     }
 
