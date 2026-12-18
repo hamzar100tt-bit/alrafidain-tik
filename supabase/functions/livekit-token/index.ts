@@ -74,7 +74,7 @@ Deno.serve(async (request: Request) => {
 
   let { data: roomRow, error: roomError } = await supabase
     .from("live_rooms")
-    .select("id, owner_id, is_live, room_type")
+    .select("id, owner_id, is_live, room_type, is_admin_room")
     .eq("room_key", room)
     .maybeSingle();
   if (roomError) return json({ error: "تعذر التحقق من الغرفة." }, 500);
@@ -158,13 +158,18 @@ Deno.serve(async (request: Request) => {
   if (roomRow.owner_id === authData.user.id) {
     role = "host";
   } else {
-    const { data: guest, error: guestError } = await supabase
+    const guestQuery = supabase
       .from("live_video_guest_requests")
-      .select("id")
+      .select("id, seat_number")
       .eq("room_id", roomRow.id)
       .eq("requester_id", authData.user.id)
-      .eq("status", "approved")
-      .maybeSingle();
+      .eq("status", "approved");
+
+    // Administration rooms publish only from one of the six guest seats or the
+    // designated co-host seat (2). Other moderator rows never grant publisher access.
+    const { data: guest, error: guestError } = roomRow.is_admin_room
+      ? await guestQuery.in("seat_number", [2, 3, 4, 5, 6, 7, 8]).maybeSingle()
+      : await guestQuery.maybeSingle();
     if (guestError) return json({ error: "تعذر التحقق من موافقة صاحب البث." }, 500);
     if (guest) {
       role = "guest";
