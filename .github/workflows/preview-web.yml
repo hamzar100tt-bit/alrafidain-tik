@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - preview/merged-official-test-706
+      - preview/complete-714-test
     paths:
       - "src/**"
       - "public/**"
@@ -36,7 +37,7 @@ jobs:
       - name: Upload preview build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: alrafidain-tik-preview-706-web
+          name: alrafidain-tik-preview-714-web
           path: dist/
           if-no-files-found: error
           retention-days: 14
