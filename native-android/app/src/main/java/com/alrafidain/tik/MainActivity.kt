@@ -3376,11 +3376,13 @@ private fun VideoLiveRoomScreen(
                         try {
                             val guestId = repository.currentUserId()
                                 ?: throw IllegalStateException("تعذر تحديد حساب الضيف.")
-                            val viewerAuth = withContext(Dispatchers.IO) {
-                                repository.requestLiveKitToken(roomName, "viewer")
-                            }
+                            // Remove the publisher seat before issuing a viewer token,
+                            // so the returned LiveKit grants cannot retain publish access.
                             withContext(Dispatchers.IO) {
                                 repository.removeLiveRoomGuest(roomName, guestId)
+                            }
+                            val viewerAuth = withContext(Dispatchers.IO) {
+                                repository.requestLiveKitToken(roomName, "viewer")
                             }
                             guestRequestStatus = "removed"
                             credentials = viewerAuth
