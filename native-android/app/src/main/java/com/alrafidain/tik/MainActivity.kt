@@ -4972,10 +4972,10 @@ private fun AdminVideoRoomGrid(
             try {
                 withContext(Dispatchers.IO) {
                     when (action) {
-                        "mute" -> repository.moderateLiveRoom(roomName, targetUserId, "mute")
-                        "unmute" -> repository.moderateLiveRoom(roomName, targetUserId, "unmute")
-                        "camera_off" -> repository.moderateLiveRoom(roomName, targetUserId, "camera_off")
-                        "camera_on" -> repository.moderateLiveRoom(roomName, targetUserId, "camera_on")
+                        "mute" -> repository.sendLiveRoomGuestControl(roomName, targetUserId, "mute_microphone")
+                        "unmute" -> repository.sendLiveRoomGuestControl(roomName, targetUserId, "unmute_microphone")
+                        "camera_off" -> repository.sendLiveRoomGuestControl(roomName, targetUserId, "disable_camera")
+                        "camera_on" -> repository.sendLiveRoomGuestControl(roomName, targetUserId, "enable_camera")
                         "promote_admin" -> repository.moderateLiveRoom(roomName, targetUserId, "promote_admin")
                         "remove_admin" -> repository.moderateLiveRoom(roomName, targetUserId, "remove_admin")
                         "remove_seat" -> repository.moderateLiveRoom(roomName, targetUserId, "remove_seat")
