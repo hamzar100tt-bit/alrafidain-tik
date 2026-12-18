@@ -4161,6 +4161,7 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                         modifier = Modifier.weight(1f)
                     )
                 }
+                }
             }
         } else {
             val localIsBroadcastOwner = isHost && credentials?.role != "guest"
