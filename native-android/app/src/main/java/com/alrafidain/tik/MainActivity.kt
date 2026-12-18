@@ -5462,7 +5462,6 @@ private fun AdminVideoRoomGrid(
     }
 }
 
-@Composable
 // Preview room UI: administration controls are attached to each occupied seat.
 private fun isCountableLiveParticipantIdentity(identity: String): Boolean {
     val normalized = identity.trim().lowercase()
@@ -5474,6 +5473,7 @@ private fun isCountableLiveParticipantIdentity(identity: String): Boolean {
     return servicePrefixes.none(normalized::startsWith)
 }
 
+@Composable
 private fun AdminRoomSeatCard(
     room: Room,
     seatNumber: Int,
