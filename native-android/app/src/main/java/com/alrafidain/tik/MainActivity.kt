@@ -2806,7 +2806,6 @@ private fun VideoLiveRoomScreen(
     var guestControlMenuId by guestControlMenuIdState
     var guestControlBusyId by guestControlBusyIdState
     var activeLiveRoomInfo by remember(roomName) { mutableStateOf<LiveRoomInfo?>(null) }
-    val configuredViewerCount = activeLiveRoomInfo?.displayViewerCount
 
     fun sendGuestControl(targetId: String, action: String, successMessage: String) {
         if (!isHost || guestControlBusyId != null || targetId.isBlank()) return
@@ -3136,7 +3135,7 @@ private fun VideoLiveRoomScreen(
             giftCategory = giftCategoryState,
             selectedGiftKey = selectedGiftKeyState,
             selectedGiftQuantity = selectedGiftQuantityState,
-            showDisplayAccounts = activeLiveRoomInfo?.isTrending == true && activeLiveRoomInfo?.trendingNumber != null
+            showDisplayAccounts = false
         ),
         repository = repository,
         roomName = roomName,
@@ -3253,7 +3252,7 @@ private fun VideoLiveRoomScreen(
             battleResponding = battleRespondingState,
             showRoomDetailsDialog = showRoomDetailsDialogState,
             showViewersDialog = showViewersDialogState,
-            showDisplayAccounts = activeLiveRoomInfo?.isTrending == true && activeLiveRoomInfo?.trendingNumber != null,
+            showDisplayAccounts = false,
             showGiftsDialog = showGiftsDialogState,
             showReportDialog = showReportDialogState,
             showGuestManager = showGuestManagerState,
@@ -3407,7 +3406,7 @@ private fun VideoLiveRoomScreen(
             battleResponding = battleRespondingState,
             showRoomDetailsDialog = showRoomDetailsDialogState,
             showViewersDialog = showViewersDialogState,
-            showDisplayAccounts = activeLiveRoomInfo?.isTrending == true && activeLiveRoomInfo?.trendingNumber != null,
+            showDisplayAccounts = false,
             showGiftsDialog = showGiftsDialogState,
             showReportDialog = showReportDialogState,
             showGuestManager = showGuestManagerState,
@@ -4091,7 +4090,6 @@ private fun VideoLiveRoomStage(state: VideoLiveRoomStageState) {
     val battleOpponentVideoTrack = state.battleOpponentVideoTrack
     val guestRequests = state.guestRequests
     val activeLiveRoomInfo = state.activeLiveRoomInfo
-    val configuredViewerCount = activeLiveRoomInfo?.displayViewerCount
     val openBattleRoomPicker = state.openBattleRoomPicker
     val openLiveGiftShop = state.openLiveGiftShop
     val onRequestCameraPermission = state.onRequestCameraPermission
