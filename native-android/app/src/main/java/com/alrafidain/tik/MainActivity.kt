@@ -3062,12 +3062,32 @@ private fun VideoLiveRoomScreen(
                         when (command) {
                             "mute_microphone" -> {
                                 micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(false)
-                                guestMessage = "تم كتم المايك من صاحب البث."
+                                guestMessage = "تم كتم المايك من الإدارة."
+                            }
+                            "unmute_microphone" -> {
+                                micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(true)
+                                guestMessage = "تم فتح المايك من الإدارة."
                             }
                             "disable_camera" -> {
                                 cameraEnabled = liveRoom.localParticipant.setCameraEnabled(false)
                                 localVideoTrack = null
-                                guestMessage = "تم إغلاق الكاميرا من صاحب البث."
+                                guestMessage = "تم إغلاق الكاميرا من الإدارة."
+                            }
+                            "enable_camera" -> {
+                                cameraEnabled = liveRoom.localParticipant.setCameraEnabled(true)
+                                var restoredTrack: VideoTrack? = null
+                                for (attempt in 0 until 20) {
+                                    restoredTrack = liveRoom.localParticipant
+                                        .getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                                    if (restoredTrack != null) break
+                                    delay(150)
+                                }
+                                localVideoTrack = restoredTrack
+                                guestMessage = if (restoredTrack != null) {
+                                    "تم تشغيل الكاميرا من الإدارة."
+                                } else {
+                                    "تم طلب تشغيل الكاميرا، لكن لم تظهر الصورة بعد."
+                                }
                             }
                         }
                     }
