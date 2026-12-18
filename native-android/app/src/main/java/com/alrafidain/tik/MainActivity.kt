@@ -2585,6 +2585,8 @@ private fun VideoLiveRoomScreen(
     var liveElapsedSeconds by remember(roomName) { mutableLongStateOf(0L) }
     var permissionPurpose by remember(roomName) { mutableStateOf("startup") }
     var guestActivationStarted by remember(roomName) { mutableStateOf(false) }
+    var guestCameraBlockedByAdmin by remember(roomName) { mutableStateOf(false) }
+    var guestMicBlockedByAdmin by remember(roomName) { mutableStateOf(false) }
     val showChatState = remember(roomName) { mutableStateOf(true) }
     var showChat by showChatState
     var videoExpanded by remember(roomName) { mutableStateOf(false) }
@@ -2692,6 +2694,8 @@ private fun VideoLiveRoomScreen(
                             }
 
                             credentials = guestAuth
+                            guestCameraBlockedByAdmin = false
+                            guestMicBlockedByAdmin = false
                             val cameraStarted = liveRoom.localParticipant.setCameraEnabled(true)
                             cameraEnabled = cameraStarted
                             val microphoneStarted = runCatching {
@@ -3135,19 +3139,23 @@ private fun VideoLiveRoomScreen(
                     for (command in commands) {
                         when (command) {
                             "mute_microphone" -> {
+                                guestMicBlockedByAdmin = true
                                 micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(false)
                                 guestMessage = "تم كتم المايك من الإدارة."
                             }
                             "unmute_microphone" -> {
+                                guestMicBlockedByAdmin = false
                                 micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(true)
                                 guestMessage = "تم فتح المايك من الإدارة."
                             }
                             "disable_camera" -> {
+                                guestCameraBlockedByAdmin = true
                                 cameraEnabled = liveRoom.localParticipant.setCameraEnabled(false)
                                 localVideoTrack = null
                                 guestMessage = "تم إغلاق الكاميرا من الإدارة."
                             }
                             "enable_camera" -> {
+                                guestCameraBlockedByAdmin = false
                                 cameraEnabled = liveRoom.localParticipant.setCameraEnabled(true)
                                 var restoredTrack: VideoTrack? = null
                                 for (attempt in 0 until 20) {
@@ -3522,8 +3530,10 @@ private fun VideoLiveRoomScreen(
             canRetryGuestActivation = !guestActivationStarted && guestRequestStatus == "approved" &&
                 !cameraEnabled && credentials?.role in setOf("viewer", "guest"),
             onRequestCameraPermission = {
-                if (!isHost && guestRequestStatus == "approved" && !cameraEnabled &&
-                    credentials?.role in setOf("viewer", "guest")) {
+                if (!isHost && guestCameraBlockedByAdmin && !cameraEnabled) {
+                    guestMessage = "الكاميرا مغلقة من الإدارة. اطلب من المضيف تشغيلها."
+                } else if (!isHost && guestRequestStatus == "approved" &&
+                    !cameraEnabled && credentials?.role == "viewer") {
                     guestActivationStarted = true
                     permissionPurpose = "guest"
                     permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO))
@@ -3532,7 +3542,14 @@ private fun VideoLiveRoomScreen(
                     permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA))
                 }
             },
-            onRequestMicPermission = { permissionPurpose = "mic"; permissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO)) }
+            onRequestMicPermission = {
+                if (!isHost && guestMicBlockedByAdmin && !micEnabled) {
+                    guestMessage = "المايك مكتوم من الإدارة. اطلب من المضيف فتحه."
+                } else {
+                    permissionPurpose = "mic"
+                    permissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO))
+                }
+            }
         )
     )
     VideoLiveRoomGuestDialogs(
