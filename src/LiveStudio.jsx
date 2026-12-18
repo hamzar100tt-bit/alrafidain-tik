@@ -33,6 +33,8 @@ export default function LiveStudio({ user, onClose }) {
   const [liveRooms, setLiveRooms] = useState([]);
   const [roomsLoading, setRoomsLoading] = useState(false);
   const [previewReady, setPreviewReady] = useState(false);
+  const [participantCount, setParticipantCount] = useState(0);
+  const [assistantMessages, setAssistantMessages] = useState([]);
   const roomRef = useRef(null);
   const videoRef = useRef(null);
   const previewStreamRef = useRef(null);
@@ -103,8 +105,16 @@ export default function LiveStudio({ user, onClose }) {
           const element = track.attach(); element.autoplay = true; document.body.appendChild(element); audioElementsRef.current.push(element);
         }
       });
-      room.on(RoomEvent.Disconnected, () => { clearMedia(); setStatus("idle"); });
+      const refreshParticipantCount = () => setParticipantCount(1 + room.remoteParticipants.size);
+      room.on(RoomEvent.ParticipantConnected, refreshParticipantCount);
+      room.on(RoomEvent.ParticipantDisconnected, refreshParticipantCount);
+      room.on(RoomEvent.Disconnected, () => {
+        setParticipantCount(0);
+        clearMedia();
+        setStatus("idle");
+      });
       await room.connect(serverUrl, liveToken);
+      refreshParticipantCount();
       if (mode === "host") {
         const audioTracks = await createLocalTracks({ audio: true, video: false });
         for (const track of audioTracks) await room.localParticipant.publishTrack(track);
@@ -128,6 +138,7 @@ export default function LiveStudio({ user, onClose }) {
     } catch (error) {
       setMessage(error.message || "تعذر الاتصال بالبث.");
       setStatus("idle");
+      setParticipantCount(0);
       await roomRef.current?.disconnect(); roomRef.current = null; clearMedia();
     }
   };
@@ -145,6 +156,8 @@ export default function LiveStudio({ user, onClose }) {
       } catch { setMessage("انقطع الاتصال، لكن تعذر تأكيد إنهاء الغرفة على الخادم."); }
     }
     await roomRef.current?.disconnect(); roomRef.current = null; clearMedia(); setStatus("idle");
+    setParticipantCount(0);
+    setAssistantMessages([]);
   };
 
   const loadLiveRooms = async () => {
@@ -160,6 +173,61 @@ export default function LiveStudio({ user, onClose }) {
     if (status !== "live" || mode !== "viewer" || !videoRef.current || !roomRef.current) return;
     for (const participant of roomRef.current.remoteParticipants.values()) for (const publication of participant.trackPublications.values()) if (publication.track?.kind === "video") publication.track.attach(videoRef.current);
   }, [status, mode]);
+
+  useEffect(() => {
+    if (status !== "live" || !roomName.trim()) return undefined;
+    let active = true;
+
+    const loadMessages = async () => {
+      const { data, error } = await supabase
+        .from("live_room_assistant_messages")
+        .select("id,room_key,sender_label,sender_kind,body,created_at")
+        .eq("room_key", roomName.trim())
+        .order("created_at", { ascending: false })
+        .limit(15);
+      if (active && !error) setAssistantMessages((data || []).reverse());
+    };
+    loadMessages();
+
+    const channel = supabase
+      .channel("live-room-assistant-" + roomName.trim())
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "live_room_assistant_messages",
+        filter: "room_key=eq." + roomName.trim()
+      }, payload => {
+        if (!active || !payload.new) return;
+        setAssistantMessages(previous => {
+          if (previous.some(item => item.id === payload.new.id)) return previous;
+          return [...previous, payload.new].slice(-15);
+        });
+      })
+      .subscribe();
+
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
+  }, [status, roomName]);
+
+  useEffect(() => {
+    if (status !== "live" || mode !== "host") return undefined;
+    let active = true;
+    const sendAssistant = async action => {
+      if (!active) return;
+      const { error } = await supabase.functions.invoke("live-room-assistant", {
+        body: { roomKey: roomName.trim(), action }
+      });
+      if (error) console.warn("Live room assistant:", error.message);
+    };
+    sendAssistant("welcome");
+    const timer = window.setInterval(() => sendAssistant("pulse"), 80000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [status, mode, roomName]);
 
   const toggleCamera = async () => {
     const next = !cameraOn;
@@ -179,10 +247,32 @@ export default function LiveStudio({ user, onClose }) {
       {status === "live" ? <>
         <div className="live-preview" style={{ background: liveBackgrounds.find(item => item.id === selectedBackground)?.value || liveBackgrounds[0].value, minHeight: 260, borderRadius: 18, overflow: "hidden", position: "relative" }}>
           <video ref={videoRef} autoPlay playsInline muted={mode === "host"} style={{ filter: mode === "host" ? "none" : selectedCss }}/>
-          <span className="live-indicator">● مباشر</span>
+          <span className="live-indicator" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <span>● مباشر</span>
+            <span>👥 {participantCount} متصل فعلياً</span>
+          </span>
           <LiveGiftStage gift={giftState.announcement}/>
         </div>
         <LiveGiftsPanel user={user} giftState={giftState} roomRef={roomRef}/>
+        <section aria-label="مساعد البث الآلي" style={{ marginTop: 12, padding: 12, borderRadius: 14, background: "#111827", color: "#f9fafb", textAlign: "right" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+            <strong style={{ fontSize: 14 }}>مساعد الرافدين <span style={{ color: "#fbbf24", fontSize: 10 }}>BOT · مساعد آلي</span></strong>
+            <small style={{ color: "#9ca3af" }}>رسائل ترحيب وتنشيط حوار</small>
+          </div>
+          <div style={{ display: "grid", gap: 8, marginTop: 10, maxHeight: 150, overflowY: "auto" }}>
+            {assistantMessages.length === 0
+              ? <small style={{ color: "#9ca3af" }}>رسالة الترحيب تظهر عند تشغيل المساعد في البث العام.</small>
+              : assistantMessages.slice(-8).map(item => (
+                <div key={item.id} style={{ padding: "8px 10px", borderRadius: 10, background: "#1f2937" }}>
+                  <div style={{ fontSize: 11, color: "#fbbf24", marginBottom: 3 }}>{item.sender_label} · BOT</div>
+                  <div style={{ fontSize: 13, lineHeight: 1.6 }}>{item.body}</div>
+                </div>
+              ))}
+          </div>
+          <small style={{ display: "block", marginTop: 8, color: "#9ca3af" }}>
+            هذا مساعد آلي واحد، وليس مشاهداً أو حساباً بشرياً، ولا يدخل في عداد المتصلين.
+          </small>
+        </section>
         <p className="live-room-name">{mode === "host" ? "أنت تبث الآن في:" : "تشاهد البث في:"} {roomName}</p>
         <div className="live-controls">
           {mode === "host" && <><button type="button" onClick={toggleCamera}>{cameraOn ? <Video/> : <VideoOff/>} الكاميرا</button><button type="button" onClick={toggleMic}>{micOn ? <Mic/> : <MicOff/>} المايك</button></>}
