@@ -1,5 +1,6 @@
 name: Build and deploy Alrafidain Tik
-on:  workflow_dispatch:
+on:
+  workflow_dispatch:
 permissions:
   contents: read
   pages: write
@@ -9,6 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -33,6 +35,7 @@ jobs:
         with:
           path: dist
   deploy:
+    if: github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
