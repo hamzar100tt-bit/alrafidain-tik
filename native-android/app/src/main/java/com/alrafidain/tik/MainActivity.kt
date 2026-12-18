@@ -4820,6 +4820,527 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
 }
 
 @Composable
+private fun AdminVideoRoomGrid(
+    repository: SupabaseRepository,
+    roomName: String,
+    room: Room,
+    isHost: Boolean,
+    ownerId: String?,
+    ownerName: String,
+    ownerAvatar: String?,
+    currentUserId: String?,
+    remoteVideoTracks: Map<String, VideoTrack>,
+    localVideoTrack: VideoTrack?,
+    onOpenProfile: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var requests by remember(roomName) { mutableStateOf<List<LiveRoomGuestRequest>>(emptyList()) }
+    var profiles by remember(roomName) { mutableStateOf<Map<String, SupabaseRepository.DiscoverProfile>>(emptyMap()) }
+    var lockedSeats by remember(roomName) { mutableStateOf<Set<Int>>(emptySet()) }
+    var error by remember(roomName) { mutableStateOf<String?>(null) }
+    var selectedEmptySeat by remember(roomName) { mutableStateOf<Int?>(null) }
+    var selectedOccupiedSeat by remember(roomName) { mutableStateOf<Pair<Int, String>?>(null) }
+    var busy by remember(roomName) { mutableStateOf(false) }
+    var mutedUsers by remember(roomName) { mutableStateOf<Set<String>>(emptySet()) }
+    var cameraOffUsers by remember(roomName) { mutableStateOf<Set<String>>(emptySet()) }
+
+    val cohostId = requests.firstOrNull { it.status == "approved" && it.seatNumber == 2 }?.userId
+    val isCoHost = !currentUserId.isNullOrBlank() && cohostId == currentUserId
+    val isModerator = isHost || isCoHost
+    val occupied = remember(requests, ownerId) {
+        buildMap<Int, String> {
+            if (!ownerId.isNullOrBlank()) put(1, ownerId)
+            requests.filter { it.status == "approved" && it.seatNumber in 2..8 }
+                .forEach { request -> request.seatNumber?.let { put(it, request.userId) } }
+        }
+    }
+
+    LaunchedEffect(roomName, currentUserId, isHost) {
+        while (true) {
+            try {
+                requests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
+                lockedSeats = withContext(Dispatchers.IO) { repository.loadLockedLiveRoomVideoSeats(roomName) }
+                val participantIds = room.remoteParticipants.values.mapNotNull { it.identity?.value }
+                val allIds = (listOfNotNull(ownerId, cohostId, currentUserId) +
+                    requests.map { it.userId } + participantIds).distinct()
+                if (allIds.isNotEmpty()) {
+                    profiles = withContext(Dispatchers.IO) {
+                        repository.loadPublicProfiles(allIds).associateBy { it.id }
+                    }
+                }
+                error = null
+            } catch (e: Exception) {
+                error = e.message ?: "تعذر تحديث مقاعد الإدارة"
+            }
+            delay(2200)
+        }
+    }
+
+    fun displayName(userId: String?, fallback: String): String {
+        if (userId.isNullOrBlank()) return fallback
+        if (userId == ownerId) return ownerName.ifBlank { "صاحب الغرفة" }
+        return profiles[userId]?.displayName?.ifBlank { profiles[userId]?.username.orEmpty() }
+            ?.ifBlank { "مستخدم" } ?: "مستخدم"
+    }
+
+    fun avatarUrl(userId: String?): String? {
+        if (userId.isNullOrBlank()) return null
+        if (userId == ownerId) return ownerAvatar
+        return profiles[userId]?.avatarUrl
+    }
+
+    fun trackFor(userId: String?): VideoTrack? {
+        if (userId.isNullOrBlank()) return null
+        return if (userId == currentUserId) localVideoTrack else remoteVideoTracks[userId]
+    }
+
+    fun requestSeat(seatNumber: Int) {
+        if (busy || currentUserId.isNullOrBlank()) return
+        busy = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { repository.requestLiveRoomVideoSeat(roomName, seatNumber) }
+                error = "تم إرسال طلبك للمقعد " + seatNumber + "، بانتظار موافقة الإدارة."
+                selectedEmptySeat = null
+                requests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
+            } catch (e: Exception) {
+                error = e.message ?: "تعذر إرسال طلب المقعد"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun approveForSeat(userId: String, seatNumber: Int) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    repository.decideLiveRoomVideoSeat(roomName, userId, true, seatNumber)
+                }
+                selectedEmptySeat = null
+                requests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
+                error = "تم تعيين الضيف في المقعد " + seatNumber
+            } catch (e: Exception) {
+                error = e.message ?: "تعذر قبول طلب الضيف"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun performSeatAction(targetUserId: String, action: String) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    when (action) {
+                        "mute" -> repository.moderateLiveRoom(roomName, targetUserId, "mute")
+                        "unmute" -> repository.moderateLiveRoom(roomName, targetUserId, "unmute")
+                        "camera_off" -> repository.moderateLiveRoom(roomName, targetUserId, "camera_off")
+                        "camera_on" -> repository.moderateLiveRoom(roomName, targetUserId, "camera_on")
+                        "promote_admin" -> repository.moderateLiveRoom(roomName, targetUserId, "promote_admin")
+                        "remove_admin" -> repository.moderateLiveRoom(roomName, targetUserId, "remove_admin")
+                        "remove_seat" -> repository.moderateLiveRoom(roomName, targetUserId, "remove_seat")
+                        "kick" -> repository.moderateLiveRoom(roomName, targetUserId, "kick")
+                    }
+                }
+                when (action) {
+                    "mute" -> mutedUsers = mutedUsers + targetUserId
+                    "unmute" -> mutedUsers = mutedUsers - targetUserId
+                    "camera_off" -> cameraOffUsers = cameraOffUsers + targetUserId
+                    "camera_on" -> cameraOffUsers = cameraOffUsers - targetUserId
+                }
+                selectedOccupiedSeat = null
+                requests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
+                error = "تم تنفيذ الأمر بنجاح"
+            } catch (e: Exception) {
+                error = e.message ?: "تعذر تنفيذ أمر الإدارة"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize()
+            .padding(start = 10.dp, end = 10.dp, top = 164.dp, bottom = 164.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val cohost = cohostId
+            AdminRoomSeatCard(
+                room = room,
+                seatNumber = 1,
+                label = "المضيف الرئيسي",
+                occupantId = ownerId,
+                occupantName = displayName(ownerId, "صاحب الغرفة"),
+                avatarUrl = avatarUrl(ownerId),
+                track = trackFor(ownerId),
+                isAdminSeat = true,
+                isLocked = false,
+                isCurrentUser = ownerId == currentUserId,
+                onClick = {
+                    if (!ownerId.isNullOrBlank() && ownerId != currentUserId) onOpenProfile(ownerId)
+                },
+                modifier = Modifier.weight(1f).height(128.dp)
+            )
+            AdminRoomSeatCard(
+                room = room,
+                seatNumber = 2,
+                label = "الإدارة · مساعد المضيف",
+                occupantId = cohost,
+                occupantName = displayName(cohost, "مقعد الإدارة"),
+                avatarUrl = avatarUrl(cohost),
+                track = trackFor(cohost),
+                isAdminSeat = true,
+                isLocked = lockedSeats.contains(2),
+                isCurrentUser = cohost == currentUserId,
+                onClick = {
+                    if (cohost != null) {
+                        if (isModerator && cohost != currentUserId) selectedOccupiedSeat = 2 to cohost
+                        else if (cohost != currentUserId) onOpenProfile(cohost)
+                    } else if (isHost) {
+                        selectedEmptySeat = 2
+                    } else {
+                        android.widget.Toast.makeText(
+                            room.localParticipant::class.java.classLoader?.let { null } ?: return@AdminRoomSeatCard,
+                            "هذا المقعد مخصص للإدارة فقط",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                },
+                modifier = Modifier.weight(1f).height(128.dp)
+            )
+        }
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("مقاعد الضيوف", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f))
+            Text("6 مقاعد", color = Color(0xFFB9C6E6), fontSize = 10.sp)
+        }
+
+        for (rowIndex in 0..1) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                for (columnIndex in 0..2) {
+                    val seatNumber = 3 + rowIndex * 3 + columnIndex
+                    val occupantId = occupied[seatNumber]
+                    AdminRoomSeatCard(
+                        room = room,
+                        seatNumber = seatNumber,
+                        label = "ضيف",
+                        occupantId = occupantId,
+                        occupantName = displayName(occupantId, "مقعد فارغ"),
+                        avatarUrl = avatarUrl(occupantId),
+                        track = trackFor(occupantId),
+                        isAdminSeat = false,
+                        isLocked = lockedSeats.contains(seatNumber),
+                        isCurrentUser = occupantId == currentUserId,
+                        onClick = {
+                            if (occupantId != null) {
+                                if (isModerator && occupantId != currentUserId) {
+                                    selectedOccupiedSeat = seatNumber to occupantId
+                                } else if (occupantId != currentUserId) {
+                                    onOpenProfile(occupantId)
+                                }
+                            } else if (isModerator) {
+                                selectedEmptySeat = seatNumber
+                            } else {
+                                selectedEmptySeat = seatNumber
+                            }
+                        },
+                        modifier = Modifier.weight(1f).height(104.dp)
+                    )
+                }
+            }
+        }
+
+        error?.let {
+            Text(
+                it,
+                color = Color(0xFFFFD36A),
+                fontSize = 10.sp,
+                maxLines = 2,
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xAA21162B))
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+            )
+        }
+    }
+
+    val emptySeat = selectedEmptySeat
+    if (emptySeat != null) {
+        if (emptySeat == 2) {
+            val candidates = remember(room.remoteParticipants.size, cohostId, currentUserId) {
+                room.remoteParticipants.values.mapNotNull { it.identity?.value }
+                    .filter { it != currentUserId && it != cohostId && it != ownerId }
+            }
+            AlertDialog(
+                onDismissRequest = { if (!busy) selectedEmptySeat = null },
+                title = { Text("مقعد الإدارة الذهبي") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("اختر مشاهداً متصلاً لتعيينه مساعداً للمضيف.")
+                        if (lockedSeats.contains(2)) {
+                            Text("المقعد مقفول حالياً.", color = Brand)
+                        }
+                        if (candidates.isEmpty()) Text("لا يوجد مشاهدون متصلون حالياً.")
+                        candidates.forEach { userId ->
+                            val profile = profiles[userId]
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFF4EFFB))
+                                    .clickable(enabled = !busy && !lockedSeats.contains(2)) {
+                                        busy = true
+                                        scope.launch {
+                                            try {
+                                                withContext(Dispatchers.IO) {
+                                                    repository.assignLiveRoomVideoCoHost(roomName, userId)
+                                                }
+                                                requests = withContext(Dispatchers.IO) {
+                                                    repository.loadLiveRoomGuestRequests(roomName)
+                                                }
+                                                selectedEmptySeat = null
+                                                error = "تم تعيين " + (profile?.displayName ?: "المساعد") + " في الإدارة"
+                                            } catch (e: Exception) {
+                                                error = e.message ?: "تعذر تعيين مساعد الإدارة"
+                                            } finally { busy = false }
+                                        }
+                                    }
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(profile?.displayName?.ifBlank { profile.username } ?: userId.take(8),
+                                    modifier = Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("تعيين", color = Color(0xFF8A5B00), fontSize = 11.sp)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    repository.setLiveRoomVideoSeatLock(roomName, 2, !lockedSeats.contains(2))
+                                }
+                                lockedSeats = withContext(Dispatchers.IO) { repository.loadLockedLiveRoomVideoSeats(roomName) }
+                                selectedEmptySeat = null
+                            } catch (e: Exception) { error = e.message ?: "تعذر تغيير قفل مقعد الإدارة" }
+                        }
+                    }) { Text(if (lockedSeats.contains(2)) "فتح المقعد" else "قفل المقعد") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { selectedEmptySeat = null }) { Text("إغلاق") }
+                }
+            )
+        } else if (isModerator) {
+            val pending = requests.filter { it.status == "pending" }
+            AlertDialog(
+                onDismissRequest = { if (!busy) selectedEmptySeat = null },
+                title = { Text("طلبات المقعد " + emptySeat) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("اختر أحد طالبي الصعود لتعيينه مباشرة بهذا المقعد.")
+                        if (pending.isEmpty()) Text("ماكو طلبات معلقة حالياً.")
+                        pending.forEach { request ->
+                            val profile = profiles[request.userId]
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFFF4EFFB)).padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(profile?.displayName?.ifBlank { profile.username } ?: request.userId.take(8),
+                                        fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text("طلب صعود", fontSize = 10.sp, color = Muted)
+                                }
+                                TextButton(enabled = !busy, onClick = { approveForSeat(request.userId, emptySeat) }) {
+                                    Text("قبول")
+                                }
+                                TextButton(enabled = !busy, onClick = {
+                                    scope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                repository.decideLiveRoomVideoSeat(roomName, request.userId, false, emptySeat)
+                                            }
+                                            requests = withContext(Dispatchers.IO) { repository.loadLiveRoomGuestRequests(roomName) }
+                                        } catch (e: Exception) { error = e.message ?: "تعذر رفض الطلب" }
+                                    }
+                                }) { Text("رفض", color = Brand) }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    repository.setLiveRoomVideoSeatLock(roomName, emptySeat, !lockedSeats.contains(emptySeat))
+                                }
+                                lockedSeats = withContext(Dispatchers.IO) { repository.loadLockedLiveRoomVideoSeats(roomName) }
+                                selectedEmptySeat = null
+                            } catch (e: Exception) { error = e.message ?: "تعذر تغيير قفل المقعد" }
+                        }
+                    }) { Text(if (lockedSeats.contains(emptySeat)) "فتح المقعد" else "قفل المقعد") }
+                },
+                dismissButton = { TextButton(onClick = { selectedEmptySeat = null }) { Text("إغلاق") } }
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { selectedEmptySeat = null },
+                title = { Text(if (lockedSeats.contains(emptySeat)) "المقعد مقفول" else "طلب الصعود") },
+                text = {
+                    Text(
+                        if (lockedSeats.contains(emptySeat)) "هذا المقعد مقفول من الإدارة."
+                        else "هل تريد طلب الصعود على المقعد " + emptySeat + "؟"
+                    )
+                },
+                confirmButton = {
+                    TextButton(enabled = !busy && !lockedSeats.contains(emptySeat), onClick = { requestSeat(emptySeat) }) {
+                        Text("إرسال الطلب")
+                    }
+                },
+                dismissButton = { TextButton(onClick = { selectedEmptySeat = null }) { Text("إلغاء") } }
+            )
+        }
+    }
+
+    val selected = selectedOccupiedSeat
+    if (selected != null) {
+        val (seatNumber, targetId) = selected
+        val isAdminSeat = seatNumber == 2
+        AlertDialog(
+            onDismissRequest = { if (!busy) selectedOccupiedSeat = null },
+            title = { Text(if (isAdminSeat) "إدارة مساعد المضيف" else "التحكم بالضيف") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(displayName(targetId, "المشارك") + " · المقعد " + seatNumber)
+                    Text("اختر الإجراء المطلوب للمشارك.")
+                }
+            },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(enabled = !busy, onClick = {
+                        performSeatAction(targetId, if (mutedUsers.contains(targetId)) "unmute" else "mute")
+                    }) { Text(if (mutedUsers.contains(targetId)) "فتح المايك" else "كتم المايك") }
+                    TextButton(enabled = !busy, onClick = {
+                        performSeatAction(targetId, if (cameraOffUsers.contains(targetId)) "camera_on" else "camera_off")
+                    }) { Text(if (cameraOffUsers.contains(targetId)) "تشغيل الكاميرا" else "إغلاق الكاميرا") }
+                    if (!isAdminSeat && isHost && cohostId == null) {
+                        TextButton(enabled = !busy, onClick = { performSeatAction(targetId, "promote_admin") }) {
+                            Text("ترقية إلى الإدارة")
+                        }
+                    }
+                    TextButton(enabled = !busy, onClick = {
+                        performSeatAction(targetId, if (isAdminSeat) "remove_admin" else "remove_seat")
+                    }) { Text(if (isAdminSeat) "إزالة من الإدارة" else "إنزال من المقعد") }
+                    TextButton(enabled = !busy, onClick = { performSeatAction(targetId, "kick") }) {
+                        Text("حظر من الغرفة", color = Brand)
+                    }
+                }
+            },
+            dismissButton = { TextButton(onClick = { selectedOccupiedSeat = null }) { Text("إغلاق") } }
+        )
+    }
+}
+
+@Composable
+private fun AdminRoomSeatCard(
+    room: Room,
+    seatNumber: Int,
+    label: String,
+    occupantId: String?,
+    occupantName: String,
+    avatarUrl: String?,
+    track: VideoTrack?,
+    isAdminSeat: Boolean,
+    isLocked: Boolean,
+    isCurrentUser: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = if (isAdminSeat) Color(0xFFFFD36A) else Color(0xFF69D9EE)
+    Box(
+        modifier.clip(RoundedCornerShape(if (isAdminSeat) 20.dp else 14.dp))
+            .background(Color(0xFF171128))
+            .border(if (isAdminSeat) 2.dp else 1.5.dp, accent.copy(alpha = 0.9f),
+                RoundedCornerShape(if (isAdminSeat) 20.dp else 14.dp))
+            .clickable(onClick = onClick)
+    ) {
+        if (track != null) {
+            LiveKitRemoteVideo(
+                room,
+                track,
+                Modifier.fillMaxSize(),
+                mirror = isCurrentUser && (track as? LocalVideoTrack)?.options?.position == CameraPosition.FRONT
+            )
+        } else if (!avatarUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = avatarUrl,
+                contentDescription = occupantName,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Box(Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color(0xFF33234C), Color(0xFF12101D)))
+            ), contentAlignment = Alignment.Center) {
+                Icon(if (isAdminSeat) Icons.Default.EmojiEvents else Icons.Default.PersonAdd,
+                    null, tint = accent, modifier = Modifier.size(if (isAdminSeat) 35.dp else 25.dp))
+            }
+        }
+        Box(Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC080610)))
+        ))
+        if (isAdminSeat) {
+            Row(
+                Modifier.align(Alignment.TopCenter).padding(top = 4.dp)
+                    .clip(RoundedCornerShape(30.dp)).background(Color(0xCC553A12))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.EmojiEvents, null, tint = accent, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(3.dp))
+                Text(label, color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Black,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+        if (occupantId == null) {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(if (isLocked) Icons.Default.Lock else Icons.Default.AddCircleOutline,
+                    null, tint = accent, modifier = Modifier.size(25.dp))
+                Text(if (isLocked) "مقفل" else "فارغ", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            Text(
+                occupantName,
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                color = Color.White,
+                fontSize = if (isAdminSeat) 11.sp else 9.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+            if (isCurrentUser) {
+                Text("أنت", Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                    .clip(RoundedCornerShape(5.dp)).background(Color(0xCC168BFA)).padding(horizontal = 4.dp, vertical = 2.dp),
+                    color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (isLocked && occupantId == null) {
+            Icon(Icons.Default.Lock, null, tint = Color.White,
+                modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(13.dp))
+        }
+    }
+}
+
+@Composable
 private fun LiveKitRemoteVideo(room: Room, track: VideoTrack?, modifier: Modifier = Modifier, mirror: Boolean = false) {
     if (track != null) {
         // Pass the connected Room explicitly; un-mirror the local front-camera preview.
