@@ -40,3 +40,20 @@ comment on table public.live_bot_test_sessions is
   'Isolated admin-only QA sessions. Not production LiveKit rooms or real audience activity.';
 comment on table public.live_bot_test_events is
   'Synthetic BOT TEST events for QA only. Never counted as real chat, hearts, gifts, viewers, or audio participants.';
+
+-- Allow only the backend service role to access these QA tables.
+drop policy if exists "QA service role manages live bot test sessions" on public.live_bot_test_sessions;
+create policy "QA service role manages live bot test sessions"
+  on public.live_bot_test_sessions
+  for all
+  to service_role
+  using (true)
+  with check (true);
+
+drop policy if exists "QA service role manages live bot test events" on public.live_bot_test_events;
+create policy "QA service role manages live bot test events"
+  on public.live_bot_test_events
+  for all
+  to service_role
+  using (true)
+  with check (true);
