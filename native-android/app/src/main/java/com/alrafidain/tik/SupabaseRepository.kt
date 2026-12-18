@@ -67,7 +67,7 @@ data class LiveGiftRoomStats(
 data class LiveKitCredentials(val serverUrl: String, val participantToken: String, val room: String, val role: String)
 data class LiveRoomGuestRequest(val userId: String, val status: String, val seatNumber: Int?)
 
-data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null, val isTrending: Boolean = false, val trendingNumber: Int? = null, val displayViewerCount: Int? = null)
+data class LiveRoomInfo(val id: String, val title: String, val roomKey: String, val roomType: String, val ownerId: String, val ownerName: String, val ownerAvatar: String? = null, val coverUrl: String? = null, val isTrending: Boolean = false, val trendingNumber: Int? = null, val displayViewerCount: Int? = null, val isAdminRoom: Boolean = false)
 data class LiveBattleState(
     val id: String,
     val status: String,
@@ -188,10 +188,48 @@ class SupabaseRepository(private val context: Context) {
     fun requestLiveRoomGuest(roomKey: String): String =
         liveGuestRpc("request_live_room_guest", JSONObject().put("p_room_key", roomKey)).optString("status", "pending")
 
-    fun decideLiveRoomGuest(roomKey: String, guestUserId: String, approve: Boolean): Int {
-        val result = liveGuestRpc("decide_live_room_guest", JSONObject()
-            .put("p_room_key", roomKey).put("p_guest_user_id", guestUserId).put("p_approve", approve))
+    fun requestLiveRoomVideoSeat(roomKey: String, seatNumber: Int): String {
+        if (seatNumber !in 3..8) throw IOException("اختَر مقعداً من 3 إلى 8")
+        return liveGuestRpc("request_live_room_video_seat", JSONObject()
+            .put("p_room_key", roomKey)
+            .put("p_seat_number", seatNumber))
+            .optString("status", "pending")
+    }
+
+    fun decideLiveRoomGuest(roomKey: String, guestUserId: String, approve: Boolean, seatNumber: Int? = null): Int {
+        val payload = JSONObject()
+            .put("p_room_key", roomKey)
+            .put("p_guest_user_id", guestUserId)
+            .put("p_approve", approve)
+            .put("p_seat_number", seatNumber ?: JSONObject.NULL)
+        val result = liveGuestRpc("decide_live_room_video_seat", payload)
         return result.optInt("seat_number", 0)
+    }
+
+    fun loadLockedLiveRoomVideoSeats(roomKey: String): Set<Int> {
+        val encoded = java.net.URLEncoder.encode(roomKey, "UTF-8")
+        val rooms = fetchAuthedRows("live_rooms?room_key=eq.$encoded&is_live=eq.true&select=id&limit=1")
+        if (rooms.length() == 0) return emptySet()
+        val roomId = rooms.getJSONObject(0).optString("id")
+        val rows = fetchAuthedRows("live_room_video_seat_locks?room_id=eq.$roomId&select=seat_number")
+        return (0 until rows.length()).mapNotNull { index ->
+            rows.getJSONObject(index).optInt("seat_number").takeIf { it in 2..8 }
+        }.toSet()
+    }
+
+    fun setLiveRoomVideoSeatLock(roomKey: String, seatNumber: Int, locked: Boolean) {
+        if (seatNumber !in 2..8) throw IOException("رقم المقعد غير صالح")
+        liveGuestRpc("set_live_room_video_seat_lock", JSONObject()
+            .put("p_room_key", roomKey)
+            .put("p_seat_number", seatNumber)
+            .put("p_locked", locked))
+    }
+
+    fun assignLiveRoomVideoCoHost(roomKey: String, userId: String) {
+        if (userId.isBlank()) throw IOException("اختَر مستخدماً من المشاهدين")
+        liveGuestRpc("assign_live_room_video_cohost", JSONObject()
+            .put("p_room_key", roomKey)
+            .put("p_user_id", userId))
     }
 
     fun removeLiveRoomGuest(roomKey: String, guestUserId: String) {
@@ -204,7 +242,7 @@ class SupabaseRepository(private val context: Context) {
         val rooms = publicRows("live_rooms?room_key=eq.$encoded&is_live=eq.true&select=id&limit=1")
         if (rooms.length() == 0) return emptyList()
         val roomId = rooms.getJSONObject(0).optString("id")
-        val rows = publicRows("live_video_guest_requests?room_id=eq.$roomId&status=in.(pending,approved,left)&select=requester_id,status,created_at&order=created_at.asc")
+        val rows = fetchAuthedRows("live_video_guest_requests?room_id=eq.$roomId&status=in.(pending,approved,left)&select=requester_id,status,seat_number,created_at&order=created_at.asc")
         return (0 until rows.length()).map { index ->
             val row = rows.getJSONObject(index)
             val rawStatus = row.optString("status")
@@ -213,12 +251,12 @@ class SupabaseRepository(private val context: Context) {
                 "left" -> "removed"
                 else -> rawStatus
             }
-            LiveRoomGuestRequest(row.optString("requester_id"), appStatus, null)
+            LiveRoomGuestRequest(row.optString("requester_id"), appStatus, if (row.isNull("seat_number")) null else row.optInt("seat_number"))
         }
     }
 
     fun loadLiveRooms(): List<LiveRoomInfo> {
-        val rows = publicRows("live_rooms?is_live=eq.true&room_type=in.(video,private_video)&select=id,title,room_key,room_type,owner_id,cover_url,created_at,is_trending,trending_number,display_viewer_count&order=is_trending.desc,trending_number.asc,created_at.desc&limit=50")
+        val rows = publicRows("live_rooms?is_live=eq.true&room_type=in.(video,private_video)&select=id,title,room_key,room_type,owner_id,cover_url,created_at,is_trending,trending_number,display_viewer_count,is_admin_room&order=is_trending.desc,trending_number.asc,created_at.desc&limit=50")
         val roomRows = (0 until rows.length()).map { rows.getJSONObject(it) }
         val ownerIds = roomRows.map { it.optString("owner_id") }.filter { it.isNotBlank() }.distinct()
         val profiles = runCatching { loadPublicProfiles(ownerIds).associateBy { it.id } }.getOrDefault(emptyMap())
@@ -227,7 +265,7 @@ class SupabaseRepository(private val context: Context) {
             val profile = profiles[ownerId]
             val ownerName = profile?.displayName?.ifBlank { profile.username }?.ifBlank { "مستخدم" } ?: "مستخدم"
             LiveRoomInfo(row.optString("id"), row.optString("title").ifBlank { "بث مباشر" },
-                row.optString("room_key"), row.optString("room_type"), ownerId, ownerName, profile?.avatarUrl, row.optString("cover_url").takeIf { it.isNotBlank() }, row.optBoolean("is_trending", false), if (row.isNull("trending_number")) null else row.optInt("trending_number"), if (row.isNull("display_viewer_count")) null else row.optInt("display_viewer_count"))
+                row.optString("room_key"), row.optString("room_type"), ownerId, ownerName, profile?.avatarUrl, row.optString("cover_url").takeIf { it.isNotBlank() }, row.optBoolean("is_trending", false), if (row.isNull("trending_number")) null else row.optInt("trending_number"), if (row.isNull("display_viewer_count")) null else row.optInt("display_viewer_count"), row.optBoolean("is_admin_room", false))
         }
     }
 
@@ -572,14 +610,15 @@ class SupabaseRepository(private val context: Context) {
         }
     }
 
-    fun createLiveRoom(title: String, roomType: String, coverUri: Uri? = null): String {
+    fun createLiveRoom(title: String, roomType: String, coverUri: Uri? = null, isAdminRoom: Boolean = false): String {
         val userId = currentUserId() ?: throw IOException("سجّل الدخول أولاً")
         val roomKey = "live-" + UUID.randomUUID().toString().replace("-", "").take(20)
         val coverUrl = coverUri?.let { uploadLiveCover(it, roomKey) }
         val payload = JSONObject()
             .put("room_key", roomKey)
             .put("title", title.trim().ifBlank { "بث مباشر" })
-            .put("room_type", roomType)
+            .put("room_type", if (roomType == "admin_video") "video" else roomType)
+            .put("is_admin_room", isAdminRoom || roomType == "admin_video")
             .put("owner_id", userId)
             .put("cover_url", coverUrl ?: JSONObject.NULL)
             .put("is_live", true)
