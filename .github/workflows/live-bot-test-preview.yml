@@ -1,0 +1,46 @@
+name: Alrafidain Tik - Live Bot QA Preview Build
+
+on:
+  push:
+    branches:
+      - preview/merged-official-test-704
+    paths:
+      - "src/**"
+      - "supabase/functions/live-bot-test-control/**"
+      - "supabase/migrations/202612180001_live_bot_test_lab.sql"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/live-bot-test-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-qa-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout preview branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build preview site
+        env:
+          VITE_LIVEKIT_URL: ${{ secrets.VITE_LIVEKIT_URL }}
+          VITE_LIVEKIT_TOKEN_ENDPOINT: ${{ secrets.VITE_LIVEKIT_TOKEN_ENDPOINT }}
+        run: npm run build
+
+      - name: Upload QA preview artifact only
+        uses: actions/upload-artifact@v4
+        with:
+          name: alrafidain-tik-live-bot-qa-preview
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
