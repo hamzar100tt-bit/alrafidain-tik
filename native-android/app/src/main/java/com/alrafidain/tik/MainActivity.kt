@@ -3439,6 +3439,11 @@ private fun VideoLiveRoomScreen(
             activeLiveRoomInfo = activeLiveRoomInfo,
             openBattleRoomPicker = ::openBattleRoomPicker,
             openLiveGiftShop = ::openLiveGiftShop,
+            onSendGiftUser = { userId, recipientName ->
+                giftReceiverId = userId
+                giftOwnerName = recipientName
+                openLiveGiftShop()
+            },
             onRequestCameraPermission = { permissionPurpose = "camera"; permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA)) },
             onRequestMicPermission = { permissionPurpose = "mic"; permissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO)) }
         )
@@ -4075,6 +4080,7 @@ private data class VideoLiveRoomStageState(
     val activeLiveRoomInfo: LiveRoomInfo?,
     val openBattleRoomPicker: () -> Unit,
     val openLiveGiftShop: () -> Unit,
+    val onSendGiftUser: (String, String) -> Unit,
     val onRequestCameraPermission: () -> Unit,
     val onRequestMicPermission: () -> Unit
 )
@@ -4146,6 +4152,7 @@ private fun VideoLiveRoomStage(state: VideoLiveRoomStageState) {
     val activeLiveRoomInfo = state.activeLiveRoomInfo
     val openBattleRoomPicker = state.openBattleRoomPicker
     val openLiveGiftShop = state.openLiveGiftShop
+    val onSendGiftUser = state.onSendGiftUser
     val onRequestCameraPermission = state.onRequestCameraPermission
     val onRequestMicPermission = state.onRequestMicPermission
 Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -4222,7 +4229,8 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                 currentUserId = repository.currentUserId(),
                 remoteVideoTracks = remoteVideoTracks,
                 localVideoTrack = localVideoTrack,
-                onOpenProfile = { selectedBroadcastProfileId = it }
+                onOpenProfile = { selectedBroadcastProfileId = it },
+                onSendGiftUser = onSendGiftUser
             )
         } else {
             val localIsBroadcastOwner = isHost && credentials?.role != "guest"
@@ -4515,6 +4523,20 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Icon(if (micEnabled) Icons.Default.MicOff else Icons.Default.Mic, null, tint = Color.White, modifier = Modifier.size(14.dp))
                         Text(if (micEnabled) "كتم المايك" else "تشغيل المايك", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xCC25212B))
+                        .clickable(enabled = !guestBusy) { onRequestCameraPermission() }
+                        .padding(horizontal = 5.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(if (cameraEnabled) Icons.Default.VideocamOff else Icons.Default.Videocam,
+                            null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Text(if (cameraEnabled) "إغلاق كاميرتي" else "تشغيل كاميرتي",
+                            color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Box(
@@ -4867,7 +4889,8 @@ private fun AdminVideoRoomGrid(
     currentUserId: String?,
     remoteVideoTracks: Map<String, VideoTrack>,
     localVideoTrack: VideoTrack?,
-    onOpenProfile: (String) -> Unit
+    onOpenProfile: (String) -> Unit,
+    onSendGiftUser: (String, String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -4877,6 +4900,7 @@ private fun AdminVideoRoomGrid(
     var error by remember(roomName) { mutableStateOf<String?>(null) }
     var selectedEmptySeat by remember(roomName) { mutableStateOf<Int?>(null) }
     var selectedOccupiedSeat by remember(roomName) { mutableStateOf<Pair<Int, String>?>(null) }
+    var selectedProfileUser by remember(roomName) { mutableStateOf<Pair<String, String>?>(null) }
     var showQueue by remember(roomName) { mutableStateOf(false) }
     var busy by remember(roomName) { mutableStateOf(false) }
     var mutedUsers by remember(roomName) { mutableStateOf<Set<String>>(emptySet()) }
@@ -5065,7 +5089,9 @@ private fun AdminVideoRoomGrid(
                 onClick = {
                     if (cohost != null) {
                         if (isModerator && cohost != currentUserId) selectedOccupiedSeat = 2 to cohost
-                        else if (cohost != currentUserId) onOpenProfile(cohost)
+                        else if (cohost != currentUserId) {
+                            selectedProfileUser = cohost to displayName(cohost, "مساعد الإدارة")
+                        }
                     } else if (isHost) {
                         selectedEmptySeat = 2
                     } else {
@@ -5107,7 +5133,7 @@ private fun AdminVideoRoomGrid(
                                 if (isModerator && occupantId != currentUserId) {
                                     selectedOccupiedSeat = seatNumber to occupantId
                                 } else if (occupantId != currentUserId) {
-                                    onOpenProfile(occupantId)
+                                    selectedProfileUser = occupantId to displayName(occupantId, "مشارك")
                                 }
                             } else if (isModerator) {
                                 selectedEmptySeat = seatNumber
@@ -5320,6 +5346,31 @@ private fun AdminVideoRoomGrid(
                 dismissButton = { TextButton(onClick = { selectedEmptySeat = null }) { Text("إلغاء") } }
             )
         }
+    }
+
+    val profileChoice = selectedProfileUser
+    if (profileChoice != null) {
+        val (profileId, profileName) = profileChoice
+        AlertDialog(
+            onDismissRequest = { selectedProfileUser = null },
+            title = { Text(profileName) },
+            text = { Text("شنو تحب تسوي؟") },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = {
+                        selectedProfileUser = null
+                        onOpenProfile(profileId)
+                    }) { Text("عرض الملف الشخصي") }
+                    TextButton(onClick = {
+                        selectedProfileUser = null
+                        onSendGiftUser(profileId, profileName)
+                    }) { Text("إرسال هدية 🎁", color = Color(0xFFB079D4)) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedProfileUser = null }) { Text("إغلاق") }
+            }
+        )
     }
 
     val selected = selectedOccupiedSeat
