@@ -2579,6 +2579,7 @@ private fun VideoLiveRoomScreen(
     var remoteVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
     var remoteVideoTracks by remember(roomName) { mutableStateOf<Map<String, VideoTrack>>(emptyMap()) }
     var localVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
+    var activeLiveRoomInfo by remember(roomName) { mutableStateOf<LiveRoomInfo?>(null) }
     var liveFilterProcessor by remember(roomName) { mutableStateOf<LiveYuvFilterProcessor?>(null) }
     val showEndBroadcastDialogState = remember(roomName) { mutableStateOf(false) }
     var showEndBroadcastDialog by showEndBroadcastDialogState
@@ -2900,7 +2901,6 @@ private fun VideoLiveRoomScreen(
     val guestControlBusyIdState = remember(roomName) { mutableStateOf<String?>(null) }
     var guestControlMenuId by guestControlMenuIdState
     var guestControlBusyId by guestControlBusyIdState
-    var activeLiveRoomInfo by remember(roomName) { mutableStateOf<LiveRoomInfo?>(null) }
 
     fun sendGuestControl(targetId: String, action: String, successMessage: String) {
         if (!isHost || guestControlBusyId != null || targetId.isBlank()) return
