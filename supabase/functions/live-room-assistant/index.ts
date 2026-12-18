@@ -43,14 +43,16 @@ Deno.serve(async (request: Request) => {
     const { data: authData, error: authError } = await userClient.auth.getUser(jwt);
     if (authError || !authData.user) return respond({ error: "جلسة الدخول غير صالحة." }, 401);
 
-    let body: { roomKey?: unknown; action?: unknown };
+    let body: { roomKey?: unknown; action?: unknown; sessionKey?: unknown };
     try { body = await request.json(); }
     catch { return respond({ error: "الطلب غير صالح." }, 400); }
 
     const roomKey = typeof body.roomKey === "string" ? body.roomKey.trim() : "";
     const action = typeof body.action === "string" ? body.action : "";
+    const sessionKey = typeof body.sessionKey === "string" ? body.sessionKey : "";
     if (roomKey.length < 3 || roomKey.length > 60) return respond({ error: "اسم الغرفة غير صالح." }, 400);
     if (action !== "welcome" && action !== "pulse") return respond({ error: "الإجراء غير مدعوم." }, 400);
+    if (!/^[0-9a-f-]{36}$/i.test(sessionKey)) return respond({ error: "معرّف جلسة البث غير صالح." }, 400);
 
     const { data: room, error: roomError } = await userClient
       .from("live_rooms")
@@ -70,7 +72,7 @@ Deno.serve(async (request: Request) => {
     });
     const { error: stateError } = await admin
       .from("live_room_assistant_state")
-      .upsert({ room_id: room.id }, { onConflict: "room_id", ignoreDuplicates: true });
+      .upsert({ room_id: room.id, session_key: sessionKey, welcome_sent_at: null, last_message_at: null }, { onConflict: "room_id" });
     if (stateError) return respond({ error: "تعذر تجهيز حالة مساعد البث." }, 500);
 
     const now = new Date().toISOString();
@@ -81,6 +83,7 @@ Deno.serve(async (request: Request) => {
         .from("live_room_assistant_state")
         .update({ welcome_sent_at: now, last_message_at: now })
         .eq("room_id", room.id)
+        .eq("session_key", sessionKey)
         .is("welcome_sent_at", null)
         .select("room_id")
         .maybeSingle();
@@ -93,6 +96,7 @@ Deno.serve(async (request: Request) => {
         .from("live_room_assistant_state")
         .update({ last_message_at: now })
         .eq("room_id", room.id)
+        .eq("session_key", sessionKey)
         .or(`last_message_at.is.null,last_message_at.lt.${cutoff}`)
         .select("room_id")
         .maybeSingle();
