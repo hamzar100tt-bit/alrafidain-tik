@@ -196,13 +196,21 @@ class SupabaseRepository(private val context: Context) {
             .optString("status", "pending")
     }
 
-    fun decideLiveRoomGuest(roomKey: String, guestUserId: String, approve: Boolean, seatNumber: Int? = null): Int {
-        val payload = JSONObject()
+    fun decideLiveRoomGuest(roomKey: String, guestUserId: String, approve: Boolean): Int {
+        val result = liveGuestRpc("decide_live_room_guest", JSONObject()
+            .put("p_room_key", roomKey)
+            .put("p_guest_user_id", guestUserId)
+            .put("p_approve", approve))
+        return result.optInt("seat_number", 0)
+    }
+
+    fun decideLiveRoomVideoSeat(roomKey: String, guestUserId: String, approve: Boolean, seatNumber: Int): Int {
+        if (seatNumber !in 3..8) throw IOException("اختَر مقعداً من 3 إلى 8")
+        val result = liveGuestRpc("decide_live_room_video_seat", JSONObject()
             .put("p_room_key", roomKey)
             .put("p_guest_user_id", guestUserId)
             .put("p_approve", approve)
-            .put("p_seat_number", seatNumber ?: JSONObject.NULL)
-        val result = liveGuestRpc("decide_live_room_video_seat", payload)
+            .put("p_seat_number", seatNumber))
         return result.optInt("seat_number", 0)
     }
 
