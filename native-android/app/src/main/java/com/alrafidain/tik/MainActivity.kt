@@ -779,13 +779,14 @@ private fun LiveRoomsScreen(
             showCreateVideoRoom = true
         },
         onOpenRoom = { room ->
-            if (room.roomType == "private_video") {
+            val openingOwnRoom = room.ownerId == repository.currentUserId()
+            if (room.roomType == "private_video" && !openingOwnRoom) {
                 pendingPrivateRoom = room
                 privatePurchaseError = null
             } else {
                 onRoomExpanded(true)
                 openedVideoRoom = room.roomKey
-                openedVideoRoomIsHost = false
+                openedVideoRoomIsHost = openingOwnRoom
             }
         }
     )
