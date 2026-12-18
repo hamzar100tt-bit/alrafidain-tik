@@ -2691,7 +2691,7 @@ private fun VideoLiveRoomScreen(
                                 liveRoom.connect(guestAuth.serverUrl, guestAuth.participantToken)
                             }
 
-                                            credentials = guestAuth
+                            credentials = guestAuth
                             val cameraStarted = liveRoom.localParticipant.setCameraEnabled(true)
                             cameraEnabled = cameraStarted
                             val microphoneStarted = runCatching {
