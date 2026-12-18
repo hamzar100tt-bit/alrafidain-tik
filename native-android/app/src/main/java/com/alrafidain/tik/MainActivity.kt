@@ -3543,8 +3543,8 @@ private fun VideoLiveRoomScreen(
             onRequestCameraPermission = {
                 if (!isHost && guestCameraBlockedByAdmin && !cameraEnabled) {
                     guestMessage = "الكاميرا مغلقة من الإدارة. اطلب من المضيف تشغيلها."
-                } else if (!isHost && guestRequestStatus == "approved" &&
-                    !cameraEnabled && credentials?.role == "viewer") {
+                } else if (!isHost && guestRequestStatus == "approved" && !cameraEnabled &&
+                    (credentials?.role == "viewer" || guestActivationFailed)) {
                     guestActivationStarted = true
                     guestActivationFailed = false
                     permissionPurpose = "guest"
