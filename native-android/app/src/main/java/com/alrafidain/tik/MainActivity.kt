@@ -5095,7 +5095,9 @@ private fun AdminVideoRoomGrid(
                 isLocked = false,
                 isCurrentUser = ownerId == currentUserId,
                 onClick = {
-                    if (!ownerId.isNullOrBlank() && ownerId != currentUserId) onOpenProfile(ownerId)
+                    if (!ownerId.isNullOrBlank() && ownerId != currentUserId) {
+                        selectedProfileUser = ownerId to displayName(ownerId, "صاحب الغرفة")
+                    }
                 },
                 modifier = Modifier.weight(1f).height(128.dp)
             )
