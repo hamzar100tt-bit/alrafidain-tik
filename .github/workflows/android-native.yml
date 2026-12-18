@@ -1,6 +1,10 @@
 name: Alrafidain Tik - Preview APK only
 # Preview-only validation; this workflow never publishes to stores or GitHub Pages.
 
+concurrency:
+  group: alrafidain-tik-preview-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
@@ -13,6 +17,8 @@ on:
     paths:
       - "native-android/**"
       - "supabase/migrations/**"
+      - "supabase/functions/livekit-token/**"
+      - "supabase/functions/live-room-moderation/**"
       - ".github/workflows/android-native.yml"
   workflow_dispatch:
 
@@ -38,7 +44,7 @@ jobs:
       - name: Build debug preview APK
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-        run: gradle -p native-android -PAPP_VERSION_CODE=714 :app:assembleDebug
+        run: gradle -p native-android -PAPP_VERSION_CODE=715 :app:assembleDebug
 
       - name: Print preview signing certificate SHA-1
         run: gradle -p native-android :app:signingReport
@@ -46,7 +52,7 @@ jobs:
       - name: Upload preview APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: alrafidain-tik-preview-714-roomfix
+          name: alrafidain-tik-preview-715-admin-room-camera-fix
           path: native-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
