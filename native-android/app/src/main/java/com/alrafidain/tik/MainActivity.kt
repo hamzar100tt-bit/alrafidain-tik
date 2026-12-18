@@ -3522,10 +3522,11 @@ private fun VideoLiveRoomScreen(
                 giftOwnerName = recipientName
                 openLiveGiftShop()
             },
+            canRetryGuestActivation = !guestActivationStarted && guestRequestStatus == "approved" &&
+                !cameraEnabled && credentials?.role in setOf("viewer", "guest"),
             onRequestCameraPermission = {
                 if (!isHost && guestRequestStatus == "approved" && !cameraEnabled &&
                     credentials?.role in setOf("viewer", "guest")) {
-                    guestActivationStarted = false
                     guestActivationStarted = true
                     permissionPurpose = "guest"
                     permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO))
@@ -4188,6 +4189,7 @@ private data class VideoLiveRoomStageState(
     val openBattleRoomPicker: () -> Unit,
     val openLiveGiftShop: () -> Unit,
     val onSendGiftUser: (String, String) -> Unit,
+    val canRetryGuestActivation: Boolean,
     val onRequestCameraPermission: () -> Unit,
     val onRequestMicPermission: () -> Unit
 )
@@ -4260,6 +4262,7 @@ private fun VideoLiveRoomStage(state: VideoLiveRoomStageState) {
     val openBattleRoomPicker = state.openBattleRoomPicker
     val openLiveGiftShop = state.openLiveGiftShop
     val onSendGiftUser = state.onSendGiftUser
+    val canRetryGuestActivation = state.canRetryGuestActivation
     val onRequestCameraPermission = state.onRequestCameraPermission
     val onRequestMicPermission = state.onRequestMicPermission
 Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -4336,6 +4339,9 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                 currentUserId = repository.currentUserId(),
                 remoteVideoTracks = remoteVideoTracks,
                 localVideoTrack = localVideoTrack,
+                cameraEnabled = cameraEnabled,
+                canRetryGuestActivation = canRetryGuestActivation,
+                onRequestCameraPermission = onRequestCameraPermission,
                 onOpenProfile = { selectedBroadcastProfileId = it },
                 onSendGiftUser = onSendGiftUser
             )
@@ -5002,6 +5008,9 @@ private fun AdminVideoRoomGrid(
     currentUserId: String?,
     remoteVideoTracks: Map<String, VideoTrack>,
     localVideoTrack: VideoTrack?,
+    cameraEnabled: Boolean,
+    canRetryGuestActivation: Boolean,
+    onRequestCameraPermission: () -> Unit,
     onOpenProfile: (String) -> Unit,
     onSendGiftUser: (String, String) -> Unit
 ) {
@@ -5144,6 +5153,23 @@ private fun AdminVideoRoomGrid(
             .padding(start = 10.dp, end = 10.dp, top = 164.dp, bottom = 164.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        val currentUserIsApprovedSeat = requests.any {
+            it.userId == currentUserId && it.status == "approved" &&
+                (it.seatNumber in 2..8)
+        }
+        if (!isHost && currentUserIsApprovedSeat && !cameraEnabled && canRetryGuestActivation) {
+            OutlinedButton(
+                onClick = onRequestCameraPermission,
+                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(1.dp, Color(0xFF69D9EE)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Icon(Icons.Default.Videocam, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("تفعيل الكاميرا والمايك")
+            }
+        }
         if (isModerator) {
             val pendingCount = requests.count { it.status == "pending" }
             Row(
