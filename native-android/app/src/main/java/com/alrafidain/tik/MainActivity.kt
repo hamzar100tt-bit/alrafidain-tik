@@ -797,7 +797,7 @@ private fun LiveRoomVideoSetupRoute(
     onCancel: () -> Unit,
     onCreated: (String, LiveYuvFilterProcessor.Look, Int, Int) -> Unit
 ) {
-    var title by remember { mutableStateOf("بث الرافدين المباشر") }
+    var title by remember(roomType) { mutableStateOf(if (roomType == "admin_video") "الإدارة" else "بث الرافدين المباشر") }
     var pendingLook by remember { mutableStateOf(LiveYuvFilterProcessor.Look.NATURAL) }
     var pendingSkin by remember { mutableIntStateOf(58) }
     var pendingWhite by remember { mutableIntStateOf(20) }
@@ -823,7 +823,7 @@ private fun LiveRoomVideoSetupRoute(
             scope.launch {
                 try {
                     val roomKey = withContext(Dispatchers.IO) {
-                        repository.createLiveRoom(title.trim(), roomType, coverUri)
+                        repository.createLiveRoom(title.trim(), if (roomType == "admin_video") "video" else roomType, coverUri, isAdminRoom = roomType == "admin_video")
                     }
                     onCreated(roomKey, pendingLook, pendingSkin, pendingWhite)
                 } catch (e: Exception) {
@@ -997,6 +997,19 @@ private fun LiveRoomDirectoryScreen(
                 Spacer(Modifier.width(5.dp))
                 Text(if (selectedRoomType == "private_video") "بدء بث خاص" else "بدء بث عام", maxLines = 1, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
+        if (selectedRoomType == "video") {
+            OutlinedButton(
+                onClick = { onCreateVideo("admin_video") },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 3.dp).height(42.dp),
+                border = BorderStroke(1.dp, Color(0xFFFFD36A)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF6E4A00)),
+                shape = RoundedCornerShape(24.dp)
+            ) {
+                Icon(Icons.Default.WorkspacePremium, null, tint = Color(0xFFD6A632), modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(7.dp))
+                Text("إنشاء غرفة الإدارة · مقعدان للإدارة و6 للضيوف", maxLines = 1, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
         }
     }
 }
@@ -1053,6 +1066,15 @@ private fun LiveRoomDirectoryCard(room: LiveRoomInfo, index: Int, onClick: () ->
             fontSize = 11.sp,
             modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
         )
+        if (room.isAdminRoom) {
+            Text(
+                "👑 غرفة الإدارة · 8 مقاعد",
+                color = Color(0xFF8C6514),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+            )
+        }
     }
 }
 
