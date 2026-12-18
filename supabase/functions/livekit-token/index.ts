@@ -1,6 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { AccessToken, RoomServiceClient } from "npm:livekit-server-sdk@2";
 
+const ADMIN_ROOM_OWNER_ID = "b4bc6de4-5df5-4f8c-a22b-d4a03797fddd";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -78,6 +80,17 @@ Deno.serve(async (request: Request) => {
     .eq("room_key", room)
     .maybeSingle();
   if (roomError) return json({ error: "تعذر التحقق من الغرفة." }, 500);
+
+  // Admin rooms are a manager-only room type. Enforce this again at the token
+  // boundary so a modified client can never start or publish an admin room.
+  if (roomRow?.is_admin_room) {
+    if (roomRow.owner_id !== ADMIN_ROOM_OWNER_ID) {
+      return json({ error: "هذه الغرفة غير صالحة: غرفة الإدارة مخصصة لحساب المدير فقط." }, 403);
+    }
+    if (wantsHost && authData.user.id !== ADMIN_ROOM_OWNER_ID) {
+      return json({ error: "فتح بث الإدارة متاح لحساب المدير فقط." }, 403);
+    }
+  }
 
   if (action === "end") {
     if (!roomRow) return json({ error: "الغرفة غير موجودة." }, 404);
