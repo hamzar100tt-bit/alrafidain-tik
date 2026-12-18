@@ -5476,6 +5476,7 @@ private fun AdminVideoRoomGrid(
 }
 
 @Composable
+// Preview room UI: administration controls are attached to each occupied seat.
 private fun AdminRoomSeatCard(
     room: Room,
     seatNumber: Int,
