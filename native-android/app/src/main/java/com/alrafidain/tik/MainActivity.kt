@@ -163,6 +163,7 @@ private fun showSystemNotification(context: Context, item: TikNotification) {
             "wallet_topup" -> "تم شحن رصيدك"
             "wallet_withdrawal" -> "تحديث على رصيدك"
             "follow" -> "متابع جديد"
+            "live_started" -> "بدأ بث مباشر"
             "like" -> "إعجاب جديد"
             "comment" -> "تعليق جديد"
             else -> "إشعار جديد من الرافدين تيك"
@@ -1190,6 +1191,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
     var chatOpen by remember { mutableStateOf(true) }
     var draft by remember { mutableStateOf("") }
     var chat by remember { mutableStateOf<List<LiveChatMessage>>(emptyList()) }
+    var assistantMessages by remember(roomName) { mutableStateOf<List<LiveRoomAssistantMessage>>(emptyList()) }
     var joinNotice by remember(roomName) { mutableStateOf<String?>(null) }
     var myChatProfile by remember { mutableStateOf<SupabaseRepository.DiscoverProfile?>(null) }
     var selectedChatUserId by remember { mutableStateOf<String?>(null) }
@@ -1307,6 +1309,42 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                     chat = latest.map { LiveChatMessage(it.userId, it.body, it.displayName, it.avatarUrl, it.username, it.accountLevel, isVerified = it.isVerified) }
                 } catch (_: Exception) { }
                 delay(2500)
+            }
+        }
+    }
+
+    LaunchedEffect(roomName, connected) {
+        if (connected) {
+            while (true) {
+                try {
+                    assistantMessages = withContext(Dispatchers.IO) {
+                        repository.loadLiveRoomAssistantMessages(roomName)
+                    }
+                } catch (_: Exception) { }
+                delay(5000)
+            }
+        }
+    }
+    LaunchedEffect(roomName, connected, host?.ownerId) {
+        if (connected && host?.ownerId == repository.currentUserId()) {
+            val sessionKey = UUID.randomUUID().toString()
+            suspend fun sendAssistantAction(action: String) {
+                withContext(Dispatchers.IO) {
+                    repository.requestLiveRoomAssistant(roomName, action, sessionKey)
+                }
+            }
+            try {
+                try { sendAssistantAction("welcome") }
+                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { }
+                while (true) {
+                    delay(80_000)
+                    try { sendAssistantAction("pulse") }
+                    catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (_: Exception) { }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             }
         }
     }
@@ -1462,6 +1500,7 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                     .background(Color(0x55304F7A)).clickable { viewersDialog = true }.padding(horizontal = 12.dp, vertical = 6.dp)) {
                     Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(15.dp))
                     Text(" $viewerCount", color = Color.White, fontSize = 13.sp)
+                    Text("متصل فعلياً", color = Color(0xFFBCE9DB), fontSize = 9.sp)
                 }
                 Spacer(Modifier.width(7.dp))
                 Spacer(Modifier.weight(1f))
@@ -1532,6 +1571,20 @@ private fun AudioLiveRoomScreen(repository: SupabaseRepository, roomName: String
                         Text(notice, color = Color.White.copy(alpha = .78f), fontSize = 10.sp,
                             modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 3.dp)
                                 .clip(RoundedCornerShape(12.dp)).background(Color(0x55333333)).padding(horizontal = 9.dp, vertical = 4.dp))
+                    }
+                    assistantMessages.lastOrNull()?.let { assistant ->
+                        Column(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(Color(0x663B2D13))
+                                .padding(horizontal = 11.dp, vertical = 7.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text("مساعد الرافدين", color = Color(0xFFFFD36B), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("BOT · مساعد آلي", color = Color(0xFF9BE7D4), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Text(assistant.body, color = Color.White, fontSize = 12.sp)
+                        }
                     }
                     chat.takeLast(5).forEach { message ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2414,6 +2467,7 @@ private fun VideoLiveRoomScreen(
     var connectionState by remember(roomName) { mutableStateOf("جارٍ الاتصال بالغرفة...") }
     var connectionError by remember(roomName) { mutableStateOf<String?>(null) }
     var connected by remember(roomName) { mutableStateOf(false) }
+    var liveParticipantCount by remember(roomName) { mutableIntStateOf(0) }
     var credentials by remember(roomName) { mutableStateOf<LiveKitCredentials?>(null) }
     var remoteVideoTrack by remember(roomName) { mutableStateOf<VideoTrack?>(null) }
     var remoteVideoTracks by remember(roomName) { mutableStateOf<Map<String, VideoTrack>>(emptyMap()) }
@@ -2551,6 +2605,7 @@ private fun VideoLiveRoomScreen(
                         remoteVideoTracks = remoteVideoTracks - participantKey
                         remoteVideoTrack = remoteVideoTracks.values.firstOrNull()
                     }
+                    liveParticipantCount = liveRoom.remoteParticipants.size + if (isHost) 1 else 0
                 }
                 else -> Unit
             }
@@ -2583,6 +2638,7 @@ private fun VideoLiveRoomScreen(
                 remoteVideoTrack = remoteVideoTracks.values.firstOrNull()
             }
             connected = true
+            liveParticipantCount = liveRoom.remoteParticipants.size + if (isHost) 1 else 0
             connectionState = "متصل بالغرفة"
             if (isHost && auth.role == "host") {
                 permissionPurpose = "startup"
@@ -2595,6 +2651,7 @@ private fun VideoLiveRoomScreen(
     }
     var message by remember(roomName) { mutableStateOf("") }
     var chatItems by remember(roomName) { mutableStateOf<List<LiveChatMessage>>(emptyList()) }
+    var assistantMessages by remember(roomName) { mutableStateOf<List<LiveRoomAssistantMessage>>(emptyList()) }
     var joinNotice by remember(roomName) { mutableStateOf<String?>(null) }
     val liveChatListState = rememberLazyListState()
     var chatError by remember(roomName) { mutableStateOf<String?>(null) }
@@ -2646,8 +2703,6 @@ private fun VideoLiveRoomScreen(
     var guestControlMenuId by remember(roomName) { mutableStateOf<String?>(null) }
     var guestControlBusyId by remember(roomName) { mutableStateOf<String?>(null) }
     var activeLiveRoomInfo by remember(roomName) { mutableStateOf<LiveRoomInfo?>(null) }
-    val configuredViewerCount = activeLiveRoomInfo?.displayViewerCount
-
     fun sendGuestControl(targetId: String, action: String, successMessage: String) {
         if (!isHost || guestControlBusyId != null) return
         guestControlBusyId = targetId
@@ -2812,6 +2867,7 @@ private fun VideoLiveRoomScreen(
     LaunchedEffect(liveRoom) {
         liveRoom.events.collect { event ->
             if (event is RoomEvent.ParticipantConnected) {
+                liveParticipantCount = liveRoom.remoteParticipants.size + if (isHost) 1 else 0
                 val joinedId = event.participant.identity?.value.orEmpty()
                 if (joinedId.isNotBlank() && joinedId != repository.currentUserId()) {
                     val joinedProfile = withContext(Dispatchers.IO) {
@@ -2926,6 +2982,41 @@ private fun VideoLiveRoomScreen(
                     chatError = null
                 } catch (e: Exception) { chatError = e.message ?: "تعذر تحميل التعليقات" }
                 kotlinx.coroutines.delay(5000)
+            }
+        }
+    }
+    LaunchedEffect(roomName, connected, showChat) {
+        if (connected && showChat) {
+            while (true) {
+                try {
+                    assistantMessages = withContext(Dispatchers.IO) {
+                        repository.loadLiveRoomAssistantMessages(roomName)
+                    }
+                } catch (_: Exception) { }
+                delay(5000)
+            }
+        }
+    }
+    LaunchedEffect(roomName, connected, isHost, credentials?.role) {
+        if (connected && isHost && credentials?.role == "host") {
+            val sessionKey = UUID.randomUUID().toString()
+            suspend fun sendAssistantAction(action: String) {
+                withContext(Dispatchers.IO) {
+                    repository.requestLiveRoomAssistant(roomName, action, sessionKey)
+                }
+            }
+            try {
+                try { sendAssistantAction("welcome") }
+                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { }
+                while (true) {
+                    delay(80_000)
+                    try { sendAssistantAction("pulse") }
+                    catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (_: Exception) { }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             }
         }
     }
@@ -3580,10 +3671,8 @@ private fun VideoLiveRoomScreen(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x66000000)).padding(horizontal = 8.dp, vertical = 5.dp)) {
                     Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    Text("  ${configuredViewerCount ?: (liveRoom.remoteParticipants.size + if (isHost) 1 else 0)}", color = Color.White, fontSize = 11.sp)
-                    if (configuredViewerCount != null) {
-                        Text("تجريبي", color = Color(0xFFFFD36B), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Text("  $liveParticipantCount", color = Color.White, fontSize = 11.sp)
+                    Text("متصل فعلياً", color = Color(0xFFBCE9DB), fontSize = 9.sp)
                 }
                 if (isHost) {
                     Box {
@@ -3848,6 +3937,21 @@ private fun VideoLiveRoomScreen(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp).clip(RoundedCornerShape(12.dp))
                             .background(Color(0x55333333)).padding(horizontal = 9.dp, vertical = 4.dp),
                         textAlign = TextAlign.Center)
+                }
+                assistantMessages.lastOrNull()?.let { assistant ->
+                    Column(
+                        Modifier.fillMaxWidth().padding(bottom = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0x663B2D13))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text("مساعد الرافدين", color = Color(0xFFFFD36B), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("BOT · مساعد آلي", color = Color(0xFF9BE7D4), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(assistant.body, color = Color.White, fontSize = 11.sp, maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
                 }
                 LazyColumn(
                     state = liveChatListState,
