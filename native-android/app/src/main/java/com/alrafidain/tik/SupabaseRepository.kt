@@ -557,9 +557,9 @@ class SupabaseRepository(private val context: Context) {
     fun loadLiveRoomAssistantMessages(roomKey: String): List<LiveRoomAssistantMessage> {
         val encodedRoom = java.net.URLEncoder.encode(roomKey, "UTF-8")
         val rows = fetchAuthedRows(
-            "live_room_assistant_messages?room_key=eq.$encodedRoom&select=id,body,created_at,sender_kind&order=created_at.asc&limit=6"
+            "live_room_assistant_messages?room_key=eq.$encodedRoom&select=id,body,created_at,sender_kind&order=created_at.desc&limit=6"
         )
-        return (0 until rows.length()).mapNotNull { index ->
+        val latestMessages = (0 until rows.length()).mapNotNull { index ->
             val row = rows.getJSONObject(index)
             if (row.optString("sender_kind") != "assistant") return@mapNotNull null
             LiveRoomAssistantMessage(
@@ -568,6 +568,7 @@ class SupabaseRepository(private val context: Context) {
                 createdAt = row.optString("created_at")
             )
         }
+        return latestMessages.reversed()
     }
 
     fun requestLiveRoomAssistant(roomKey: String, action: String, sessionKey: String) {
