@@ -2352,13 +2352,12 @@ private fun LiveBattleScoreBoard(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 360.dp)
-            .height(70.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xED17131F))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+            .height(44.dp)
+            .background(Color(0xED17131F), RoundedCornerShape(13.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(13.dp))
     ) {
         Row(
-            Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 9.dp),
+            Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // First item is the right-hand team in the Arabic RTL layout.
@@ -2386,10 +2385,10 @@ private fun LiveBattleScoreBoard(
 
             Column(
                 Modifier.width(82.dp)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(9.dp))
                     .background(Color(0xFF09090D))
-                    .padding(horizontal = 3.dp, vertical = 4.dp),
+                    .padding(horizontal = 3.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -2471,8 +2470,8 @@ private fun LiveBattleScoreBoard(
         Row(
             Modifier.align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(4.dp)
-                .clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))
+                .height(3.dp)
+                .clip(RoundedCornerShape(bottomStart = 13.dp, bottomEnd = 13.dp))
         ) {
             Box(
                 Modifier.weight(animatedFraction.coerceAtLeast(0.001f))
@@ -4115,13 +4114,40 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
             // Active challenge: exactly two equal side-by-side live feeds.
             // Guest PiP tiles are intentionally not rendered while the battle is active.
             BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-                Row(
-                    Modifier.align(Alignment.Center)
-                        .fillMaxWidth()
-                        .fillMaxHeight(0.42f),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Column(Modifier.fillMaxSize()) {
+                    Spacer(Modifier.height(104.dp))
+                    LiveBattleScoreBoard(
+                        battle = battle,
+                        currentUserId = repository.currentUserId().orEmpty(),
+                        showResult = showBattleResult,
+                        cancelling = battleCancelling || battleCancelRequested,
+                        onCancel = {
+                            val battleToCancel = liveBattleState
+                            if (battleToCancel != null && !battleCancelling && !battleCancelRequested) {
+                                scope.launch {
+                                    battleCancelling = true
+                                    connectionError = null
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            repository.cancelLiveBattleInvite(battleToCancel.id)
+                                        }
+                                        battleCancelRequested = true
+                                    } catch (e: Exception) {
+                                        connectionError = e.message ?: "تعذر إلغاء التحدي"
+                                    } finally {
+                                        battleCancelling = false
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        Modifier.fillMaxWidth().fillMaxHeight(0.42f),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                     LiveBattleCameraTile(
                         room = if (isChallengerRoom) liveRoom else battleOpponentRoom!!,
                         track = if (isChallengerRoom) mainTrack else battleOpponentVideoTrack,
@@ -4399,37 +4425,6 @@ Box(Modifier.fillMaxSize().background(Color.Black)) {
                 }
             }
 
-        }
-
-        liveBattleState?.takeIf { it.status == "active" || it.status == "completed" || (it.status == "pending" && it.challengerId == repository.currentUserId()) }?.let { battle ->
-            LiveBattleScoreBoard(
-                battle = battle,
-                currentUserId = repository.currentUserId().orEmpty(),
-                showResult = showBattleResult,
-                cancelling = battleCancelling || battleCancelRequested,
-                onCancel = {
-                    val battleToCancel = liveBattleState
-                    if (battleToCancel != null && !battleCancelling && !battleCancelRequested) {
-                        scope.launch {
-                            battleCancelling = true
-                            connectionError = null
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    repository.cancelLiveBattleInvite(battleToCancel.id)
-                                }
-                                battleCancelRequested = true
-                            } catch (e: Exception) {
-                                connectionError = e.message ?: "تعذر إلغاء التحدي"
-                            } finally {
-                                battleCancelling = false
-                            }
-                        }
-                    }
-                },
-                modifier = Modifier.align(Alignment.TopCenter)
-                    .padding(horizontal = 0.dp)
-                    .padding(top = if (battle.status == "active" || battle.status == "completed") 318.dp else 172.dp)
-            )
         }
 
         if (isHost && liveBattleState?.status !in setOf("active", "completed")) {
