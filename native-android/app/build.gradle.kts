@@ -76,6 +76,7 @@ dependencies {
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.livekit:livekit-android:2.30.0")
+    implementation("io.livekit:livekit-android-camerax:2.30.0")
     implementation("io.livekit:livekit-android-compose-components:2.4.2")
     implementation("com.uyali.beauty:uyali-beauty-sdk:1.0.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
