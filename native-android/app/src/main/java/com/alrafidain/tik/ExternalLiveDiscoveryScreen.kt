@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -97,6 +98,7 @@ private fun loadExternalLiveFeed(): ExternalLiveFeed {
 fun ExternalLiveDiscoveryScreen(onBack: () -> Unit) {
     var feed by remember { mutableStateOf(ExternalLiveFeed(emptyList(), emptyMap())) }
     var selected by remember { mutableStateOf<ExternalLiveItem?>(null) }
+    var selectedProvider by remember { mutableStateOf("all") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -168,9 +170,9 @@ fun ExternalLiveDiscoveryScreen(onBack: () -> Unit) {
             )
         } else {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(onClick = { selected = null }, label = { Text("الكل") })
-                AssistChip(onClick = { feed = feed.copy(items = feed.items.filter { it.provider == "youtube" }) }, label = { Text("YouTube") })
-                AssistChip(onClick = { feed = feed.copy(items = feed.items.filter { it.provider == "twitch" }) }, label = { Text("Twitch") })
+                AssistChip(onClick = { selectedProvider = "all" }, label = { Text("الكل") })
+                AssistChip(onClick = { selectedProvider = "youtube" }, label = { Text("YouTube") })
+                AssistChip(onClick = { selectedProvider = "twitch" }, label = { Text("Twitch") })
             }
             if (loading && feed.items.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -186,7 +188,7 @@ fun ExternalLiveDiscoveryScreen(onBack: () -> Unit) {
                 }
             } else {
                 LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(feed.items, key = { "${it.provider}:${it.url}" }) { item ->
+                    items(feed.items.filter { selectedProvider == "all" || it.provider == selectedProvider }, key = { "${it.provider}:${it.url}" }) { item ->
                         Card(
                             modifier = Modifier.fillMaxWidth().clickable { selected = item },
                             shape = RoundedCornerShape(16.dp),
