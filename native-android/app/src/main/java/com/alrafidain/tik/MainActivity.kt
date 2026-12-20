@@ -125,6 +125,8 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.UUID
 import io.livekit.android.LiveKit
+import io.livekit.android.room.track.video.CameraCapturerUtils
+import livekit.org.webrtc.CameraXHelper
 import io.livekit.android.room.Room
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.events.collect
@@ -2559,6 +2561,21 @@ private fun VideoLiveRoomScreen(
     initialWhite: Int = 20
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // Register LiveKit's supported CameraX provider before enabling the local camera.
+    val liveKitCameraProvider = remember(lifecycleOwner) {
+        CameraXHelper.createCameraProvider(lifecycleOwner)
+    }
+    DisposableEffect(liveKitCameraProvider) {
+        if (liveKitCameraProvider.isSupported(context.applicationContext)) {
+            CameraCapturerUtils.registerCameraProvider(liveKitCameraProvider)
+        }
+        onDispose {
+            if (liveKitCameraProvider.isSupported(context.applicationContext)) {
+                CameraCapturerUtils.unregisterCameraProvider(liveKitCameraProvider)
+            }
+        }
+    }
     DisposableEffect(context) {
         val activity = context as? Activity
         val window = activity?.window
