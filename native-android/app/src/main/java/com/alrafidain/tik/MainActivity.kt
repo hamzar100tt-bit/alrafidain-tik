@@ -357,9 +357,9 @@ private fun AlrafidainApp() {
             hasMoreVideos = true
             error = null
             try {
-                val firstBatch = withContext(Dispatchers.IO) { repository.loadVideos(limit = 2, offset = 0) }
+                val firstBatch = withContext(Dispatchers.IO) { repository.loadVideos(limit = 5, offset = 0) }
                 videos = firstBatch
-                hasMoreVideos = firstBatch.size == 2
+                hasMoreVideos = firstBatch.size == 5
             } catch (e: Exception) { error = e.message ?: "تعذر تحميل الفيديوهات" }
             finally { loading = false }
         }
@@ -371,10 +371,10 @@ private fun AlrafidainApp() {
             loadingMoreVideos = true
             try {
                 val nextBatch = withContext(Dispatchers.IO) {
-                    repository.loadVideos(limit = 2, offset = videos.size)
+                    repository.loadVideos(limit = 5, offset = videos.size)
                 }
                 videos = videos + nextBatch
-                hasMoreVideos = nextBatch.size == 2
+                hasMoreVideos = nextBatch.size == 5
             } catch (_: Exception) {
                 // Keep the videos already on screen; the next swipe can retry.
             } finally {
