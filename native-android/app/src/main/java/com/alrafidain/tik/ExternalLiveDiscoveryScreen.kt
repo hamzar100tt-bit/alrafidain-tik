@@ -2,6 +2,7 @@ package com.alrafidain.tik
 
 import android.content.Intent
 import android.net.Uri
+import android.text.Html
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -57,6 +58,42 @@ private data class ExternalLiveFeed(
     val providers: Map<String, String>
 )
 
+private const val EXTERNAL_PLAYER_ORIGIN = "https://alrafidain-tik.hamzar100tt.workers.dev/"
+
+private fun loadExternalPlayer(webView: WebView, item: ExternalLiveItem) {
+    if (item.provider == "youtube") {
+        // YouTube error 153 means the embedded player did not receive an HTTP Referer.
+        // Serve the iframe from the app website origin and explicitly forward that origin.
+        val embedUri = Uri.parse(item.embedUrl).buildUpon()
+            .appendQueryParameter("origin", EXTERNAL_PLAYER_ORIGIN.trimEnd('/'))
+            .appendQueryParameter("playsinline", "1")
+            .appendQueryParameter("enablejsapi", "1")
+            .build()
+        val safeEmbedUrl = Html.escapeHtml(embedUri.toString())
+        val html = """
+            <!doctype html>
+            <html>
+              <head>
+                <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+                <meta name="referrer" content="origin">
+                <style>
+                  html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#000; }
+                  iframe { display:block; width:100%; height:100%; border:0; background:#000; }
+                </style>
+              </head>
+              <body>
+                <iframe src="$safeEmbedUrl" title="Alrafidain Tik Live" referrerpolicy="origin"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                  allowfullscreen></iframe>
+              </body>
+            </html>
+        """.trimIndent()
+        webView.loadDataWithBaseURL(EXTERNAL_PLAYER_ORIGIN, html, "text/html", "UTF-8", null)
+    } else {
+        // Twitch validates the parent website through its parent query parameter.
+        webView.loadUrl(item.embedUrl)
+    }
+}
 private val externalLiveHttp = OkHttpClient.Builder()
     .connectTimeout(12, TimeUnit.SECONDS)
     .readTimeout(18, TimeUnit.SECONDS)
@@ -174,16 +211,14 @@ fun ExternalLiveDiscoveryScreen(onBack: () -> Unit) {
                             }
                         }
                         tag = item.embedUrl
-                        // Load the provider's official embed URL directly. Wrapping it in
-                        // loadDataWithBaseURL can leave provider players black in Android WebView.
-                        loadUrl(item.embedUrl)
+                        loadExternalPlayer(this, item)
                     }
                 },
                 update = { view ->
                     if (view.tag != item.embedUrl) {
                         playerError = false
                         view.tag = item.embedUrl
-                        view.loadUrl(item.embedUrl)
+                        loadExternalPlayer(view, item)
                     }
                 }
             )
