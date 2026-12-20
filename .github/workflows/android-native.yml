@@ -1,6 +1,6 @@
 name: Alrafidain Tik - Preview APK only
 # Preview-only validation; this workflow never publishes to stores or GitHub Pages.
-# Audit rebuild: Android 10+ minimum SDK validation for the complete 715 preview.
+# Audit rebuild: Android 10+ minimum SDK and ARM-only phone APK size validation.
 
 concurrency:
   group: alrafidain-tik-preview-${{ github.ref }}
