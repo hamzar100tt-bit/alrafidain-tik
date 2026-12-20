@@ -1,6 +1,11 @@
 package com.alrafidain.tik
 
+import android.content.Intent
+import android.net.Uri
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -103,6 +108,8 @@ fun ExternalLiveDiscoveryScreen(onBack: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var playerError by remember { mutableStateOf(false) }
 
     fun refresh() {
         scope.launch {
@@ -142,27 +149,57 @@ fun ExternalLiveDiscoveryScreen(onBack: () -> Unit) {
             val item = selected!!
             AndroidView(
                 modifier = Modifier.fillMaxWidth().weight(1f).background(Color.Black),
-                factory = { context ->
-                    WebView(context).apply {
+                factory = { webContext ->
+                    WebView(webContext).apply {
+                        setBackgroundColor(android.graphics.Color.BLACK)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.mediaPlaybackRequiresUserGesture = false
+                        settings.loadsImagesAutomatically = true
+                        settings.javaScriptCanOpenWindowsAutomatically = true
+                        settings.setSupportMultipleWindows(false)
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         webChromeClient = WebChromeClient()
-                        webViewClient = WebViewClient()
-                        val safeUrl = item.embedUrl.replace("&", "&amp;").replace("\"", "&quot;")
-                        val html = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#000"><iframe src="$safeUrl" style="border:0;width:100vw;height:100vh" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe></body></html>"""
-                        loadDataWithBaseURL("https://alrafidain-tik.hamzar100tt.workers.dev/", html, "text/html", "UTF-8", null)
+                        webViewClient = object : WebViewClient() {
+                            override fun onReceivedError(
+                                view: WebView,
+                                request: WebResourceRequest,
+                                error: WebResourceError
+                            ) {
+                                if (request.isForMainFrame) playerError = true
+                            }
+                        }
+                        tag = item.embedUrl
+                        // Load the provider's official embed URL directly. Wrapping it in
+                        // loadDataWithBaseURL can leave provider players black in Android WebView.
+                        loadUrl(item.embedUrl)
                     }
                 },
                 update = { view ->
                     if (view.tag != item.embedUrl) {
+                        playerError = false
                         view.tag = item.embedUrl
-                        val safeUrl = item.embedUrl.replace("&", "&amp;").replace("\"", "&quot;")
-                        val html = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#000"><iframe src="$safeUrl" style="border:0;width:100vw;height:100vh" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe></body></html>"""
-                        view.loadDataWithBaseURL("https://alrafidain-tik.hamzar100tt.workers.dev/", html, "text/html", "UTF-8", null)
+                        view.loadUrl(item.embedUrl)
                     }
                 }
             )
+            if (playerError) {
+                Column(
+                    Modifier.fillMaxWidth().background(Color.White).padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("تعذر تشغيل البث داخل التطبيق. قد يكون التضمين غير مسموح من صاحب القناة.",
+                        color = Color(0xFF55555D))
+                    Button(onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url)))
+                        }
+                    }, modifier = Modifier.padding(top = 8.dp)) {
+                        Text(if (item.provider == "youtube") "فتح في YouTube" else "فتح في Twitch")
+                    }
+                }
+            }
             Text(
                 item.title,
                 color = Color(0xFF202027),
