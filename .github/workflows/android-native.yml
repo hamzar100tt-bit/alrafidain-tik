@@ -14,6 +14,7 @@ on:
       - preview/712-camera-real-guest-controls-20261216
       - preview/713-official-712-trend-display
       - preview/complete-714-test
+      - preview/complete-715-audit
     paths:
       - "native-android/**"
       - "supabase/migrations/**"
