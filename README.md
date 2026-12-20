@@ -40,6 +40,13 @@ npm run dev
 3. افتح Actions وانتظر اكتمال Build and deploy Alrafidain Tik.
 4. رابط الموقع: https://hamzar100tt-bit.github.io/alrafidain-tik/
 
+## بثوث خارجية مختلطة
+- تظهر روابط YouTube Live وTwitch المعتمدة في نفس قائمة غرف الرافدين تيك.
+- يضيف المدير العام الرابط من لوحة الإدارة > البثوث الخارجية، ويؤكد امتلاكه إذناً بعرض البث.
+- المشغل والدردشة يعملان من المنصة الأصلية؛ الهدايا والعملات والتعليقات المحلية لا تُرسل إلى البث الخارجي.
+- طبّق ملف `supabase/migrations/202612200001_external_live_streams.sql` على مشروع Supabase قبل تفعيل الميزة.
+- يدعم YouTube روابط البث المحدد (Video ID)، ويدعم Twitch رابط القناة. لا يدعم روابط المقاطع أو قنوات YouTube العامة حالياً.
+
 ## البث المباشر (LiveKit)
 واجهة البث موجودة، لكن البث الحقيقي لن يعمل قبل إعداد LiveKit:
 1. أنشئ مشروعاً في LiveKit Cloud وخذ WebSocket URL وAPI Key وAPI Secret.
