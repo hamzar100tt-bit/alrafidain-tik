@@ -31,6 +31,8 @@ export default function LiveStudio({ user, onClose }) {
   const [selectedFilter, setSelectedFilter] = useState("natural");
   const [selectedBackground, setSelectedBackground] = useState("midnight");
   const [liveRooms, setLiveRooms] = useState([]);
+  const [externalStreams, setExternalStreams] = useState([]);
+  const [selectedExternal, setSelectedExternal] = useState(null);
   const [roomsLoading, setRoomsLoading] = useState(false);
   const [previewReady, setPreviewReady] = useState(false);
   const [participantCount, setParticipantCount] = useState(0);
@@ -165,9 +167,21 @@ export default function LiveStudio({ user, onClose }) {
 
   const loadLiveRooms = async () => {
     setRoomsLoading(true);
-    const { data, error } = await supabase.from("live_rooms").select("room_key,title,room_type,owner_id,profiles:owner_id(display_name,username)").eq("is_live", true).order("created_at", { ascending: false }).limit(50);
+    const { data, error } = await supabase.from("live_rooms")
+      .select("room_key,title,room_type,owner_id,created_at,profiles:owner_id(display_name,username)")
+      .eq("is_live", true).order("created_at", { ascending: false }).limit(50);
     if (error) setMessage("تعذر تحميل الغرف المباشرة: " + error.message);
     else setLiveRooms(data || []);
+
+    const externalResult = await supabase.from("external_live_streams")
+      .select("id,provider,provider_stream_id,title,source_url,created_at")
+      .eq("status", "approved").order("created_at", { ascending: false }).limit(50);
+    if (externalResult.error) {
+      setExternalStreams([]);
+      setMessage(previous => previous || "روابط البث الخارجي تحتاج تطبيق ترحيل قاعدة البيانات من النسخة التجريبية.");
+    } else {
+      setExternalStreams(externalResult.data || []);
+    }
     setRoomsLoading(false);
   };
   useEffect(() => { if (mode === "viewer" && status !== "live") loadLiveRooms(); }, [mode, status]);
@@ -243,6 +257,22 @@ export default function LiveStudio({ user, onClose }) {
     setMicOn(next);
   };
 
+  const mixedLiveItems = [
+    ...liveRooms.map(item => ({ ...item, source_kind: "alrafidain" })),
+    ...externalStreams.map(item => ({ ...item, source_kind: "external" }))
+  ].sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+  const externalParent = window.location.hostname;
+  const externalPlayerUrl = selectedExternal?.provider === "youtube"
+    ? "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(selectedExternal.provider_stream_id) + "?autoplay=1&mute=1&playsinline=1"
+    : selectedExternal?.provider === "twitch"
+      ? "https://player.twitch.tv/?channel=" + encodeURIComponent(selectedExternal.provider_stream_id) + "&parent=" + encodeURIComponent(externalParent) + "&autoplay=true&muted=true"
+      : "";
+  const externalChatUrl = selectedExternal?.provider === "youtube"
+    ? "https://www.youtube.com/live_chat?v=" + encodeURIComponent(selectedExternal.provider_stream_id) + "&embed_domain=" + encodeURIComponent(externalParent)
+    : selectedExternal?.provider === "twitch"
+      ? "https://www.twitch.tv/embed/" + encodeURIComponent(selectedExternal.provider_stream_id) + "/chat?parent=" + encodeURIComponent(externalParent) + "&darkpopout"
+      : "";
+
   return <div className="modal-backdrop live-backdrop" onClick={onClose}>
     <section className="modal live-modal" onClick={e => e.stopPropagation()}>
       <button className="modal-close" onClick={onClose}>×</button>
@@ -298,13 +328,33 @@ export default function LiveStudio({ user, onClose }) {
           </div>
           <button type="button" className="live-camera-retry" onClick={openCameraPreview}>فتح الكاميرا / إعادة المحاولة</button>
         </>}
-        <input value={roomName} onChange={e => setRoomName(e.target.value)} placeholder="اسم غرفة البث" required maxLength="60"/>
+        {!(mode === "viewer" && selectedExternal) && <input value={roomName} onChange={e => { setSelectedExternal(null); setRoomName(e.target.value); }} placeholder="اسم غرفة البث" required maxLength="60"/>}
         {mode === "viewer" && <div className="live-room-list" style={{ margin: "12px 0", display: "grid", gap: 8 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}><strong>الغرف المباشرة</strong><button type="button" onClick={loadLiveRooms}>تحديث</button></div>
-          {roomsLoading ? <small>جاري تحميل الغرف...</small> : liveRooms.length ? liveRooms.map(item => <button key={item.room_key} type="button" onClick={() => setRoomName(item.room_key)} style={{ textAlign: "right", padding: 10, borderRadius: 10 }}>{item.title || item.room_key} — {item.room_type === "audio" ? "صوتي" : "فيديو"} · {item.profiles?.display_name || item.profiles?.username || "مذيع"}{roomName === item.room_key ? " ✓" : ""}</button>) : <small>ماكو غرف مباشرة حالياً.</small>}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}><strong>كل البثوث المباشرة</strong><button type="button" onClick={loadLiveRooms}>تحديث</button></div>
+          {roomsLoading ? <small>جاري تحميل البثوث...</small> : mixedLiveItems.length ? mixedLiveItems.map(item => item.source_kind === "external"
+            ? <button key={"external-" + item.id} type="button" onClick={() => { setSelectedExternal(item); setRoomName(""); }} style={{ textAlign: "right", padding: 11, borderRadius: 10, border: selectedExternal?.id === item.id ? "2px solid #ff3157" : "1px solid #555", background: "#25252d", color: "#fff" }}>
+                <span style={{ display: "block", fontSize: 10, color: "#ffbd69", marginBottom: 3 }}>{item.provider === "youtube" ? "▶ YouTube Live" : "🟣 Twitch"} · بث خارجي</span>
+                <b>{item.title}</b>
+              </button>
+            : <button key={"local-" + item.room_key} type="button" onClick={() => { setSelectedExternal(null); setRoomName(item.room_key); }} style={{ textAlign: "right", padding: 11, borderRadius: 10, border: roomName === item.room_key && !selectedExternal ? "2px solid #ff3157" : "1px solid #555", background: "#25252d", color: "#fff" }}>
+                <span style={{ display: "block", fontSize: 10, color: "#8bd5aa", marginBottom: 3 }}>🔴 الرافدين تيك · {item.room_type === "audio" ? "بث صوتي" : "بث فيديو"}</span>
+                <b>{item.title || item.room_key}</b> · {item.profiles?.display_name || item.profiles?.username || "مذيع"}
+              </button>) : <small>ماكو بثوث مباشرة حالياً.</small>}
+          {selectedExternal && <section style={{ marginTop: 10, display: "grid", gap: 10 }}>
+            <button type="button" onClick={() => setSelectedExternal(null)} style={{ justifySelf: "start", border: "1px solid #555", background: "#222", color: "#fff", borderRadius: 8, padding: "7px 12px" }}>رجوع إلى قائمة البثوث</button>
+            <strong>{selectedExternal.title} · {selectedExternal.provider === "youtube" ? "YouTube Live" : "Twitch"}</strong>
+            <div style={{ width: "100%", aspectRatio: "16 / 9", background: "#000", borderRadius: 12, overflow: "hidden" }}>
+              <iframe title={selectedExternal.title} src={externalPlayerUrl} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin" style={{ width: "100%", height: "100%", border: 0 }}/>
+            </div>
+            <strong style={{ fontSize: 13 }}>دردشة المنصة الأصلية</strong>
+            <div style={{ width: "100%", height: 260, background: "#111", borderRadius: 12, overflow: "hidden" }}>
+              <iframe title={"دردشة " + selectedExternal.title} src={externalChatUrl} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" style={{ width: "100%", height: "100%", border: 0 }}/>
+            </div>
+            <a href={selectedExternal.source_url} target="_blank" rel="noreferrer" style={{ color: "#ff9ab0", fontSize: 12 }}>فتح البث على المنصة الأصلية ↗</a>
+          </section>}
         </div>}
         {message && <p className="auth-error" role="alert">{message}</p>}
-        <button className="login-btn modal-submit" disabled={status === "connecting" || (mode === "host" && !previewReady)}>{status === "connecting" ? "جاري الاتصال..." : mode === "host" ? "بدء بث الفيديو" : "دخول ومشاهدة البث"}</button>
+        {!(mode === "viewer" && selectedExternal) && <button className="login-btn modal-submit" disabled={status === "connecting" || (mode === "host" && !previewReady)}>{status === "connecting" ? "جاري الاتصال..." : mode === "host" ? "بدء بث الفيديو" : "دخول ومشاهدة البث"}</button>}
         <small className="live-setup-note">البث يحتاج رابط LiveKit وخادماً آمناً لإصدار رموز الدخول. لا تضع المفتاح السري داخل التطبيق.</small>
       </form>}
     </section>
