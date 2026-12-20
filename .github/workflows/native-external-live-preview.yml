@@ -1,0 +1,33 @@
+name: Native external live discovery preview APK
+on:
+  push:
+    branches:
+      - preview/external-live-mixed-716
+    paths:
+      - "native-android/**"
+      - "supabase/functions/discover-external-lives/**"
+      - ".github/workflows/native-external-live-preview.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build Android preview APK
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+        run: gradle -p native-android -PAPP_VERSION_CODE=716 :app:assembleDebug
+      - name: Upload preview APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: alrafidain-tik-native-external-live-preview-716
+          path: native-android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
