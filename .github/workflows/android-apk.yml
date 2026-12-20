@@ -1,6 +1,16 @@
 name: Build Android APK
 
 on:
+  push:
+    branches:
+      - preview/external-live-mixed-716
+    paths:
+      - "src/**"
+      - "public/**"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.json"
+      - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 jobs:
   build:
