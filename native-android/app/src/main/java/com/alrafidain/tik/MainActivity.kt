@@ -7220,15 +7220,19 @@ private fun UploadScreen(repository: SupabaseRepository, onBack: () -> Unit, onU
 private fun RechargePackagesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val phone = "9647723756476"
-    val packages = listOf(100 to 2000, 1000 to 20000, 2000 to 40000, 3000 to 60000, 4000 to 80000, 5000 to 100000, 6000 to 120000, 7000 to 140000)
+    val pricePerDiamond = 20L // Matches existing packages: 2,000 IQD per 100 diamonds.
     var paymentMethod by remember { mutableStateOf("ماستر كارد") }
+    var diamondInput by remember { mutableStateOf("200") }
+    val quantity = diamondInput.toLongOrNull()?.takeIf { it in 1L..1_000_000L }
+    val totalPrice = quantity?.let { it * pricePerDiamond }
 
     fun openWhatsApp(message: String) {
         val url = "https://wa.me/$phone?text=" + android.net.Uri.encode(message)
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
 
-    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()
+        .verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White) }
             Spacer(Modifier.weight(1f))
@@ -7236,8 +7240,37 @@ private fun RechargePackagesScreen(onBack: () -> Unit) {
             Spacer(Modifier.weight(1f))
             Spacer(Modifier.width(48.dp))
         }
-        Text("اختر الباقة المناسبة لحسابك", color = Color.LightGray, fontSize = 17.sp,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Center)
+        Text("اكتب عدد الماسات الذي تريده (من 1 إلى 1,000,000)", color = Color.LightGray, fontSize = 15.sp,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), textAlign = TextAlign.Center)
+        OutlinedTextField(
+            value = diamondInput,
+            onValueChange = { diamondInput = it.filter(Char::isDigit).take(7) },
+            label = { Text("كمية الماسات") },
+            leadingIcon = { Text("💎") },
+            singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                focusedBorderColor = Color(0xFF16B7D2), unfocusedBorderColor = Color.Gray,
+                focusedLabelColor = Color(0xFF16B7D2), unfocusedLabelColor = Color.LightGray
+            )
+        )
+        if (quantity == null) {
+            Text("أدخل كمية صحيحة بين 1 و1,000,000 ماسة", color = Color(0xFFFF8A80), fontSize = 12.sp,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp))
+        }
+        Text("السعر: 20 دينار عراقي لكل ماسة", color = Color.LightGray, fontSize = 13.sp,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp))
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)
+            .clip(RoundedCornerShape(22.dp)).border(1.dp, Color(0xFF252525), RoundedCornerShape(22.dp))
+            .background(Color(0xFF101010)).padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("الكمية المطلوبة", color = Color.LightGray, fontSize = 14.sp)
+            Text(quantity?.let { "%,d".format(it) } ?: "—", color = Color(0xFF16B7D2), fontSize = 30.sp, fontWeight = FontWeight.Black)
+            Text("المبلغ الإجمالي", color = Color.LightGray, fontSize = 14.sp)
+            Text(totalPrice?.let { "%,d د.ع".format(it) } ?: "أدخل كمية صحيحة", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        }
         Text("طرق الدفع المتاحة", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp))
         val methods = listOf("ماستر كارد", "آسيا سيل", "زين", "كورك")
@@ -7248,40 +7281,22 @@ private fun RechargePackagesScreen(onBack: () -> Unit) {
             }
         }
         Text("رقم التواصل والشحن:", color = Color.LightGray, fontSize = 14.sp,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = TextAlign.Center)
-        Text(
-            "+$phone  •  اضغط للتواصل عبر واتساب",
-            color = Color(0xFF25D366), fontSize = 16.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.fillMaxWidth().clickable {
-                openWhatsApp("مرحباً، أريد الاستفسار عن شحن الماسات. طريقة الدفع: $paymentMethod")
-            }.padding(vertical = 5.dp), textAlign = TextAlign.Center
-        )
-        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(packages.size) { index ->
-                val (diamonds, price) = packages[index]
-                Column(Modifier.fillMaxWidth().height(166.dp).clip(RoundedCornerShape(22.dp))
-                    .border(1.dp, Color(0xFF252525), RoundedCornerShape(22.dp)).background(Color.Black).padding(10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("💎", fontSize = 29.sp); Spacer(Modifier.width(8.dp))
-                        Text("%,d".format(diamonds), color = Color(0xFF16B7D2), fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Text("%,d".format(price), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text("دينار عراقي", color = Color.LightGray, fontSize = 15.sp)
-                    TextButton(onClick = {
-                        openWhatsApp("مرحباً، أريد شحن باقة $diamonds ماسة بسعر ${"%,d".format(price)} دينار عراقي. طريقة الدفع: $paymentMethod. أرجو إكمال طلب الشحن.")
-                    }, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF16C76A)),
-                        modifier = Modifier.background(Color(0xFF062A17), RoundedCornerShape(24.dp))) {
-                        Text("إكمال الشحن", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp), textAlign = TextAlign.Center)
+        Text("+$phone  •  اضغط للتواصل عبر واتساب", color = Color(0xFF25D366), fontSize = 16.sp,
+            fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().clickable {
+                openWhatsApp("مرحباً، أريد الاستفسار عن شحن ${quantity ?: 0L} ماسة. المبلغ: ${totalPrice ?: 0L} دينار عراقي. طريقة الدفع: $paymentMethod")
+            }.padding(vertical = 8.dp), textAlign = TextAlign.Center)
+        Button(onClick = {
+            val amount = quantity ?: return@Button
+            val price = totalPrice ?: return@Button
+            openWhatsApp("مرحباً، أريد شحن $amount ماسة بسعر ${"%,d".format(price)} دينار عراقي. طريقة الدفع: $paymentMethod. أرجو إكمال طلب الشحن.")
+        }, enabled = quantity != null && totalPrice != null,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp).height(54.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087A42))) {
+            Text("إكمال طلب الشحن", fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
-
 
 @Composable
 private fun AnimatedWingedProfileAvatar(
