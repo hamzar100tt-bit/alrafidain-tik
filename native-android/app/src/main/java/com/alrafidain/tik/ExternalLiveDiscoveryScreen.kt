@@ -9,6 +9,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,11 +24,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -228,21 +231,97 @@ fun ExternalLiveDiscoveryScreen(onBack: () -> Unit) {
                 LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(feed.items.filter { selectedProvider == "all" || it.provider == selectedProvider }, key = { "${it.provider}:${it.url}" }) { item ->
                         Card(
-                            modifier = Modifier.fillMaxWidth().clickable { selected = item },
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                playerError = false
+                                selected = item
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                         ) {
-                            Column(Modifier.padding(14.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.LiveTv, contentDescription = null, tint = Color(0xFFD83B55))
-                                    Text(if (item.provider == "youtube") "YouTube LIVE" else "Twitch LIVE",
-                                        color = Color(0xFFD83B55), fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
-                                    Spacer(Modifier.weight(1f))
-                                    Text(if (item.viewers > 0) "${item.viewers} مشاهد" else "مباشر", color = Color(0xFF777780))
+                            Column {
+                                // Large 16:9 stream thumbnail, similar to YouTube live cards.
+                                Box(
+                                    Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                                        .background(Color(0xFF17171B))
+                                ) {
+                                    if (item.thumbnail.isNotBlank()) {
+                                        AsyncImage(
+                                            model = item.thumbnail,
+                                            contentDescription = "صورة البث المباشر",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.LiveTv, contentDescription = null,
+                                                tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(54.dp))
+                                        }
+                                    }
+                                    Row(
+                                        Modifier.align(Alignment.TopStart).padding(10.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color(0xFFE51D3E)).padding(horizontal = 9.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color.White))
+                                        Text(" LIVE ", color = Color.White, fontWeight = FontWeight.ExtraBold,
+                                            style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    if (item.viewers > 0) {
+                                        Text(
+                                            "${item.viewers} مشاهد",
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(Color.Black.copy(alpha = 0.72f))
+                                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                    Text(
+                                        if (item.provider == "youtube") "YouTube" else "Twitch",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color.Black.copy(alpha = 0.72f))
+                                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                                    )
                                 }
-                                Text(item.title, color = Color(0xFF202027), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-                                Text(item.channel, color = Color(0xFF777780), modifier = Modifier.padding(top = 4.dp))
-                                Text("اضغط للمشاهدة داخل التطبيق", color = Color(0xFFB02E4B), modifier = Modifier.padding(top = 10.dp))
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Icon(
+                                        Icons.Default.LiveTv,
+                                        contentDescription = null,
+                                        tint = Color(0xFFD83B55),
+                                        modifier = Modifier.padding(top = 2.dp).size(25.dp)
+                                    )
+                                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                        Text(
+                                            item.title,
+                                            color = Color(0xFF202027),
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 2,
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Text(
+                                            item.channel,
+                                            color = Color(0xFF777780),
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(top = 4.dp)
+                                        )
+                                        Text(
+                                            "اضغط للمشاهدة داخل التطبيق",
+                                            color = Color(0xFFB02E4B),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            modifier = Modifier.padding(top = 8.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
