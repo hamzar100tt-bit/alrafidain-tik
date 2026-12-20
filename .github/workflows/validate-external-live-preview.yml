@@ -1,0 +1,26 @@
+name: Validate external livestream preview
+on:
+  push:
+    branches:
+      - preview/external-live-mixed-716
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install
+      - name: Build preview
+        run: npm run build
+      - name: Upload preview build
+        uses: actions/upload-artifact@v4
+        with:
+          name: alrafidain-tik-external-live-preview
+          path: dist
+          retention-days: 7
