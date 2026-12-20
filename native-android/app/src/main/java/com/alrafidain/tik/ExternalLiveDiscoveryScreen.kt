@@ -33,6 +33,7 @@ import org.json.JSONObject
 import java.net.URI
 import java.util.concurrent.TimeUnit
 
+// Preview feature: external live listings are read-only and refreshed every five minutes.
 private data class ExternalLiveItem(
     val provider: String,
     val title: String,
