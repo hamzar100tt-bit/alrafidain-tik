@@ -36,6 +36,7 @@ android {
         }
     }
     defaultConfig {
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         applicationId = "com.alrafidain.tik"
         minSdk = 29
         targetSdk = 35
