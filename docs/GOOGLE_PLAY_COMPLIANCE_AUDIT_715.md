@@ -22,7 +22,7 @@ This branch is isolated from the official release. No production release or offi
 
 ## Work remaining — do not claim Play-ready until complete
 
-1. Upgrade AGP/Gradle/compileSdk/targetSdk as a tested set to the API required by Google Play at submission time; build, inspect merged manifest and test Android 10+ devices.
+1. Validate the upgraded AGP 8.10.1 / compileSdk 36 / targetSdk 36 toolchain in CI; fix any compatibility issues, inspect the merged manifest and test Android 10+ devices.
 2. Split Play distribution from external APK distribution. Remove the unknown-app installer permission from the Play artifact and use Play's update mechanism there.
 3. Implement and test report-video, report-account, report-live-room, block-user, moderator queue, and documented enforcement/appeal paths. Reports must reach a real backend queue; a dialog alone is not sufficient.
 4. Implement account deletion in-app and a public web deletion request route; ensure deletion cascades or clearly disclose retained records required for legal/security reasons.
