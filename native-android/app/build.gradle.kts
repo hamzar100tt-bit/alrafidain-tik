@@ -16,7 +16,7 @@ val appVersionCode = providers.gradleProperty("APP_VERSION_CODE").orElse("4").ge
 
 android {
     namespace = "com.alrafidain.tik"
-    compileSdk = 35
+    compileSdk = 36
     signingConfigs {
         create("release") {
             storeFile = file(System.getenv("ANDROID_KEYSTORE_FILE") ?: "release.jks")
@@ -38,7 +38,7 @@ android {
     defaultConfig {
         applicationId = "com.alrafidain.tik"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = appVersionCode
         versionName = "1.3.1-native"
         buildConfigField("String", "SUPABASE_URL", "\"https://gxzbgwgovtejjsmkouuv.supabase.co\"")
